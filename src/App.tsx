@@ -2059,6 +2059,15 @@ export default function App() {
               onToggleModel={toggleModelVisibility}
               onToggleStorey={toggleStoreyVisibility}
               onToggleType={toggleTypeVisibility}
+              hiddenElementIds={hiddenElementIds}
+              onToggleElement={(id) =>
+                setHiddenElementIds((prev) => {
+                  const n = new Set(prev);
+                  if (n.has(id)) n.delete(id);
+                  else n.add(id);
+                  return n;
+                })
+              }
               openKeys={treeOpen}
               onOpenKeysChange={setTreeOpen}
             />

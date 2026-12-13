@@ -115,7 +115,15 @@ export interface GeoReference {
   rotation: number;
 }
 
+/** IFC spatial structure above the storeys (Project > Site > Building). */
+export interface SpatialStructure {
+  project: string;
+  /** Storey name -> [site name, building name] (either may be empty when the file has no such level). */
+  levelPath: Record<string, [string, string]>;
+}
+
 export interface LoadedIfcModel {
+  spatial?: SpatialStructure;
   /** Translation the viewer applied to the file coordinates (so file = viewer - originOffset). */
   originOffset?: [number, number, number];
   georef?: GeoReference;

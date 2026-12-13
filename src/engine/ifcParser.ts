@@ -7,6 +7,7 @@ import {
   IfcPropertySetInfo,
   LoadedIfcModel,
   ModelBatchEntry,
+  SpatialStructure,
 } from '../types/bim';
 import { getIfcCategoryMeta, MODEL_TINT_PALETTE } from '../utils/ifcCategories';
 import { en } from '../i18n/en';
@@ -161,6 +162,48 @@ function formatIfcPropValue(val: unknown, lang: Language = 'en'): string {
   if (typeof val === 'boolean') return val ? (lang === 'hu' ? 'Igen' : 'Yes') : (lang === 'hu' ? 'Nem' : 'No');
   if (typeof val === 'number') return Number.isInteger(val) ? String(val) : val.toFixed(3);
   return String(val);
+}
+
+/** Project > Site > Building above each storey, from IfcRelAggregates. Empty when the file has no such links. */
+function buildSpatialStructure(api: WebIFC.IfcAPI, modelID: number): SpatialStructure | undefined {
+  try {
+    const parentOf = new Map<number, number>();
+    const rels = api.GetLineIDsWithType(modelID, WebIFC.IFCRELAGGREGATES);
+    for (let i = 0; i < rels.size(); i++) {
+      const rel = api.GetLine(modelID, rels.get(i), false);
+      const parent = rel?.RelatingObject?.value;
+      if (typeof parent !== 'number' || !Array.isArray(rel?.RelatedObjects)) continue;
+      for (const c of rel.RelatedObjects) if (typeof c?.value === 'number') parentOf.set(c.value, parent);
+    }
+    const nameOf = (id: number | undefined): string => {
+      if (id === undefined) return '';
+      const l = api.GetLine(modelID, id, false);
+      return String(l?.Name?.value || l?.LongName?.value || '');
+    };
+    const typeOf = (id: number) => api.GetLineType(modelID, id);
+    let project = '';
+    const projects = api.GetLineIDsWithType(modelID, WebIFC.IFCPROJECT);
+    if (projects.size() > 0) project = nameOf(projects.get(0));
+    const levelPath: Record<string, [string, string]> = {};
+    const storeyIds = api.GetLineIDsWithType(modelID, WebIFC.IFCBUILDINGSTOREY);
+    for (let i = 0; i < storeyIds.size(); i++) {
+      const sid = storeyIds.get(i);
+      let building = '';
+      let site = '';
+      let cur = parentOf.get(sid);
+      for (let guard = 0; cur !== undefined && guard < 6; guard++) {
+        const ty = typeOf(cur);
+        if (ty === WebIFC.IFCBUILDING && !building) building = nameOf(cur) || 'Building';
+        else if (ty === WebIFC.IFCSITE && !site) site = nameOf(cur) || 'Site';
+        cur = parentOf.get(cur);
+      }
+      const sname = nameOf(sid);
+      if (sname) levelPath[sname] = [site, building];
+    }
+    return { project, levelPath };
+  } catch {
+    return undefined;
+  }
 }
 
 function buildStoreyLookup(
@@ -554,6 +597,7 @@ export async function parseIfcFile(
   }
 
   const { elementToStorey, storeys } = buildStoreyLookup(api, modelID, lang);
+  const spatial = buildSpatialStructure(api, modelID);
   const psetLookup = await buildPropertySetLookup(api, modelID, onProgress, lang);
 
   const modelId = `model_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -955,6 +999,7 @@ export async function parseIfcFile(
     storeys: Array.from(storeyCounts.values()).filter((s) => s.count > 0),
     rawBuffer: buffer.byteLength <= 64 * 1024 * 1024 ? buffer : undefined,
     georef,
+    spatial,
   };
 
   return { model, modelOffset: appliedOffset };

@@ -191,11 +191,19 @@ test("tree tab lists file > level > category > element, selects and toggles", as
   await expect(page.getByText("storeys.ifc").first()).toBeVisible({ timeout: 30_000 });
   await page.getByRole("complementary").getByRole("button", { name: /^Tree/ }).click();
   await page.getByTestId("tree-model").click();
+  await page.getByTestId("tree-project").click();
+  await page.getByTestId("tree-site").click();
+  await page.getByTestId("tree-building").click();
   await expect(page.getByTestId("tree-level")).toHaveCount(2);
   await page.getByTestId("tree-level").filter({ hasText: "Level 2" }).click();
   await page.getByTestId("tree-category").click();
   await page.getByTestId("tree-element").filter({ hasText: "Wall B" }).click();
   await expect(page.getByText("Bounding Box").first()).toBeVisible({ timeout: 10_000 });
+  // per-element eye hides just that element and the bar offers "Show all"
+  await page.getByTestId("tree-element").filter({ hasText: "Wall B" }).getByRole("button").click();
+  await expect(page.getByTestId("box-select-bar")).toContainText("Show all");
+  await page.getByTestId("box-show-all").click();
+  await expect(page.getByTestId("box-select-bar")).toHaveCount(0);
   await page.getByTestId("tree-level").filter({ hasText: "Level 2" }).getByRole("button").click();
   await page.getByRole("complementary").getByRole("button", { name: /^Layers \d/ }).click();
   await expect(page.getByRole("complementary").getByText("Level 2").first()).toBeVisible();

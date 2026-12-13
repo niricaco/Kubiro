@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.37.0] - 2026-12-13
+
+### Added
+- Tree tab: IFC files show Project > Site > Building above the levels (group eyes hide or show all their levels), and every element row has its own eye to hide just that element ("Show all" brings everything back).
+
 ## [1.36.0] - 2026-12-13
 
 ### Added

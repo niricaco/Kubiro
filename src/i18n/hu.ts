@@ -30,6 +30,8 @@ export const hu = {
     toggleFile: 'Fájl megjelenítése / elrejtése',
     toggleLevel: 'Szint megjelenítése / elrejtése',
     toggleCategory: 'Kategória megjelenítése / elrejtése',
+    toggleElement: 'Elem megjelenítése / elrejtése',
+    project: 'Projekt',
     more: '{n} további megjelenítése…',
   },
   search: {

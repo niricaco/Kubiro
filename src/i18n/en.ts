@@ -30,6 +30,8 @@ export const en = {
     toggleFile: 'Show / hide file',
     toggleLevel: 'Show / hide level',
     toggleCategory: 'Show / hide category',
+    toggleElement: 'Show / hide element',
+    project: 'Project',
     more: 'Show {n} more…',
   },
   search: {

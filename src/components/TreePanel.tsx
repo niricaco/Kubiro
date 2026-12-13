@@ -1,4 +1,4 @@
-import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import React, { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { ChevronDown, ChevronRight, Eye, EyeOff } from 'lucide-react';
 import type { IfcElementRecord, LoadedIfcModel } from '../types/bim';
 import { useTranslation } from '../i18n/useTranslation';
@@ -12,6 +12,8 @@ interface TreePanelProps {
   onToggleModel: (modelId: string) => void;
   onToggleStorey: (name: string) => void;
   onToggleType: (ifcType: string) => void;
+  hiddenElementIds?: Set<string>;
+  onToggleElement?: (id: string) => void;
   /** Expanded rows, owned by the parent so they survive switching sidebar tabs. */
   openKeys?: Set<string>;
   onOpenKeysChange?: Dispatch<SetStateAction<Set<string>>>;
@@ -37,6 +39,8 @@ export function TreePanel({
   onToggleModel,
   onToggleStorey,
   onToggleType,
+  hiddenElementIds,
+  onToggleElement,
   openKeys,
   onOpenKeysChange,
 }: TreePanelProps) {
@@ -97,27 +101,10 @@ export function TreePanel({
     </button>
   );
 
-  return (
-    <div className="space-y-0.5 text-xs" data-testid="tree-panel">
-      {trees.map(({ model, levels }) => {
-        const mk = `m:${model.id}`;
-        return (
-          <div key={model.id}>
-            <div
-              onClick={() => toggle(mk)}
-              data-testid="tree-model"
-              className="flex items-center gap-1 py-1 px-1 rounded hover:bg-white/[0.05] cursor-pointer text-slate-100 font-semibold"
-            >
-              <Chevron k={mk} />
-              <span className="truncate flex-1">{model.fileName}</span>
-              <span className="text-slate-500 font-normal tabular-nums">{model.elementCount}</span>
-              <Eyebtn visible={model.visible} onClick={() => onToggleModel(model.id)} label={t.tree.toggleFile} />
-            </div>
-            {open.has(mk) &&
-              levels.map((lv) => {
+  const renderLevel = (lv: LevelNode, mk: string, extraPad = 'pl-3') => {
                 const lk = `${mk}|l:${lv.name}`;
                 return (
-                  <div key={lk} className="pl-3">
+                  <div key={lk} className={extraPad}>
                     <div
                       onClick={() => toggle(lk)}
                       data-testid="tree-level"
@@ -155,7 +142,12 @@ export function TreePanel({
                                       selectedId === el.id ? 'bg-sky-500/20 text-sky-100' : 'text-slate-400 hover:bg-white/[0.05] hover:text-slate-100'
                                     }`}
                                   >
-                                    {el.name || `#${el.expressID}`}
+                                    <span className="flex items-center gap-1">
+                                      <span className={`truncate flex-1 ${hiddenElementIds?.has(el.id) ? 'opacity-40 line-through' : ''}`}>{el.name || `#${el.expressID}`}</span>
+                                      {onToggleElement && (
+                                        <Eyebtn visible={!hiddenElementIds?.has(el.id)} onClick={() => onToggleElement(el.id)} label={t.tree.toggleElement} />
+                                      )}
+                                    </span>
                                   </div>
                                 ))}
                                 {els.length > limit && (
@@ -173,7 +165,87 @@ export function TreePanel({
                       })}
                   </div>
                 );
-              })}
+                };
+
+  // Project > Site > Building above the levels (IFC files that carry it); each group's eye hides / shows its levels.
+  const renderGroup = (key: string, label: string, kind: string, lvls: LevelNode[], pad: string, children: React.ReactNode) => {
+    const anyVisible = lvls.some((l) => !hiddenStoreys.has(l.name));
+    return (
+      <div key={key} className={pad}>
+        <div
+          onClick={() => toggle(key)}
+          data-testid={`tree-${kind}`}
+          className="flex items-center gap-1 py-1 px-1 rounded hover:bg-white/[0.05] cursor-pointer text-slate-200"
+        >
+          <Chevron k={key} />
+          <span className="truncate flex-1">{label}</span>
+          <span className="text-slate-500 tabular-nums">{lvls.reduce((n, l) => n + l.count, 0)}</span>
+          <Eyebtn
+            visible={anyVisible}
+            onClick={() => {
+              for (const l of lvls) if (anyVisible ? !hiddenStoreys.has(l.name) : hiddenStoreys.has(l.name)) onToggleStorey(l.name);
+            }}
+            label={t.tree.toggleLevel}
+          />
+        </div>
+        {open.has(key) && children}
+      </div>
+    );
+  };
+  const renderSpatial = (model: LoadedIfcModel, levels: LevelNode[], mk: string) => {
+    const sp = model.spatial!;
+    const placed = levels.filter((l) => sp.levelPath[l.name]);
+    const loose = levels.filter((l) => !sp.levelPath[l.name]);
+    const sites = new Map<string, Map<string, LevelNode[]>>();
+    for (const l of placed) {
+      const [site, building] = sp.levelPath[l.name];
+      if (!sites.has(site)) sites.set(site, new Map());
+      const bm = sites.get(site)!;
+      if (!bm.has(building)) bm.set(building, []);
+      bm.get(building)!.push(l);
+    }
+    const pk = `${mk}|p`;
+    return renderGroup(
+      pk,
+      sp.project || t.tree.project,
+      'project',
+      placed,
+      'pl-3',
+      <>
+        {[...sites.entries()].map(([site, buildings]) => {
+          const siteLevels = [...buildings.values()].flat();
+          const inner = [...buildings.entries()].map(([building, lvls]) =>
+            building
+              ? renderGroup(`${mk}|b:${site}/${building}`, building, 'building', lvls, 'pl-3', lvls.map((l) => renderLevel(l, mk)))
+              : lvls.map((l) => renderLevel(l, mk)),
+          );
+          return site ? renderGroup(`${mk}|s:${site}`, site, 'site', siteLevels, 'pl-3', inner) : inner;
+        })}
+        {loose.map((l) => renderLevel(l, mk))}
+      </>,
+    );
+  };
+
+  return (
+    <div className="space-y-0.5 text-xs" data-testid="tree-panel">
+      {trees.map(({ model, levels }) => {
+        const mk = `m:${model.id}`;
+        return (
+          <div key={model.id}>
+            <div
+              onClick={() => toggle(mk)}
+              data-testid="tree-model"
+              className="flex items-center gap-1 py-1 px-1 rounded hover:bg-white/[0.05] cursor-pointer text-slate-100 font-semibold"
+            >
+              <Chevron k={mk} />
+              <span className="truncate flex-1">{model.fileName}</span>
+              <span className="text-slate-500 font-normal tabular-nums">{model.elementCount}</span>
+              <Eyebtn visible={model.visible} onClick={() => onToggleModel(model.id)} label={t.tree.toggleFile} />
+            </div>
+            {open.has(mk) &&
+              (model.spatial && Object.keys(model.spatial.levelPath).length > 0
+                ? renderSpatial(model, levels, mk)
+                : levels.map((lv) => renderLevel(lv, mk)))}
           </div>
         );
       })}
