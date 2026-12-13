@@ -273,6 +273,7 @@ export const en = {
     trademark: 'The "Kubiro" name and logo are not licensed for use without permission.',
     thirdPartyTitle: 'Third-party licences',
     thirdPartyNote: 'Full notices: NOTICE and LICENSES/ in the source repository. "DWG" is a trademark of Autodesk, Inc.; Kubiro is not affiliated with Autodesk.',
+    support: 'Support Kubiro',
     sourceCode: 'Source code',
   },
   pwa: {

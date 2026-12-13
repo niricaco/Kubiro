@@ -273,6 +273,7 @@ export const hu = {
     trademark: 'A "Kubiro" nevet és logót engedély nélkül nem használhatod.',
     thirdPartyTitle: 'Harmadik féltől származó licencek',
     thirdPartyNote: 'Teljes szöveg: NOTICE és LICENSES/ a forráskód-tárhelyen. A „DWG” az Autodesk, Inc. védjegye; a Kubiro nem áll kapcsolatban az Autodesk-kal.',
+    support: 'Kubiro támogatása',
     sourceCode: 'Forráskód',
   },
   pwa: {

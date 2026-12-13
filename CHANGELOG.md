@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.22.3] - 2026-12-13
+
+### Added
+- Optional "Support Kubiro" link in Help > About. It appears only when the build sets `VITE_SUPPORT_URL` to an https address (see `.env.example`); by default nothing is shown.
+
 ## [1.22.2] - 2026-12-13
 
 ### Changed

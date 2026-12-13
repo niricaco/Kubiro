@@ -6,6 +6,7 @@ import { FilePlus2, Keyboard, PanelLeftOpen, WifiOff, X } from 'lucide-react';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { BimViewport, CameraCommand, formatDistance } from './components/BimViewport';
 import { BottomDock } from './components/BottomDock';
+import { supportUrl } from './config';
 import { buildLabel } from './buildInfo';
 import { readWorkspaceState, writeWorkspaceState, type WorkspaceState } from './utils/workspaceState';
 import { readEdgesSetting, writeEdgesSetting } from './utils/edgesSetting';
@@ -2262,6 +2263,17 @@ export default function App() {
               >
                 {t.help.sourceCode} ↗
               </a>
+              {supportUrl && (
+                <a
+                  href={supportUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="support-link"
+                  className="ml-3 inline-block text-sky-400 hover:underline"
+                >
+                  {t.help.support} ↗
+                </a>
+              )}
               <div className="pt-2 text-xs font-semibold text-slate-200">{t.help.thirdPartyTitle}</div>
               <p>
                 LibreDWG (GPL-3.0-or-later) — .dwg / .dxf import ·{' '}
