@@ -137,6 +137,7 @@ export default function App() {
     }
   }, []);
   const [activeTab, setActiveTab] = useState<InspectorTab>(initialStateRef.current?.activeTab ?? 'models');
+  const [treeOpen, setTreeOpen] = useState<Set<string>>(() => new Set());
   const [dockCollapsed, setDockCollapsed] = useState(initialStateRef.current?.dockCollapsed ?? false);
   const [helpOpen, setHelpOpen] = useState(false);
 
@@ -2005,6 +2006,8 @@ export default function App() {
               onToggleModel={toggleModelVisibility}
               onToggleStorey={toggleStoreyVisibility}
               onToggleType={toggleTypeVisibility}
+              openKeys={treeOpen}
+              onOpenKeysChange={setTreeOpen}
             />
           }
           searchContent={

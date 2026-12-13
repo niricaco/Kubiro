@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.35.1] - 2026-12-13
+
+### Fixed
+- Tree panel: expanded rows stay open when you switch sidebar tabs, and levels are sorted bottom-up by storey elevation (falling back to the lowest element height), not by name.
+
 ## [1.35.0] - 2026-12-13
 
 ### Added
