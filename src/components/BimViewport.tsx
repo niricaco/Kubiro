@@ -2734,8 +2734,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
           let behind = false;
           const bx = el.worldBox;
+          const dy = explodeOffsets.current.get(el.storeyName) ?? 0; // the exploded view lifts whole levels
           for (let i = 0; i < 8; i++) {
-            v.set(i & 1 ? bx.max.x : bx.min.x, i & 2 ? bx.max.y : bx.min.y, i & 4 ? bx.max.z : bx.min.z).project(camera);
+            v.set(i & 1 ? bx.max.x : bx.min.x, (i & 2 ? bx.max.y : bx.min.y) + dy, i & 4 ? bx.max.z : bx.min.z).project(camera);
             if (v.z > 1 || v.z < -1) {
               behind = true;
               continue;
