@@ -2533,13 +2533,14 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     gridMat.uniforms.uColor.value.setHex(isLightBg ? 0x334155 : 0xffffff);
     gridMat.uniforms.uOpacity.value = isLightBg ? 0.34 : 0.3;
 
-    // Near-black, fully opaque edges are readable on every background and surface colour.
-    ref.edgeMat.color.setHex(0x1a1a1a);
+    // Near-black, fully opaque edges are readable on every background and surface colour. In "edges only" mode
+    // there are no surfaces behind them, so they take the background's contrast colour instead.
+    ref.edgeMat.color.setHex(displayMode === 'edges' ? (isLightBg ? 0x1e293b : 0xcbd5e1) : 0x1a1a1a);
     ref.edgeMat.opacity = 1;
     ref.edgeMat.needsUpdate = true;
 
     ref.requestRender();
-  }, [bgColor]);
+  }, [bgColor, displayMode]);
 
   // Sync navigation mode transitions cleanly
   useEffect(() => {

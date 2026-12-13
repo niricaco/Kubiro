@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.26.1] - 2026-12-13
+
+### Fixed
+- "Edges only" display mode: the edges were near-black and almost invisible on the dark background; with no surfaces behind them they now take the background's contrast colour (light on dark, dark on light).
+
 ## [1.26.0] - 2026-12-13
 
 ### Added
