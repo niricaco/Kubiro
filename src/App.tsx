@@ -18,6 +18,9 @@ import { parseMeshFile } from './engine/meshParser';
 import { parseCadFile } from './engine/cadParser';
 import { isImperial, readUnitSystem, writeUnitSystem } from './utils/units';
 import { classifyPdf, parsePdfFile } from './engine/pdfParser';
+import { IssuesPanel, type IssueForm } from './components/IssuesPanel';
+import { buildBcfZip, newGuid, parseBcfZip, type BcfComponent, type BcfTopic, type BcfVersion, type BcfViewpointData } from './engine/bcf';
+import { loadAuthor, loadIssues, saveAuthor, saveIssues } from './utils/issueStorage';
 import { DocPanel, DocItem, DOC_DEFAULT_WIDTH, clampDocWidth } from './components/DocPanel';
 import { cadSolidsToObject } from './engine/occtConverter';
 import { skpToGlb } from './engine/skpConverter';
@@ -1099,6 +1102,122 @@ export default function App() {
     persistCategoryColors({});
   };
 
+  // BCF issues (any format): camera, section planes and the selected object, plus a snapshot
+  const snapshotGetterRef = useRef<(() => string | null) | null>(null);
+  const [issues, setIssues] = useState<BcfTopic[]>(() => loadIssues());
+  const [issueAuthor, setIssueAuthorState] = useState<string>(() => loadAuthor());
+  useEffect(() => {
+    saveIssues(issues);
+  }, [issues]);
+  const setIssueAuthor = (a: string) => {
+    setIssueAuthorState(a);
+    saveAuthor(a);
+  };
+
+  const elementComponent = (el: IfcElementRecord): BcfComponent => {
+    const model = models.find((m) => m.id === el.modelId);
+    if (model && /^IFC/i.test(model.schema) && el.globalId) return { ifcGuid: el.globalId, originatingSystem: 'Kubiro' };
+    return { authoringToolId: `${model?.fileName ?? ''}|${el.expressID}`, originatingSystem: 'Kubiro' };
+  };
+
+  const captureIssueViewpoint = (): BcfViewpointData | null => {
+    const cam = cameraStateGetterRef.current?.();
+    if (!cam) return null;
+    const axes = ['x', 'y', 'z'] as const;
+    return {
+      guid: newGuid(),
+      camera: cam,
+      fov: 50,
+      clips: sectionEnabled
+        ? axes.filter((a) => sectionPlanes[a].enabled).map((a) => ({ axis: a, position: sectionPlanes[a].position, flip: sectionPlanes[a].flip }))
+        : [],
+      components: selectedElement ? [elementComponent(selectedElement)] : [],
+      snapshot: snapshotGetterRef.current?.() ?? undefined,
+    };
+  };
+
+  const createIssue = (form: IssueForm) => {
+    const vp = captureIssueViewpoint();
+    const now = new Date().toISOString();
+    const topic: BcfTopic = {
+      guid: newGuid(),
+      title: form.title,
+      description: form.description,
+      status: form.status,
+      priority: form.priority,
+      author: issueAuthor || 'Kubiro',
+      createdAt: now,
+      modifiedAt: now,
+      comments: [],
+      viewpoints: vp ? [vp] : [],
+    };
+    setIssues((prev) => [topic, ...prev]);
+  };
+
+  const touchIssue = (guid: string, fn: (t: BcfTopic) => BcfTopic) =>
+    setIssues((prev) => prev.map((t0) => (t0.guid === guid ? { ...fn(t0), modifiedAt: new Date().toISOString() } : t0)));
+
+  const jumpToIssueViewpoint = (vp: BcfViewpointData) => {
+    const axes = ['x', 'y', 'z'] as const;
+    setSectionEnabled(vp.clips.length > 0);
+    setSectionPlanes((prev) => {
+      const next = structuredClone(prev);
+      for (const a of axes) next[a] = { ...next[a], enabled: false };
+      for (const c of vp.clips) next[c.axis] = { enabled: true, position: c.position, flip: c.flip };
+      return next;
+    });
+    issueCameraCommand({ type: 'viewpoint', position: vp.camera.position, target: vp.camera.target });
+    // the selected object, found by IFC GlobalId or by "file|id" (other formats)
+    let found: IfcElementRecord | null = null;
+    for (const c of vp.components) {
+      for (const m of models) {
+        if (c.ifcGuid) {
+          for (const el of m.elements.values()) {
+            if (el.globalId === c.ifcGuid) {
+              found = el;
+              break;
+            }
+          }
+        } else if (c.authoringToolId) {
+          const [file, id] = c.authoringToolId.split('|');
+          const n = Number(id);
+          if (m.fileName === file && Number.isFinite(n)) found = m.elements.get(n) ?? (n >= 1_000_000 ? m.pickEntity?.(n - 1_000_000) : null) ?? null; // drawing entities are 1,000,000 + index
+        }
+        if (found) break;
+      }
+      if (found) break;
+    }
+    setSelectedElement(found);
+  };
+
+  const exportIssues = (version: BcfVersion) => {
+    const bytes = buildBcfZip(issues, version);
+    const url = URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer], { type: 'application/zip' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `kubiro-issues-${version.replace('.', '')}.bcfzip`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+  };
+
+  const importIssues = async (file: File) => {
+    try {
+      const cam = cameraStateGetterRef.current?.();
+      const dist = cam ? Math.hypot(...cam.position.map((p, i) => p - cam.target[i])) : 10;
+      const imported = parseBcfZip(new Uint8Array(await file.arrayBuffer()), Number.isFinite(dist) && dist > 0.5 ? dist : 10);
+      if (imported.length === 0) {
+        setErrorMsg(t.issues.importFailed);
+        return;
+      }
+      setIssues((prev) => {
+        const importedIds = new Set(imported.map((x) => x.guid));
+        return [...imported, ...prev.filter((x) => !importedIds.has(x.guid))];
+      });
+    } catch {
+      setErrorMsg(t.issues.importFailed);
+    }
+  };
+
   const saveViewpoint = (name: string) => {
     const cam = cameraStateGetterRef.current?.();
     if (!cam) return;
@@ -1586,6 +1705,30 @@ export default function App() {
           onToggleColorOverrideAll={() => setColorOverrideAll((v) => !v)}
           onChangeCategoryColor={changeCategoryColor}
           onCommitCategoryColors={commitCategoryColors}
+          issuesCount={issues.length}
+          issuesContent={
+            <IssuesPanel
+              issues={issues}
+              author={issueAuthor}
+              onAuthorChange={setIssueAuthor}
+              onCreate={createIssue}
+              onJump={jumpToIssueViewpoint}
+              onUpdate={(guid, patch) => touchIssue(guid, (x) => ({ ...x, ...patch }))}
+              onAddComment={(guid, text) =>
+                touchIssue(guid, (x) => ({
+                  ...x,
+                  comments: [...x.comments, { guid: newGuid(), author: issueAuthor || 'Kubiro', date: new Date().toISOString(), text }],
+                }))
+              }
+              onRecapture={(guid) => {
+                const vp = captureIssueViewpoint();
+                if (vp) touchIssue(guid, (x) => ({ ...x, viewpoints: [vp] }));
+              }}
+              onDelete={(guid) => setIssues((prev) => prev.filter((x) => x.guid !== guid))}
+              onExport={exportIssues}
+              onImport={importIssues}
+            />
+          }
           viewpoints={viewpoints}
           onSaveViewpoint={saveViewpoint}
           onRestoreViewpoint={restoreViewpoint}
@@ -1653,6 +1796,7 @@ export default function App() {
         {/* 3D Viewport Area */}
         <main className="flex-1 relative min-w-0 h-full">
           <BimViewport
+            snapshotGetterRef={snapshotGetterRef}
             models={models}
             rotateLock={rotateLock}
             onAxisAlignedChange={setAxisAligned}

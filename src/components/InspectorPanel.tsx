@@ -73,6 +73,10 @@ interface InspectorPanelProps {
   onResetCategoryColors: () => void;
   onCommitCategoryColors: () => void;
 
+  /** BCF issues tab (built by the app) and its count. */
+  issuesContent?: React.ReactNode;
+  issuesCount?: number;
+
   // Saved viewpoints
   viewpoints: SavedViewpoint[];
   onSaveViewpoint: (name: string) => void;
@@ -231,6 +235,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     onResetCategoryColors,
     onCommitCategoryColors,
     viewpoints,
+    issuesContent,
+    issuesCount = 0,
     onSaveViewpoint,
     onRestoreViewpoint,
     onRenameViewpoint,
@@ -341,6 +347,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     { id: 'models', label: t.inspector.modelsTab, count: models.length },
     { id: 'layers', label: t.inspector.layersTab, count: aggregatedTypes.length },
     { id: 'views', label: t.inspector.viewsTab, count: viewpoints.length },
+    { id: 'issues', label: t.issues.tab, count: issuesCount },
     { id: 'clash', label: t.inspector.clashTab, count: clashes.length },
     { id: 'measure', label: t.inspector.measureTab, count: measurements.length },
   ];
@@ -777,6 +784,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
             )}
           </div>
         )}
+
+        {activeTab === 'issues' && issuesContent}
 
         {/* 3. CLASH DETECTION TAB */}
         {activeTab === 'views' && (

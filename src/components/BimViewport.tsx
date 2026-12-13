@@ -73,6 +73,8 @@ interface BimViewportProps {
   /** Filled by the viewport so the app can read the current camera (saved viewpoints). */
   /** Toggles the measure tool (used by the touch-screen measure button). */
   onToggleMeasure?: () => void;
+  /** Filled by the viewport: a small JPEG snapshot of the current view (issues). */
+  snapshotGetterRef?: React.MutableRefObject<(() => string | null) | null>;
   cameraStateGetterRef?: React.MutableRefObject<(() => { position: [number, number, number]; target: [number, number, number] }) | null>;
   measurements: MeasurementRecord[];
   showMeasureLabels: boolean;
@@ -291,6 +293,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   isolateClashes,
   cameraCommand,
   cameraStateGetterRef,
+  snapshotGetterRef,
   onToggleMeasure,
   measurements,
   showMeasureLabels,
@@ -421,6 +424,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     edgeMat: THREE.LineBasicMaterial;
     edgeGeomCache: WeakMap<THREE.BufferGeometry, Float32Array>;
     requestRender: () => void;
+    renderNow: () => void;
     applyCameraCommand: (cmd: Omit<CameraCommand, 'seq'>) => void;
     syncSceneScale: () => void;
   } | null>(null);
@@ -1414,6 +1418,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       edgeMat,
       edgeGeomCache: new WeakMap(),
       requestRender,
+      renderNow: renderFrame,
       applyCameraCommand,
       syncSceneScale,
     };
@@ -2777,6 +2782,32 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       cameraStateGetterRef.current = null;
     };
   }, [cameraStateGetterRef]);
+
+  useEffect(() => {
+    if (!snapshotGetterRef) return;
+    snapshotGetterRef.current = () => {
+      const ref = sceneRefs.current;
+      if (!ref) return null;
+      try {
+        ref.renderNow(); // the drawing buffer is only readable right after a render
+        const src = ref.renderer.domElement;
+        const w = Math.min(640, src.width);
+        const h = Math.max(1, Math.round((src.height * w) / Math.max(1, src.width)));
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const g = c.getContext('2d');
+        if (!g) return null;
+        g.drawImage(src, 0, 0, w, h);
+        return c.toDataURL('image/jpeg', 0.8);
+      } catch {
+        return null;
+      }
+    };
+    return () => {
+      snapshotGetterRef.current = null;
+    };
+  }, [snapshotGetterRef]);
 
   // Axis-aligned views (top/front/right...) and the rotation lock that protects them from accidental orbiting
   const axisAligned = compass.length === 3 && compass.some((a) => Math.abs(a.z) > 0.995);

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.19.0] - 2026-12-13
+
+### Added
+- BCF issues (free, every format): the new Issues tab creates an issue from the current view (camera, section planes, the selected object by IFC GlobalId or by a stable file|id for DWG/DXF/STEP/PDF/mesh files, plus a snapshot) with title, description, status, priority and comments. Clicking an issue flies back to its view, restores the section planes and re-selects the object.
+- BCF export and import as .bcfzip, BCF 2.1 or 3.0 (import reads 2.x and 3.0). Issues are kept in this browser.
+
 ## [1.18.4] - 2026-12-12
 
 - **Compass clears the reopen button.** With the sidebar folded, the view compass moves below the "Files" button in the top-left corner.

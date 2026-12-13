@@ -1019,3 +1019,65 @@ test("a plan PDF is visible right after opening (camera frames the drawing)", as
     Math.max(0.5, dist[1] * 0.25),
   );
 });
+
+test("BCF: create an issue on a drawing, export, delete, import and jump back (selection restored)", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/layers.dxf");
+  await expect(page.getByText("layers.dxf").first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await fitView(page);
+  // select the outline's left edge
+  let selected = false;
+  for (const px of [378, 379, 380, 381, 382]) {
+    await page.mouse.click(...(await at(page, px, 400)));
+    await page.waitForTimeout(100);
+    if ((await page.getByText("Bounding Box").count()) > 0) {
+      selected = true;
+      break;
+    }
+  }
+  expect(selected).toBe(true);
+  await page
+    .getByRole("complementary")
+    .getByRole("button", { name: /^Issues/ })
+    .click();
+  await page.getByTestId("issue-new").click();
+  await page.getByLabel("Title").fill("Wall edge is wrong");
+  await page.getByTestId("issue-create-submit").click();
+  await expect(page.getByTestId("issue-item")).toHaveCount(1);
+  await expect(
+    page.getByTestId("issue-item").getByText("Wall edge is wrong"),
+  ).toBeVisible();
+
+  // export (BCF 2.1)
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByTestId("bcf-export").click(),
+  ]);
+  const file = testInfo.outputPath("issues.bcfzip");
+  await download.saveAs(file);
+
+  // delete it, then import the file again
+  await page
+    .getByTestId("issue-item")
+    .getByRole("button", { name: "Wall edge is wrong" })
+    .click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByTestId("issue-item")).toHaveCount(0);
+  await page.getByTestId("bcf-file-input").setInputFiles(file);
+  await expect(page.getByTestId("issue-item")).toHaveCount(1);
+
+  // deselect, go back to the issue: its view and selected object come back
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("Bounding Box")).toHaveCount(0);
+  await page
+    .getByTestId("issue-item")
+    .getByRole("button", { name: "Wall edge is wrong" })
+    .click();
+  await expect(page.getByText("Bounding Box").first()).toBeVisible({
+    timeout: 10_000,
+  });
+});
