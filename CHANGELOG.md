@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.30.3] - 2026-12-13
+
+- **Ko-fi link.** Added `ko_fi` to `.github/FUNDING.yml` and a Ko-fi link next to the Sponsors link in the README (EN/HU).
+
 ## [1.30.2] - 2026-12-13
 
 - **GitHub Sponsors.** Added `.github/FUNDING.yml` and a sponsor link in the README (EN/HU).
