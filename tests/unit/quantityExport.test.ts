@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { meshQuantities, quantityCsv } from '../../src/utils/quantityExport';
+import { CSV_FORMAT_HU, meshQuantities, quantityCsv } from '../../src/utils/quantityExport';
 
 describe('quantityExport', () => {
   it('computes area and volume of a closed box mesh', () => {
@@ -24,5 +24,12 @@ describe('quantityExport', () => {
     );
     expect(csv).toContain('"a""b"');
     expect(csv).toContain('"1.2346"');
+  });
+  it('uses ; and decimal comma for Hungarian Excel, CRLF, BOM, and defuses formulas', () => {
+    const row = { file: '=HYPERLINK("x")', category: 'Wall', level: '-1', name: '-2+cmd|x!A1', globalId: '@g', lengthM: 1.5, widthM: null, heightM: 2, surfaceM2: null, volumeM3: null, source: '' };
+    const csv = quantityCsv([row, row], ['a', 'b'], CSV_FORMAT_HU);
+    expect(csv.charCodeAt(0)).toBe(0xfeff);
+    expect(csv).toContain('"a";"b"\r\n');
+    expect(csv).toContain('"\'=HYPERLINK(""x"")";"Wall";"-1";"\'-2+cmd|x!A1";"\'@g";"1,5";"";"2"');
   });
 });

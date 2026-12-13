@@ -23,7 +23,7 @@ import { parseMeshFile } from './engine/meshParser';
 import { parseCadFile } from './engine/cadParser';
 import { isImperial, readUnitSystem, writeUnitSystem } from './utils/units';
 import { formatAngle, formatArea } from './utils/measureMath';
-import { buildQuantityRows, quantityCsv } from './utils/quantityExport';
+import { buildQuantityRows, CSV_FORMAT_EN, CSV_FORMAT_HU, quantityCsv } from './utils/quantityExport';
 import { classifyPdf, parsePdfFile } from './engine/pdfParser';
 import { IssuesPanel, type IssueForm } from './components/IssuesPanel';
 import { buildBcfZip, newGuid, parseBcfZip, type BcfComponent, type BcfTopic, type BcfVersion, type BcfViewpointData, type V3 } from './engine/bcf';
@@ -1549,7 +1549,11 @@ export default function App() {
   };
 
   const handleExportQuantities = () => {
-    const csv = quantityCsv(buildQuantityRows(models), [...t.viewport.quantitiesHeaders]);
+    const csv = quantityCsv(
+      buildQuantityRows(models),
+      [...t.viewport.quantitiesHeaders],
+      lang === 'hu' ? CSV_FORMAT_HU : CSV_FORMAT_EN,
+    );
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
     const a = document.createElement('a');
     a.href = url;

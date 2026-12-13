@@ -20,6 +20,8 @@ const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
 const _c = new THREE.Vector3();
 const _n = new THREE.Vector3();
+const _ab = new THREE.Vector3();
+const _ac = new THREE.Vector3();
 
 /** Surface area and volume (m², m³) from the element's meshes. Volume is exact only for closed meshes. */
 export function meshQuantities(meshes: THREE.Mesh[]): { area: number; volume: number } | null {
@@ -42,7 +44,7 @@ export function meshQuantities(meshes: THREE.Mesh[]): { area: number; volume: nu
       _a.fromBufferAttribute(pos, i0).applyMatrix4(m);
       _b.fromBufferAttribute(pos, i1).applyMatrix4(m);
       _c.fromBufferAttribute(pos, i2).applyMatrix4(m);
-      area += _n.crossVectors(_b.clone().sub(_a), _c.clone().sub(_a)).length() / 2;
+      area += _n.crossVectors(_ab.subVectors(_b, _a), _ac.subVectors(_c, _a)).length() / 2;
       mv += _a.dot(_n.crossVectors(_b, _c)) / 6;
     }
     vol += Math.abs(mv);
@@ -87,19 +89,40 @@ export function buildQuantityRows(models: LoadedIfcModel[]): QuantityRow[] {
   return rows;
 }
 
-export function quantityCsv(rows: QuantityRow[], headers: string[]): string {
-  const num = (v: number | null) => (v == null ? '' : String(Math.round(v * 1e4) / 1e4));
-  const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
-  const lines = [headers.map(esc).join(',')];
+export interface CsvFormat {
+  /** Field separator: ',' for English Excel, ';' where the decimal mark is a comma (e.g. Hungarian Excel). */
+  sep: ',' | ';';
+  decimal: '.' | ',';
+}
+
+export const CSV_FORMAT_EN: CsvFormat = { sep: ',', decimal: '.' };
+export const CSV_FORMAT_HU: CsvFormat = { sep: ';', decimal: ',' };
+
+/** Text from model files must not run as a spreadsheet formula when the CSV is opened (CSV injection). */
+// A leading + or - is only risky together with a call or link ("-1" or "+2.50 Level" stay as they are).
+function safeText(v: string): string {
+  return /^[=@\t\r]/.test(v) || /^[+-].*[(!|=]/.test(v) ? `'${v}` : v;
+}
+
+export function quantityCsv(rows: QuantityRow[], headers: string[], format: CsvFormat = CSV_FORMAT_EN): string {
+  const num = (v: number | null) => {
+    if (v == null) return '';
+    const s = String(Math.round(v * 1e4) / 1e4);
+    return format.decimal === ',' ? s.replace('.', ',') : s;
+  };
+  const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
+  const lines = [headers.map(esc).join(format.sep)];
   for (const r of rows) {
     lines.push(
       [
-        r.file, r.category, r.level, r.name, r.globalId,
-        num(r.lengthM), num(r.widthM), num(r.heightM), num(r.surfaceM2), num(r.volumeM3), r.source,
+        ...[r.file, r.category, r.level, r.name, r.globalId].map(safeText),
+        num(r.lengthM), num(r.widthM), num(r.heightM), num(r.surfaceM2), num(r.volumeM3),
+        safeText(r.source),
       ]
         .map(esc)
-        .join(','),
+        .join(format.sep),
     );
   }
-  return '﻿' + lines.join('\n');
+  // BOM so Excel reads UTF-8 (accents, m², m³); CRLF line ends as in RFC 4180
+  return '\ufeff' + lines.join('\r\n');
 }

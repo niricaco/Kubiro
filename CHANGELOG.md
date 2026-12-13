@@ -7,6 +7,11 @@
 ### Added
 - Exploded view: in the Layers tab a slider pulls the levels apart vertically (levels = storeys, or the top-level groups of other formats, ordered by height). Picking, layers and sections keep working; edges are hidden while exploded; measurements and clash markers are not moved.
 
+## [1.32.1] - 2026-12-13
+
+### Fixed
+- Quantity CSV opens cleanly in Excel: `;` separator and decimal comma when the app is in Hungarian (`,` and `.` in English), CRLF line ends, and text from model files that starts with `=`, `+`, `-` or `@` can no longer run as a spreadsheet formula. Faster area calculation on large models.
+
 ## [1.32.0] - 2026-12-13
 
 ### Added
