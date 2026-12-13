@@ -6,7 +6,7 @@ import { viewerToFile } from './utils/coords';
 import { decodeSharedView, encodeSharedView, type SharedView } from './utils/viewLink';
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Box, Camera, MapPin, FilePlus2, Grid3x3, Keyboard, PanelLeftOpen, Square, WifiOff, X } from 'lucide-react';
+import { Box, Camera, Table2, MapPin, FilePlus2, Grid3x3, Keyboard, PanelLeftOpen, Square, WifiOff, X } from 'lucide-react';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { BimViewport, CameraCommand, formatDistance } from './components/BimViewport';
 import { BottomDock } from './components/BottomDock';
@@ -23,6 +23,7 @@ import { parseMeshFile } from './engine/meshParser';
 import { parseCadFile } from './engine/cadParser';
 import { isImperial, readUnitSystem, writeUnitSystem } from './utils/units';
 import { formatAngle, formatArea } from './utils/measureMath';
+import { buildQuantityRows, quantityCsv } from './utils/quantityExport';
 import { classifyPdf, parsePdfFile } from './engine/pdfParser';
 import { IssuesPanel, type IssueForm } from './components/IssuesPanel';
 import { buildBcfZip, newGuid, parseBcfZip, type BcfComponent, type BcfTopic, type BcfVersion, type BcfViewpointData, type V3 } from './engine/bcf';
@@ -1546,6 +1547,16 @@ export default function App() {
     setClashes((prev) => prev.map((c) => (c.id === clashId ? { ...c, status } : c)));
   };
 
+  const handleExportQuantities = () => {
+    const csv = quantityCsv(buildQuantityRows(models), [...t.viewport.quantitiesHeaders]);
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `quantities_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const handleExportClashesCsv = () => {
     const header = [
       'Index',
@@ -1881,6 +1892,17 @@ export default function App() {
           >
             <MapPin className="w-3.5 h-3.5" />
           </button>
+          {models.length > 0 && (
+            <button
+              onClick={handleExportQuantities}
+              className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-xs font-semibold text-slate-200 transition-colors shrink-0 flex items-center gap-1.5"
+              title={t.viewport.exportQuantities}
+              aria-label={t.viewport.exportQuantities}
+              data-testid="export-quantities"
+            >
+              <Table2 className="w-3.5 h-3.5" />
+            </button>
+          )}
           <button
             onClick={exportViewPng}
             className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-xs font-semibold text-slate-200 transition-colors shrink-0 flex items-center gap-1.5"

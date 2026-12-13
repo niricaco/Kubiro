@@ -149,6 +149,23 @@ test("measure tool records an angle and an area", async ({ page }) => {
   await expect(page.getByText(/M-2 · [\d.,]+ (m²|cm²|mm²)/)).toBeVisible();
 });
 
+test("quantity export downloads a CSV with geometry quantities", async ({ page }) => {
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({
+    timeout: 20_000,
+  });
+  await page.waitForTimeout(1500);
+  const [dl] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByTestId("export-quantities").click(),
+  ]);
+  expect(dl.suggestedFilename()).toMatch(/^quantities_\d{4}-\d{2}-\d{2}\.csv$/);
+  const fs = await import("node:fs");
+  const text = fs.readFileSync(await dl.path(), "utf8");
+  expect(text).toContain("red-box.glb");
+  expect(text.split("\n").length).toBeGreaterThan(1);
+});
+
 test("section plane clips the model so it can no longer be picked", async ({
   page,
 }) => {

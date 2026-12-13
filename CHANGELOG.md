@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.31.0] - 2026-12-13
+
+### Added
+- Quantity export: a header button writes a CSV with one row per element (file, category, level, name, GlobalId, length/width/height from the bounding box, surface area and volume from the mesh, plus any quantities stored in the file's property sets). Works for every format; grouping and pivots stay out of the free version.
+
 ## [1.30.4] - 2026-12-13
 
 - **Support link on by default.** Help > About shows "Support Kubiro" linking to Ko-fi without any build setting; `VITE_SUPPORT_URL` still overrides it.

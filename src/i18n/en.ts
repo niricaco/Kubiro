@@ -28,6 +28,8 @@ export const en = {
     speed: 'Speed',
     select: 'Select',
     measure: 'Measure',
+    exportQuantities: 'Export quantities (CSV)',
+    quantitiesHeaders: ['File', 'Category', 'Level', 'Name', 'GlobalId', 'Length (m)', 'Width (m)', 'Height (m)', 'Surface area (m²)', 'Volume (m³, closed meshes)', 'Quantities from file'],
     measureDistance: 'Distance',
     measureAngle: 'Angle',
     measureArea: 'Area',

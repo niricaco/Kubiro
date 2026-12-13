@@ -28,6 +28,8 @@ export const hu = {
     speed: 'Sebesség',
     select: 'Kijelölés',
     measure: 'Mérés',
+    exportQuantities: 'Mennyiségek exportja (CSV)',
+    quantitiesHeaders: ['Fájl', 'Kategória', 'Szint', 'Név', 'GlobalId', 'Hossz (m)', 'Szélesség (m)', 'Magasság (m)', 'Felület (m²)', 'Térfogat (m³, zárt hálóknál)', 'Fájlból származó mennyiségek'],
     measureDistance: 'Távolság',
     measureAngle: 'Szög',
     measureArea: 'Terület',
