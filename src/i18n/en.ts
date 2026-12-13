@@ -214,6 +214,7 @@ export const en = {
     type: 'Type:',
     storey: 'Storey:',
     modelLabel: 'Model',
+    visibilityHint: 'Click: show or hide · Ctrl+click: show only this file (again: show all)',
     dimensions: 'Bounding Box Dimensions (m):',
     properties: 'Properties & Attributes:',
     focus: 'Focus in 3D',

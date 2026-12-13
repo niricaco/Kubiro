@@ -2,10 +2,15 @@
 
 ## Unreleased
 
-## [1.22.5] - 2026-12-13
+## [1.22.6] - 2026-12-13
 
 ### Changed
 - The ground grid is now infinite and adaptive: it follows the camera, shows lines in 10x steps (0.1 m ... 1 km) that fade in and out with the zoom level, and melts away toward the horizon instead of ending as a square.
+
+## [1.22.5] - 2026-12-13
+
+### Changed
+- **Files: Ctrl+click on the eye shows only that file.** A plain click still shows or hides the file. Ctrl+click (Cmd on Mac) on a visible file hides all others; the same again restores everything. The button has a tooltip explaining both (EN/HU).
 
 ## [1.22.4] - 2026-12-13
 
