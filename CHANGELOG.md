@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.22.5] - 2026-12-13
+
+- **Files: Ctrl+click on the eye shows only that file.** A plain click still shows or hides the file. Ctrl+click (Cmd on Mac) on a visible file hides all others; the same again restores everything. The button has a tooltip explaining both (EN/HU).
+
 ## [1.22.4] - 2026-12-13
 
 ### Added

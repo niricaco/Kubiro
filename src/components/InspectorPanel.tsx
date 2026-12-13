@@ -501,7 +501,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
                         <button
-                          onClick={() => onToggleModelVisibility(m.id)}
+                          onClick={(e) => (e.ctrlKey || e.metaKey ? onSoloModel(m.id) : onToggleModelVisibility(m.id))}
+                          title={t.inspector.visibilityHint}
+                          aria-label={t.inspector.visibilityHint}
                           className={`p-1.5 rounded-md transition-colors ${
                             m.visible
                               ? 'text-sky-400 bg-sky-500/10 hover:bg-sky-500/20'

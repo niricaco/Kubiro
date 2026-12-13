@@ -214,6 +214,7 @@ export const hu = {
     type: 'Típus:',
     storey: 'Szint:',
     modelLabel: 'Modell',
+    visibilityHint: 'Kattintás: megjelenítés / elrejtés · Ctrl+kattintás: csak ez a fájl (újra: mind)',
     dimensions: 'Befoglaló méretek (m):',
     properties: 'Tulajdonságok és adatok:',
     focus: 'Fókusz 3D-ben',
