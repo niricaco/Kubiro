@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.23.0] - 2026-12-13
+
+- **Save the view as PNG.** A camera button in the header saves the current 3D view at full canvas resolution. Browser printing (Ctrl+P) also works on the view.
+
 ## [1.22.7] - 2026-12-13
 
 ### Changed

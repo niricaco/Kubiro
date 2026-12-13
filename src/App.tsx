@@ -2,7 +2,7 @@ import { readMeasureLabelSize, writeMeasureLabelSize } from './utils/measureLabe
 import { CategoryColorMap, loadCategoryColors, saveCategoryColors } from './utils/categoryColors';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { FilePlus2, Keyboard, PanelLeftOpen, WifiOff, X } from 'lucide-react';
+import { Camera, FilePlus2, Keyboard, PanelLeftOpen, WifiOff, X } from 'lucide-react';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { BimViewport, CameraCommand, formatDistance } from './components/BimViewport';
 import { BottomDock } from './components/BottomDock';
@@ -1165,6 +1165,15 @@ export default function App() {
 
   // BCF issues (any format): camera, section planes and the selected object, plus a snapshot
   const snapshotGetterRef = useRef<(() => string | null) | null>(null);
+  const pngGetterRef = useRef<(() => string | null) | null>(null);
+  const exportViewPng = () => {
+    const url = pngGetterRef.current?.();
+    if (!url) return;
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `kubiro-view-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`;
+    a.click();
+  };
   const [issues, setIssues] = useState<BcfTopic[]>(() => loadIssues());
   const [issueAuthor, setIssueAuthorState] = useState<string>(() => loadAuthor());
   useEffect(() => {
@@ -1723,6 +1732,15 @@ export default function App() {
             {isImperial(unitSystem) ? 'ft·in' : 'm'}
           </button>
           <button
+            onClick={exportViewPng}
+            className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-xs font-semibold text-slate-200 transition-colors shrink-0 flex items-center gap-1.5"
+            title={t.viewport.exportPng}
+            aria-label={t.viewport.exportPng}
+            data-testid="export-png"
+          >
+            <Camera className="w-3.5 h-3.5" />
+          </button>
+          <button
             onClick={() => setDocOpen((v) => !v)}
             className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors shrink-0 ${
               docOpen ? 'bg-sky-500/25 text-sky-200' : 'bg-white/[0.06] hover:bg-white/[0.12] text-slate-200'
@@ -1879,6 +1897,7 @@ export default function App() {
         <main className="flex-1 relative min-w-0 h-full">
           <BimViewport
             snapshotGetterRef={snapshotGetterRef}
+            pngGetterRef={pngGetterRef}
             models={models}
             rotateLock={rotateLock}
             onAxisAlignedChange={setAxisAligned}

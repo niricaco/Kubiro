@@ -34,6 +34,7 @@ export const en = {
     camRight: 'Right',
     fit: 'Fit',
     expandDock: 'Show Toolbar (H)',
+    exportPng: 'Save current view as PNG',
     collapseDock: 'Hide (H)',
     bgDark: 'Dark CAD',
     bgSlate: 'Slate Gray',

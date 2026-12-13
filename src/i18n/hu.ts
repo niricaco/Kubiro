@@ -33,6 +33,7 @@ export const hu = {
     camFront: 'Elöl',
     camRight: 'Oldalt',
     fit: 'Illesztés',
+    exportPng: 'Aktuális nézet mentése PNG-ben',
     expandDock: 'Eszköztár megjelenítése (H)',
     collapseDock: 'Elrejtés (H)',
     bgDark: 'Sötét CAD',

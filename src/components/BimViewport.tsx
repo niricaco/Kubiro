@@ -76,6 +76,8 @@ interface BimViewportProps {
   onToggleMeasure?: () => void;
   /** Filled by the viewport: a small JPEG snapshot of the current view (issues). */
   snapshotGetterRef?: React.MutableRefObject<(() => string | null) | null>;
+  /** Filled by the viewport: the current view as a full-resolution PNG data URL (export). */
+  pngGetterRef?: React.MutableRefObject<(() => string | null) | null>;
   cameraStateGetterRef?: React.MutableRefObject<(() => { position: [number, number, number]; target: [number, number, number] }) | null>;
   measurements: MeasurementRecord[];
   showMeasureLabels: boolean;
@@ -295,6 +297,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   cameraCommand,
   cameraStateGetterRef,
   snapshotGetterRef,
+  pngGetterRef,
   onToggleMeasure,
   measurements,
   showMeasureLabels,
@@ -2949,6 +2952,23 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       cameraStateGetterRef.current = null;
     };
   }, [cameraStateGetterRef]);
+
+  useEffect(() => {
+    if (!pngGetterRef) return;
+    pngGetterRef.current = () => {
+      const ref = sceneRefs.current;
+      if (!ref) return null;
+      try {
+        ref.renderNow(); // the drawing buffer is only readable right after a render
+        return ref.renderer.domElement.toDataURL('image/png');
+      } catch {
+        return null;
+      }
+    };
+    return () => {
+      pngGetterRef.current = null;
+    };
+  }, [pngGetterRef]);
 
   useEffect(() => {
     if (!snapshotGetterRef) return;
