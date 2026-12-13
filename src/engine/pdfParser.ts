@@ -187,6 +187,7 @@ export async function parsePdfFile(
           rescale: async (ratio) => {
             const id = (first as PdfModelResult).model.id;
             const r = await build(ratio, id);
+            r.model.schema = "PDF";
             r.model.drawingScale = {
               ratio,
               rescale: first.model.drawingScale!.rescale,
@@ -195,10 +196,17 @@ export async function parsePdfFile(
           },
         },
       );
+      first.model.schema = "PDF"; // the file name carries the page suffix, so the extension-based schema would be the page number
       if (p > 1) first.model.visible = false;
       results.push(first);
     }
     onProgress?.(95);
+    if (results.length > 0 && doc.numPages > pages) {
+      results[0].notice =
+        lang === "hu"
+          ? `A PDF ${doc.numPages} oldalas: az első ${pages} oldalt nyitottam meg rajzként. A teljes fájl olvasásához használd a „Megnyitás dokumentumként” gombot.`
+          : `The PDF has ${doc.numPages} pages: the first ${pages} opened as drawings. Use "Open as document" to read the whole file.`;
+    }
     if (results.length === 0)
       throw new Error(
         lang === "hu"

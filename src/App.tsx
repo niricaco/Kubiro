@@ -521,6 +521,7 @@ export default function App() {
                   percent,
                 }),
             );
+            if (pages[0].notice) setInfoMsg(pages[0].notice);
             model = pages[0].model;
             modelOffset = pages[0].modelOffset;
             model.rawBuffer = buf.byteLength <= 64 * 1024 * 1024 ? buf : undefined;

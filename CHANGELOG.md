@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## [1.22.7] - 2026-12-13
+
+### Changed
+- Files: the pages of one multi-page PDF are shown as a single collapsible entry (page count, how many are visible) with one eye (show/hide all pages) and one bin (remove the whole PDF). Pages are listed inside when expanded.
+- Files: new "Remove all files" button (asks to click again to confirm).
+- A PDF with more pages than the drawing limit (20) now says so ("first 20 of N pages opened as drawings, use Open as document to read it all") instead of silently dropping the rest.
+
+### Fixed
+- The format shown for a PDF page in the Files tab is "PDF" (it showed the page number).
+
 ## [1.22.6] - 2026-12-13
 
 ### Changed

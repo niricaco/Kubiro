@@ -1,8 +1,10 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Box,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Crosshair,
   Download,
   Eye,
@@ -355,140 +357,41 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     { id: 'measure', label: t.inspector.measureTab, count: measurements.length },
   ];
 
-  return (
-    <aside
-      style={{ width }}
-      className="relative max-w-[90vw] h-full bg-[#141922] border-r border-white/[0.08] flex flex-col shrink-0 z-20"
-    >
-      {/* Drag handle to resize the sidebar (double-click resets). Width is previewed while dragging
-          and saved once on release; touch-none keeps touch drags from scrolling the page. */}
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        onDoubleClick={() => onWidthCommit(SIDEBAR_DEFAULT_WIDTH)}
-        onPointerDown={(e) => {
-          e.preventDefault();
-          const handle = e.currentTarget;
-          const pointerId = e.pointerId;
-          const startX = e.clientX;
-          const startW = width;
-          let last = startW;
-          const move = (ev: PointerEvent) => {
-            if (ev.pointerId !== pointerId) return;
-            last = clampSidebarWidth(startW + ev.clientX - startX);
-            onWidthChange(last);
-          };
-          const end = (ev: PointerEvent) => {
-            if (ev.pointerId !== pointerId) return;
-            window.removeEventListener('pointermove', move);
-            window.removeEventListener('pointerup', end);
-            window.removeEventListener('pointercancel', end);
-            document.body.style.cursor = '';
-            try {
-              handle.releasePointerCapture(pointerId);
-            } catch {
-              // capture already released
-            }
-            onWidthCommit(last);
-          };
-          try {
-            handle.setPointerCapture(pointerId);
-          } catch {
-            // ignore browsers without pointer capture
-          }
-          document.body.style.cursor = 'col-resize';
-          window.addEventListener('pointermove', move);
-          window.addEventListener('pointerup', end);
-          window.addEventListener('pointercancel', end);
-        }}
-        className="absolute top-0 -right-1 w-2 h-full cursor-col-resize touch-none z-30 hover:bg-sky-500/30 active:bg-sky-500/50 transition-colors"
-      />
-      {/* Tab Bar */}
-      <div className="flex items-center justify-between px-3 pt-2.5 pb-2 border-b border-white/[0.08] gap-1">
-        <div className="flex items-center gap-0.5 flex-1 overflow-x-auto">
-          {tabs.map((tItem) => {
-            const active = activeTab === tItem.id;
-            return (
-              <button
-                key={tItem.id}
-                onClick={() => onTabChange(tItem.id)}
-                className={`px-2 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 flex items-center gap-1 ${
-                  active
-                    ? 'bg-sky-500/15 text-sky-300'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
-                }`}
-              >
-                <span>{tItem.label}</span>
-                {tItem.count !== undefined && tItem.count > 0 && (
-                  <span className="font-mono tabular-nums text-[10px] text-slate-400">
-                    {tItem.count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-        <button
-          onClick={onClose}
-          aria-label={t.inspector.closePanel}
-          title={t.inspector.closePanel}
-          className="p-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-white/[0.06] transition-colors shrink-0"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
 
-      {/* Tab Body */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {/* 1. MODELS TAB */}
-        {activeTab === 'models' && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <button
-                onClick={onOpenFilePicker}
-                className="flex-1 px-3 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-              >
-                <FilePlus2 className="w-3.5 h-3.5" />
-                <span>{t.inspector.openMore}</span>
-              </button>
-              <button
-                onClick={onLoadDemoModels}
-                className="px-3 py-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] text-slate-200 font-medium text-xs transition-colors whitespace-nowrap"
-              >
-                {t.inspector.loadSample}
-              </button>
-            </div>
-
-            <label className="flex items-center justify-between gap-2 py-2 border-b border-white/[0.06] cursor-pointer">
-              <div>
-                <div className="text-xs font-medium text-slate-200">
-                  {t.inspector.sharedCoordTitle}
-                </div>
-                <div className="text-[11px] text-slate-400">
-                  {t.inspector.sharedCoordDesc}
-                </div>
-              </div>
-              <input
-                type="checkbox"
-                checked={alignToSharedOrigin}
-                onChange={onToggleAlignSharedOrigin}
-                className="accent-sky-500 w-4 h-4 cursor-pointer"
-              />
-            </label>
-
-            {models.length === 0 ? (
-              <div className="py-10 text-center space-y-2 border border-dashed border-white/10 rounded-lg px-4">
-                <Box className="w-8 h-8 text-slate-500 mx-auto" />
-                <div className="text-sm font-medium text-slate-300">
-                  {t.inspector.noModels}
-                </div>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  {t.inspector.dragDropPrompt}
-                </p>
-              </div>
-            ) : (
-              <div className="divide-y divide-white/[0.06]">
-                {models.map((m) => (
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
+  const [confirmRemoveAll, setConfirmRemoveAll] = useState(false);
+  const toggleGroupOpen = (base: string) =>
+    setOpenGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(base)) next.delete(base);
+      else next.add(base);
+      return next;
+    });
+  // pages of one multi-page PDF ("name · p.3") are shown as one collapsible entry
+  const fileEntries = useMemo(() => {
+    const out: ({ kind: 'single'; model: LoadedIfcModel } | { kind: 'pdf'; base: string; pages: LoadedIfcModel[] })[] = [];
+    const groups = new Map<string, LoadedIfcModel[]>();
+    for (const m of models) {
+      const mm = /^(.*) · p\.\d+$/.exec(m.fileName);
+      if (m.schema === 'PDF' && mm) {
+        const list = groups.get(mm[1]);
+        if (list) list.push(m);
+        else groups.set(mm[1], [m]);
+      }
+    }
+    const done = new Set<string>();
+    for (const m of models) {
+      const mm = /^(.*) · p\.\d+$/.exec(m.fileName);
+      if (m.schema === 'PDF' && mm && (groups.get(mm[1])?.length ?? 0) > 1) {
+        if (!done.has(mm[1])) {
+          done.add(mm[1]);
+          out.push({ kind: 'pdf', base: mm[1], pages: groups.get(mm[1])! });
+        }
+      } else out.push({ kind: 'single', model: m });
+    }
+    return out;
+  }, [models]);
+  const renderModelCard = (m: LoadedIfcModel) => (
                   <div key={m.id + (flashNav?.key === `model:${m.id}` ? `:${flashNav.n}` : '')} {...navAttrs(`model:${m.id}`)} className={`py-3 first:pt-0 space-y-2.5 ${flashNav?.key === `model:${m.id}` ? 'kubiro-flash' : ''}`}>
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
@@ -655,7 +558,219 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                         </div>
                       )}
                   </div>
-                ))}
+  );
+
+
+  return (
+    <aside
+      style={{ width }}
+      className="relative max-w-[90vw] h-full bg-[#141922] border-r border-white/[0.08] flex flex-col shrink-0 z-20"
+    >
+      {/* Drag handle to resize the sidebar (double-click resets). Width is previewed while dragging
+          and saved once on release; touch-none keeps touch drags from scrolling the page. */}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        onDoubleClick={() => onWidthCommit(SIDEBAR_DEFAULT_WIDTH)}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          const handle = e.currentTarget;
+          const pointerId = e.pointerId;
+          const startX = e.clientX;
+          const startW = width;
+          let last = startW;
+          const move = (ev: PointerEvent) => {
+            if (ev.pointerId !== pointerId) return;
+            last = clampSidebarWidth(startW + ev.clientX - startX);
+            onWidthChange(last);
+          };
+          const end = (ev: PointerEvent) => {
+            if (ev.pointerId !== pointerId) return;
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', end);
+            window.removeEventListener('pointercancel', end);
+            document.body.style.cursor = '';
+            try {
+              handle.releasePointerCapture(pointerId);
+            } catch {
+              // capture already released
+            }
+            onWidthCommit(last);
+          };
+          try {
+            handle.setPointerCapture(pointerId);
+          } catch {
+            // ignore browsers without pointer capture
+          }
+          document.body.style.cursor = 'col-resize';
+          window.addEventListener('pointermove', move);
+          window.addEventListener('pointerup', end);
+          window.addEventListener('pointercancel', end);
+        }}
+        className="absolute top-0 -right-1 w-2 h-full cursor-col-resize touch-none z-30 hover:bg-sky-500/30 active:bg-sky-500/50 transition-colors"
+      />
+      {/* Tab Bar */}
+      <div className="flex items-center justify-between px-3 pt-2.5 pb-2 border-b border-white/[0.08] gap-1">
+        <div className="flex items-center gap-0.5 flex-1 overflow-x-auto">
+          {tabs.map((tItem) => {
+            const active = activeTab === tItem.id;
+            return (
+              <button
+                key={tItem.id}
+                onClick={() => onTabChange(tItem.id)}
+                className={`px-2 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 flex items-center gap-1 ${
+                  active
+                    ? 'bg-sky-500/15 text-sky-300'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
+                }`}
+              >
+                <span>{tItem.label}</span>
+                {tItem.count !== undefined && tItem.count > 0 && (
+                  <span className="font-mono tabular-nums text-[10px] text-slate-400">
+                    {tItem.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        <button
+          onClick={onClose}
+          aria-label={t.inspector.closePanel}
+          title={t.inspector.closePanel}
+          className="p-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-white/[0.06] transition-colors shrink-0"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Tab Body */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        {/* 1. MODELS TAB */}
+        {activeTab === 'models' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                onClick={onOpenFilePicker}
+                className="flex-1 px-3 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <FilePlus2 className="w-3.5 h-3.5" />
+                <span>{t.inspector.openMore}</span>
+              </button>
+              <button
+                onClick={onLoadDemoModels}
+                className="px-3 py-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] text-slate-200 font-medium text-xs transition-colors whitespace-nowrap"
+              >
+                {t.inspector.loadSample}
+              </button>
+            </div>
+
+            <label className="flex items-center justify-between gap-2 py-2 border-b border-white/[0.06] cursor-pointer">
+              <div>
+                <div className="text-xs font-medium text-slate-200">
+                  {t.inspector.sharedCoordTitle}
+                </div>
+                <div className="text-[11px] text-slate-400">
+                  {t.inspector.sharedCoordDesc}
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={alignToSharedOrigin}
+                onChange={onToggleAlignSharedOrigin}
+                className="accent-sky-500 w-4 h-4 cursor-pointer"
+              />
+            </label>
+
+            {models.length === 0 ? (
+              <div className="py-10 text-center space-y-2 border border-dashed border-white/10 rounded-lg px-4">
+                <Box className="w-8 h-8 text-slate-500 mx-auto" />
+                <div className="text-sm font-medium text-slate-300">
+                  {t.inspector.noModels}
+                </div>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  {t.inspector.dragDropPrompt}
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+              {models.length > 1 && (
+                <div className="flex justify-end">
+                  <button
+                    onClick={() => {
+                      if (confirmRemoveAll) {
+                        setConfirmRemoveAll(false);
+                        models.forEach((x) => onRemoveModel(x.id));
+                      } else {
+                        setConfirmRemoveAll(true);
+                      }
+                    }}
+                    onBlur={() => setConfirmRemoveAll(false)}
+                    data-testid="remove-all"
+                    className={`text-[11px] px-2 py-1 rounded transition-colors ${confirmRemoveAll ? 'bg-red-500/20 text-red-300' : 'text-slate-400 hover:text-red-300 hover:bg-red-500/10'}`}
+                  >
+                    {confirmRemoveAll ? t.inspector.removeAllConfirm : t.inspector.removeAll}
+                  </button>
+                </div>
+              )}
+              <div className="divide-y divide-white/[0.06]">
+                {fileEntries.map((entry) =>
+                  entry.kind === 'single' ? (
+                    renderModelCard(entry.model)
+                  ) : (
+                    <div key={`pdf:${entry.base}`} className="py-3 first:pt-0 space-y-2.5" data-testid="pdf-group">
+                      <div className="flex items-start justify-between gap-2">
+                        <button
+                          onClick={() => toggleGroupOpen(entry.base)}
+                          className="min-w-0 flex items-start gap-1.5 text-left"
+                          aria-expanded={openGroups.has(entry.base)}
+                          data-testid="pdf-group-toggle"
+                        >
+                          {openGroups.has(entry.base) ? <ChevronDown className="w-3.5 h-3.5 mt-0.5 shrink-0 text-slate-400" /> : <ChevronRight className="w-3.5 h-3.5 mt-0.5 shrink-0 text-slate-400" />}
+                          <span className="min-w-0">
+                            <span className="block text-xs font-semibold text-slate-100 truncate">{entry.base}</span>
+                            <span className="block text-[11px] text-slate-400 font-mono tabular-nums mt-0.5">
+                              PDF · {t.inspector.pdfPages.replace('{n}', String(entry.pages.length))} · {entry.pages.filter((x) => x.visible).length} {t.inspector.pdfShown}
+                            </span>
+                          </span>
+                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            onClick={() => {
+                              const shown = entry.pages.filter((x) => x.visible);
+                              if (shown.length > 0) shown.forEach((x) => onToggleModelVisibility(x.id));
+                              else onToggleModelVisibility(entry.pages[0].id);
+                            }}
+                            title={t.inspector.pdfVisibility}
+                            aria-label={t.inspector.pdfVisibility}
+                            className={`p-1.5 rounded-md transition-colors ${
+                              entry.pages.some((x) => x.visible)
+                                ? 'text-sky-400 bg-sky-500/10 hover:bg-sky-500/20'
+                                : 'text-slate-500 hover:text-slate-300 hover:bg-white/[0.05]'
+                            }`}
+                          >
+                            {entry.pages.some((x) => x.visible) ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                          </button>
+                          <button
+                            onClick={() => entry.pages.forEach((x) => onRemoveModel(x.id))}
+                            title={t.inspector.pdfRemoveAll}
+                            aria-label={t.inspector.pdfRemoveAll}
+                            data-testid="pdf-group-remove"
+                            className="p-1.5 rounded-md text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                      {openGroups.has(entry.base) && (
+                        <div className="pl-3 border-l border-white/10 divide-y divide-white/[0.06]">
+                          {entry.pages.map((pg) => renderModelCard(pg))}
+                        </div>
+                      )}
+                    </div>
+                  ),
+                )}
+              </div>
               </div>
             )}
             <StoragePanel />

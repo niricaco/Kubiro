@@ -1004,6 +1004,8 @@ test("a text PDF opens in the document panel; a plan opens as a drawing", async 
     0,
     { timeout: 20_000 },
   );
+  // the pages sit in one collapsed entry: open it to reach the per-page controls
+  await page.getByTestId("pdf-group-toggle").click({ timeout: 30_000 });
   await expect(page.getByTestId("scale-control").first()).toBeVisible({
     timeout: 30_000,
   });
@@ -1163,4 +1165,24 @@ test("STEP assembly structure shows up as layers (parts as categories, assembly 
   await expect(side.getByText("Post", { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(side.getByText("Rail", { exact: true })).toBeVisible();
   await expect(side.getByText("Fence", { exact: true })).toBeVisible();
+});
+
+test("pages of one multi-page PDF are grouped under a single entry that can be removed at once", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/spec.pdf");
+  await expect(page.getByTestId("doc-panel")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Open as drawing" }).click();
+  const group = page.getByTestId("pdf-group");
+  await expect(group).toHaveCount(1, { timeout: 30_000 });
+  await expect(group.getByText("spec.pdf").first()).toBeVisible();
+  await expect(group.getByText(/2 pages/)).toBeVisible();
+  // collapsed: the per-page entries are hidden
+  await expect(page.getByText("spec.pdf · p.2")).toHaveCount(0);
+  await page.getByTestId("pdf-group-toggle").click();
+  await expect(page.getByText("spec.pdf · p.2")).toBeVisible();
+  await page.getByTestId("pdf-group-remove").click();
+  await expect(page.getByTestId("pdf-group")).toHaveCount(0);
+  await expect(page.getByText("spec.pdf · p.1")).toHaveCount(0);
 });
