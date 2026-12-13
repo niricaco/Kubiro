@@ -2262,6 +2262,16 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       r.multiLine.visible = true;
     };
     const s_kind = () => stateRef.current.measureKind ?? 'distance';
+    // models of the elements the current measurement's points were picked on
+    const pickedModelIds = new Set<string>();
+    const notePick = (res: { element: IfcElementRecord | null }) => {
+      if (res.element?.modelId) pickedModelIds.add(res.element.modelId);
+    };
+    const takePicked = (): string[] | undefined => {
+      const ids = pickedModelIds.size > 0 ? [...pickedModelIds] : undefined;
+      pickedModelIds.clear();
+      return ids;
+    };
     const finishMulti = () => {
       const r = sceneRefs.current;
       if (!r) return;
@@ -2270,12 +2280,12 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       if (kind === 'angle' && pts.length === 3) {
         stateRef.current.onAddMeasurement({
           kind: 'angle', points: pts, p1: pts[0], p2: pts[1], angleDeg: angleAt(pts[0], pts[1], pts[2]),
-          distance: 0, dx: 0, dy: 0, dz: 0,
+          distance: 0, dx: 0, dy: 0, dz: 0, modelIds: takePicked(),
         });
       } else if (kind === 'area' && pts.length >= 3) {
         stateRef.current.onAddMeasurement({
           kind: 'area', points: pts, p1: pts[0], p2: pts[1], area: polygonArea(pts),
-          distance: polygonPerimeter(pts), dx: 0, dy: 0, dz: 0,
+          distance: polygonPerimeter(pts), dx: 0, dy: 0, dz: 0, modelIds: takePicked(),
         });
       }
       resetMeasureInput();
@@ -2402,6 +2412,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             if (mk === 'area' && ref.multiPts.length >= 3) finishMulti();
             return;
           }
+          if (ref.multiPts.length === 0) pickedModelIds.clear();
+          notePick(res);
           ref.multiPts.push(pt);
           ref.pendingPoint = pt.clone();
           ref.pendingMarker.position.copy(pt);
@@ -2417,6 +2429,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         }
 
         if (!ref.pendingPoint) {
+          pickedModelIds.clear();
+          notePick(res);
           ref.pendingPoint = res.point.clone();
           pendingNormal = res.normal ? res.normal.clone() : null;
           ref.pendingMarker.position.copy(res.point);
@@ -2426,8 +2440,11 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           const p1 = ref.pendingPoint.clone();
           const p2 = res.point.clone();
           const distance = p1.distanceTo(p2);
+          notePick(res);
+          const modelIds = takePicked();
           if (distance > 0.001) {
             s.onAddMeasurement({
+              modelIds,
               p1: [p1.x, p1.y, p1.z],
               p2: [p2.x, p2.y, p2.z],
               distance,

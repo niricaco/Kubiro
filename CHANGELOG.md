@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.38.4] - 2026-12-13
+
+### Fixed
+- Measurements belong to the files whose elements were actually picked, not to every file whose bounding box contains the points. Where discipline models overlap (architecture, structure, MEP of the same building), removing or hiding one file no longer takes the other files' measurements with it. Point clouds and other picks without an element still use the bounding-box rule.
+
 ## [1.38.3] - 2026-12-13
 
 ### Fixed

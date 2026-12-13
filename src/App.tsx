@@ -1104,7 +1104,11 @@ export default function App() {
       setMeasurements((prev) =>
         rest.length === 0
           ? []
-          : prev.filter((m) => (m.modelIds && m.modelIds.length > 0 ? !m.modelIds.includes(modelId) : onRest(m.p1) && onRest(m.p2))),
+          : prev.filter((m) =>
+              m.modelIds && m.modelIds.length > 0
+                ? m.modelIds.some((id) => id !== modelId) // stays while another file it was taken on is loaded
+                : onRest(m.p1) && onRest(m.p2),
+            ),
       );
     }
     setClashes((prev) => prev.filter((c) => c.modelAId !== modelId && c.modelBId !== modelId));
@@ -1726,9 +1730,10 @@ export default function App() {
   const handleAddMeasurement = useCallback(
     (m: Omit<MeasurementRecord, 'id' | 'label'>) => {
       const id = `m_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      // which loaded files the points lie on (tight box around each visible model's geometry)
+      // which loaded files the points lie on: the picked elements' models when the viewport knows them (exact, also
+      // where discipline models overlap), otherwise a tight box around each visible model's geometry
       const pts = (m.points && m.points.length > 0 ? m.points : [m.p1, m.p2]).map((q) => new THREE.Vector3(q[0], q[1], q[2]));
-      const modelIds = models
+      const modelIds = m.modelIds && m.modelIds.length > 0 ? m.modelIds : models
         .filter((mm) => {
           if (!mm.visible) return false;
           const b = new THREE.Box3().setFromObject(mm.group);
