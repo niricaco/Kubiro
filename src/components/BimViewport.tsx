@@ -59,6 +59,8 @@ interface BimViewportProps {
   /** True when the sidebar is folded: the reopen button sits top-left, so the compass moves down. */
   compassLowered?: boolean;
   xrayMode: boolean;
+  /** Shaded (default), wireframe, or edges only (model surfaces hidden, edges shown). */
+  displayMode?: 'shaded' | 'wireframe' | 'edges';
   colorByCategory: boolean;
   colorOverrideAll: boolean;
   categoryColors: CategoryColorMap;
@@ -79,6 +81,8 @@ interface BimViewportProps {
   onToggleMeasure?: () => void;
   /** Filled by the viewport: a small JPEG snapshot of the current view (issues). */
   snapshotGetterRef?: React.MutableRefObject<(() => string | null) | null>;
+  /** Filled by the viewport: the current view as a full-resolution PNG data URL (export). */
+  pngGetterRef?: React.MutableRefObject<(() => string | null) | null>;
   cameraStateGetterRef?: React.MutableRefObject<(() => { position: [number, number, number]; target: [number, number, number] }) | null>;
   measurements: MeasurementRecord[];
   showMeasureLabels: boolean;
@@ -284,6 +288,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   showEdges,
   onEdgeProgress,
   compassLowered = false,
+  displayMode = 'shaded',
   xrayMode,
   colorByCategory,
   colorOverrideAll,
@@ -300,6 +305,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   cameraCommand,
   cameraStateGetterRef,
   snapshotGetterRef,
+  pngGetterRef,
   onToggleMeasure,
   measurements,
   showMeasureLabels,
@@ -2565,6 +2571,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         mat.depthWrite = !nextTransparent;
         mat.clippingPlanes = nextClipPlanes;
         mat.clipShadows = nextClipPlanes.length > 0;
+        mat.wireframe = displayMode === 'wireframe';
+        mat.visible = displayMode !== 'edges';
         if (clipChanged || transChanged) {
           mat.needsUpdate = true;
         }
@@ -2732,6 +2740,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     hiddenTypes,
     hiddenStoreys,
     xrayMode,
+    displayMode,
     colorByCategory,
     colorOverrideAll,
     categoryColors,
@@ -2967,6 +2976,23 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       cameraStateGetterRef.current = null;
     };
   }, [cameraStateGetterRef]);
+
+  useEffect(() => {
+    if (!pngGetterRef) return;
+    pngGetterRef.current = () => {
+      const ref = sceneRefs.current;
+      if (!ref) return null;
+      try {
+        ref.renderNow(); // the drawing buffer is only readable right after a render
+        return ref.renderer.domElement.toDataURL('image/png');
+      } catch {
+        return null;
+      }
+    };
+    return () => {
+      pngGetterRef.current = null;
+    };
+  }, [pngGetterRef]);
 
   useEffect(() => {
     if (!snapshotGetterRef) return;
