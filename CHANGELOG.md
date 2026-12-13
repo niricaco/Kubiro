@@ -8,6 +8,15 @@
 - Coordinate readout: a pin button in the header shows the X / Y / Z of the surface point under the cursor, in file coordinates (the viewer's re-centring is removed). Works for every format; off by default.
 - IFC4 georeference: when a file carries an IfcMapConversion, the Files tab shows the coordinate system, eastings, northings, height and rotation, and the readout adds the projected E / N / H.
 
+## [1.26.2] - 2026-12-13
+
+- **Section box and plane labels follow the unit setting.** The sliders show values in the chosen unit (m, cm, mm, ft or in) instead of always metres.
+
+## [1.26.1] - 2026-12-13
+
+### Fixed
+- "Edges only" display mode: the edges were near-black and almost invisible on the dark background; with no surfaces behind them they now take the background's contrast colour (light on dark, dark on light).
+
 ## [1.26.0] - 2026-12-13
 
 ### Added

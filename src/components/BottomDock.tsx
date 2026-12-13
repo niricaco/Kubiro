@@ -18,8 +18,9 @@ import {
   Ruler,
   Scissors,
 } from 'lucide-react';
-import { ActiveTool, CameraPreset, NavMode, SectionAxis, SectionBoxState, SectionPlanesState } from '../types/bim';
+import { ActiveTool, CameraPreset, NavMode, SectionAxis, SectionBoxState, SectionPlanesState, UnitSystem } from '../types/bim';
 import { useTranslation } from '../i18n/useTranslation';
+import { formatDistance } from '../utils/units';
 
 export interface BottomDockProps {
   collapsed: boolean;
@@ -45,6 +46,8 @@ export interface BottomDockProps {
   onToggleSection: () => void;
   sectionPlanes: SectionPlanesState;
   sectionBoundsByAxis: Record<SectionAxis, [number, number]>;
+  /** Current unit setting (m, cm, mm, ft, in) used for the section labels. */
+  unitSystem?: UnitSystem;
   onToggleSectionAxis: (axis: SectionAxis) => void;
   onChangeSectionPosition: (axis: SectionAxis, pos: number) => void;
   onToggleSectionFlip: (axis: SectionAxis) => void;
@@ -83,6 +86,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   onToggleSection,
   sectionPlanes,
   sectionBoundsByAxis,
+  unitSystem = 'm',
   onToggleSectionAxis,
   onChangeSectionPosition,
   onToggleSectionFlip,
@@ -248,8 +252,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                         <span className="text-[11px] font-medium text-sky-300 w-4 shrink-0">{label}</span>
                         <input type="range" min={lo} max={hi} step={step} value={Math.min(hi, Math.max(lo, sectionBox.min[i]))} onChange={(e) => setVal('min', parseFloat(e.target.value))} aria-label={`${label} ${t.viewport.sectionBoxFrom}`} className="flex-1 min-w-[90px] accent-sky-500 cursor-pointer" />
                         <input type="range" min={lo} max={hi} step={step} value={Math.min(hi, Math.max(lo, sectionBox.max[i]))} onChange={(e) => setVal('max', parseFloat(e.target.value))} aria-label={`${label} ${t.viewport.sectionBoxTo}`} className="flex-1 min-w-[90px] accent-sky-500 cursor-pointer" />
-                        <span className="text-[11px] font-mono tabular-nums text-slate-300 w-28 text-right shrink-0">
-                          {sectionBox.min[i].toFixed(1)} … {sectionBox.max[i].toFixed(1)} m
+                        <span className="text-[11px] font-mono tabular-nums text-slate-300 w-40 text-right shrink-0">
+                          {formatDistance(sectionBox.min[i], unitSystem)} … {formatDistance(sectionBox.max[i], unitSystem)}
                         </span>
                       </div>
                     );
@@ -288,8 +292,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                         }
                         className="flex-1 min-w-[140px] accent-sky-500 cursor-pointer"
                       />
-                      <span className="text-xs font-mono tabular-nums text-slate-200 w-16 text-right shrink-0">
-                        {state.position.toFixed(1)} m
+                      <span className="text-xs font-mono tabular-nums text-slate-200 w-24 text-right shrink-0">
+                        {formatDistance(state.position, unitSystem)}
                       </span>
                       <button
                         onClick={() => onToggleSectionFlip(axis)}
