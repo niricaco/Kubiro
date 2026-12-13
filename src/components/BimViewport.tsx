@@ -405,7 +405,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     measureGroup: THREE.Group;
     overlayScene: THREE.Scene;
     adaptive: { bg: { value: THREE.Texture | null }; size: { value: THREE.Vector2 } };
-    grid: THREE.GridHelper;
+    grid: THREE.Mesh;
     clipPlanes: { y: THREE.Plane; x: THREE.Plane; z: THREE.Plane };
     activeClipPlanes: THREE.Plane[];
     snapMarker: THREE.Sprite;
@@ -515,13 +515,70 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     fillLight.position.set(-40, 30, -36);
     scene.add(fillLight);
 
-    // Unit-scaled grid (resized dynamically to fit any site footprint)
-    const grid = new THREE.GridHelper(1, 50, 0x64748b, 0x334155);
-    grid.scale.set(100, 1, 100);
-    grid.position.y = -0.02;
-    const gridMat = grid.material as THREE.LineBasicMaterial;
-    gridMat.transparent = true;
-    gridMat.opacity = 0.45;
+    // Infinite adaptive grid: one large plane that follows the camera; the fragment shader draws line levels at
+    // 10x steps (cell = 10^n m) and fades each level by its on-screen spacing, so detail appears while zooming in,
+    // coarser levels take over when zooming out, and everything melts away toward the horizon.
+    const gridMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uColor: { value: new THREE.Color(0xffffff) },
+        uOpacity: { value: 0.45 },
+        uLevel: { value: 1 },
+        uCam: { value: new THREE.Vector2() },
+        uFade: { value: 1000 },
+      },
+      vertexShader: `
+        varying vec2 vWorld;
+        void main() {
+          vec4 w = modelMatrix * vec4(position, 1.0);
+          vWorld = w.xz;
+          gl_Position = projectionMatrix * viewMatrix * w;
+        }`,
+      fragmentShader: `
+        varying vec2 vWorld;
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        uniform float uLevel;
+        uniform vec2 uCam;
+        uniform float uFade;
+        float level(vec2 p, float s) {
+          vec2 c = p / s;
+          vec2 w = max(fwidth(c), vec2(1e-6));
+          vec2 g = abs(fract(c - 0.5) - 0.5) / w;
+          float line = 1.0 - min(min(g.x, g.y), 1.0);
+          // lines closer together than ~4 px vanish, fully drawn from ~16 px spacing
+          float density = 1.0 - smoothstep(0.06, 0.25, max(w.x, w.y));
+          return line * density;
+        }
+        void main() {
+          float base = floor(uLevel) - 2.0;
+          float a = 0.0;
+          for (int i = 0; i < 6; i++) {
+            float s = pow(10.0, base + float(i));
+            a = max(a, level(vWorld, s) * (0.22 + 0.14 * float(i)));
+          }
+          float d = length(vWorld - uCam);
+          a *= 1.0 - smoothstep(uFade * 0.3, uFade, d);
+          if (a < 0.004) discard;
+          gl_FragColor = vec4(uColor, a * uOpacity * 2.0);
+        }`,
+    });
+    const gridGeo = new THREE.PlaneGeometry(1, 1);
+    gridGeo.rotateX(-Math.PI / 2);
+    const grid = new THREE.Mesh(gridGeo, gridMat);
+    grid.frustumCulled = false;
+    grid.renderOrder = -1;
+    let gridY = -0.02;
+    const updateGrid = () => {
+      const far = camera.far;
+      grid.scale.set(far * 2, 1, far * 2);
+      grid.position.set(camera.position.x, gridY, camera.position.z);
+      gridMat.uniforms.uCam.value.set(camera.position.x, camera.position.z);
+      gridMat.uniforms.uFade.value = Math.min(far * 0.9, Math.max(200, camera.position.distanceTo(controls.target) * 60));
+      const d = Math.max(0.02, Math.abs(camera.position.y - gridY), camera.position.distanceTo(controls.target) * 0.5);
+      gridMat.uniforms.uLevel.value = Math.log10(d);
+    };
     scene.add(grid);
 
     const modelsGroup = new THREE.Group();
@@ -546,6 +603,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     const _dbSize = new THREE.Vector2();
     const _zero = new THREE.Vector2(0, 0);
     function renderFrame() {
+      updateGrid();
       renderer.render(scene, camera);
       if (measureGroup.children.length === 0 && !pendingMarker.visible) return; // nothing to draw: no extra pass, no copy
       renderer.getDrawingBufferSize(_dbSize);
@@ -749,10 +807,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         : Math.min(0.3, Math.max(0.03, extent * 0.0005));
       controls.maxDistance = Math.max(1500, extent * 10);
 
-      const horiz = Math.max(size.x, size.z, 30);
-      const gridSize = Math.ceil((horiz * 1.8) / 20) * 20;
-      grid.scale.set(gridSize, 1, gridSize);
-      grid.position.set(center.x, box.min.y - 0.03, center.z);
+      gridY = box.min.y - 0.03;
     }
 
     function afterDraw(cb: () => void) {
@@ -2342,10 +2397,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     const isLightBg = _hsl.l > 0.52;
     const isMidBg = _hsl.l > 0.22;
 
-    const gridMat = ref.grid.material as THREE.LineBasicMaterial;
-    gridMat.color.setHex(isLightBg ? 0x334155 : 0xffffff);
-    gridMat.opacity = isLightBg ? 0.34 : 0.45;
-    gridMat.needsUpdate = true;
+    const gridMat = ref.grid.material as THREE.ShaderMaterial;
+    gridMat.uniforms.uColor.value.setHex(isLightBg ? 0x334155 : 0xffffff);
+    gridMat.uniforms.uOpacity.value = isLightBg ? 0.34 : 0.3;
 
     // Near-black, fully opaque edges are readable on every background and surface colour.
     ref.edgeMat.color.setHex(0x1a1a1a);
