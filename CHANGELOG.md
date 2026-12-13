@@ -4,6 +4,10 @@
 
 ## [1.31.0] - 2026-12-13
 
+- **New Kubiro logo.** "K" monogram folded from three planes with an orange section cut. Updated favicon, PWA icons (incl. maskable), Apple touch icon, desktop app icon and the header (logo next to the app name). Wordmarks for documents and email: `docs/brand/kubiro-wordmark-{dark,light}.svg`.
+
+## [1.32.0] - 2026-12-13
+
 ### Added
 - Quantity export: a header button writes a CSV with one row per element (file, category, level, name, GlobalId, length/width/height from the bounding box, surface area and volume from the mesh, plus any quantities stored in the file's property sets). Works for every format; grouping and pivots stay out of the free version.
 

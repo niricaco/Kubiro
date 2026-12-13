@@ -1777,11 +1777,14 @@ export default function App() {
             e.preventDefault();
             issueCameraCommand({ type: 'iso' });
           }}
-          className="flex flex-col items-start leading-tight text-base font-bold tracking-tight text-white whitespace-nowrap shrink-0"
+          className="flex items-center gap-2 whitespace-nowrap shrink-0"
         >
-          {t.appName}
-          <span className="text-[10px] font-normal tracking-normal text-slate-500" title={buildLabel}>
-            {buildLabel}
+          <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" aria-hidden="true" className="w-7 h-7 shrink-0" />
+          <span className="flex flex-col items-start leading-tight text-base font-bold tracking-tight text-white">
+            {t.appName}
+            <span className="text-[10px] font-normal tracking-normal text-slate-500" title={buildLabel}>
+              {buildLabel}
+            </span>
           </span>
         </a>
 
