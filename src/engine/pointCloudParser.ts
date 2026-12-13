@@ -151,13 +151,17 @@ function readLasHeader(dv: DataView): LasHeader {
   };
 }
 
+/** Decoding millions of points: let the page paint and stay responsive every so often. */
+const YIELD_EVERY = 250_000;
+const yieldToUi = () => new Promise<void>((r) => setTimeout(r, 0));
+
 export async function parseLas(buffer: Uint8Array): Promise<RawCloud> {
   const dv = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
   const h = readLasHeader(dv);
   const rgbAt = LAS_RGB_OFFSET[h.format];
   const store = new PointStore(MAX_POINTS, rgbAt !== undefined, true, true);
   const stride = Math.max(1, Math.ceil(h.count / MAX_POINTS));
-  store.stride = stride;
+  // the loops below already skip by `stride`: the store itself keeps every point it is given (stride 1)
   const isNew = h.format >= 6;
   const emit = (rec: DataView, o: number) => {
     const x = rec.getInt32(o, true) * h.scale[0] + h.offset[0];
@@ -180,7 +184,10 @@ export async function parseLas(buffer: Uint8Array): Promise<RawCloud> {
   };
   if (!h.compressed) {
     const n = Math.min(h.count, Math.floor((buffer.byteLength - h.offsetToPoints) / h.recLen));
-    for (let i = 0; i < n; i += stride) emit(dv, h.offsetToPoints + i * h.recLen);
+    for (let i = 0; i < n; i += stride) {
+      emit(dv, h.offsetToPoints + i * h.recLen);
+      if (i % (YIELD_EVERY * stride) === 0 && i > 0) await yieldToUi();
+    }
     store.seen = n;
   } else {
     const lazMod = await import('laz-perf/lib/laz-perf.js');
@@ -198,12 +205,18 @@ export async function parseLas(buffer: Uint8Array): Promise<RawCloud> {
     try {
       dec.open(filePtr, buffer.byteLength);
       const n = Math.min(h.count || dec.getCount(), dec.getCount());
+      let heap = laz.HEAPU8.buffer;
+      let view = new DataView(heap);
       for (let i = 0; i < n; i++) {
         dec.getPoint(recPtr);
+        if (i % YIELD_EVERY === 0 && i > 0) await yieldToUi();
         if (i % stride !== 0) continue;
-        // copy: the wasm heap can move
-        const copy = laz.HEAPU8.slice(recPtr, recPtr + h.recLen);
-        emit(new DataView(copy.buffer), 0);
+        // the wasm heap can be replaced when it grows: re-create the view only then (no copy per point)
+        if (laz.HEAPU8.buffer !== heap) {
+          heap = laz.HEAPU8.buffer;
+          view = new DataView(heap);
+        }
+        emit(view, recPtr);
       }
       store.seen = n;
     } finally {
@@ -330,7 +343,7 @@ function fromAttributes(
   const total = position.count;
   const stride = Math.max(1, Math.ceil(total / MAX_POINTS));
   const store = new PointStore(MAX_POINTS, !!color, false, false);
-  store.stride = stride;
+  // the loops below already skip by `stride`: the store itself keeps every point it is given (stride 1)
   for (let i = 0; i < total; i += stride) {
     let r = 0;
     let g = 0;

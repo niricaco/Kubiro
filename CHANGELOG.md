@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.22.1] - 2026-12-13
+
+### Fixed
+- Point clouds over 6 million points were thinned twice (a 10.6 M point LAZ showed 2.7 M points instead of 5.3 M).
+- Opening a large LAS/LAZ no longer freezes the page while decoding (it yields regularly), and LAZ points are read without a copy per point.
+
 ## [1.22.0] - 2026-12-13
 
 ### Added
