@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.28.2] - 2026-12-13
+
+- **Share view without file names.** "Include file names" is off by default when copying a view link, so client or project names stay out of the link. The link still restores the camera, sections and visibility; the receiver loads the same files in the same order.
+
 ## [1.28.1] - 2026-12-13
 
 ### Fixed
