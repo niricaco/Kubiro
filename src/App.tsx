@@ -2,7 +2,7 @@ import { readMeasureLabelSize, writeMeasureLabelSize } from './utils/measureLabe
 import { CategoryColorMap, loadCategoryColors, saveCategoryColors } from './utils/categoryColors';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Camera, FilePlus2, Keyboard, PanelLeftOpen, WifiOff, X } from 'lucide-react';
+import { Box, Camera, FilePlus2, Grid3x3, Keyboard, PanelLeftOpen, Square, WifiOff, X } from 'lucide-react';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { BimViewport, CameraCommand, formatDistance } from './components/BimViewport';
 import { BottomDock } from './components/BottomDock';
@@ -1166,6 +1166,9 @@ export default function App() {
   // BCF issues (any format): camera, section planes and the selected object, plus a snapshot
   const snapshotGetterRef = useRef<(() => string | null) | null>(null);
   const pngGetterRef = useRef<(() => string | null) | null>(null);
+  const [displayMode, setDisplayMode] = useState<'shaded' | 'wireframe' | 'edges'>('shaded');
+  const nextDisplayMode = () =>
+    setDisplayMode((m) => (m === 'shaded' ? 'wireframe' : m === 'wireframe' ? 'edges' : 'shaded'));
   const exportViewPng = () => {
     const url = pngGetterRef.current?.();
     if (!url) return;
@@ -1732,6 +1735,15 @@ export default function App() {
             {isImperial(unitSystem) ? 'ft·in' : 'm'}
           </button>
           <button
+            onClick={nextDisplayMode}
+            className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-xs font-semibold text-slate-200 transition-colors shrink-0 flex items-center gap-1.5"
+            title={`${t.viewport.displayMode}: ${t.viewport[`display_${displayMode}`]}`}
+            aria-label={`${t.viewport.displayMode}: ${t.viewport[`display_${displayMode}`]}`}
+            data-testid="display-mode"
+          >
+            {displayMode === 'shaded' ? <Box className="w-3.5 h-3.5" /> : displayMode === 'wireframe' ? <Grid3x3 className="w-3.5 h-3.5" /> : <Square className="w-3.5 h-3.5" />}
+          </button>
+          <button
             onClick={exportViewPng}
             className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-xs font-semibold text-slate-200 transition-colors shrink-0 flex items-center gap-1.5"
             title={t.viewport.exportPng}
@@ -1910,10 +1922,11 @@ export default function App() {
             unitSystem={unitSystem}
             bgColor={bgColor}
             showGrid={showGrid}
-            showEdges={showEdges}
+            showEdges={showEdges || displayMode === 'edges'}
             onEdgeProgress={setEdgeProgress}
             compassLowered={!inspectorOpen}
             xrayMode={xrayMode}
+            displayMode={displayMode}
             colorByCategory={colorByCategory}
             colorOverrideAll={colorOverrideAll}
             categoryColors={categoryColors}

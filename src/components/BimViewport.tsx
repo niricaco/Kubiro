@@ -59,6 +59,8 @@ interface BimViewportProps {
   /** True when the sidebar is folded: the reopen button sits top-left, so the compass moves down. */
   compassLowered?: boolean;
   xrayMode: boolean;
+  /** Shaded (default), wireframe, or edges only (model surfaces hidden, edges shown). */
+  displayMode?: 'shaded' | 'wireframe' | 'edges';
   colorByCategory: boolean;
   colorOverrideAll: boolean;
   categoryColors: CategoryColorMap;
@@ -283,6 +285,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   showEdges,
   onEdgeProgress,
   compassLowered = false,
+  displayMode = 'shaded',
   xrayMode,
   colorByCategory,
   colorOverrideAll,
@@ -2557,6 +2560,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         mat.depthWrite = !nextTransparent;
         mat.clippingPlanes = nextClipPlanes;
         mat.clipShadows = nextClipPlanes.length > 0;
+        mat.wireframe = displayMode === 'wireframe';
+        mat.visible = displayMode !== 'edges';
         if (clipChanged || transChanged) {
           mat.needsUpdate = true;
         }
@@ -2720,6 +2725,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     hiddenTypes,
     hiddenStoreys,
     xrayMode,
+    displayMode,
     colorByCategory,
     colorOverrideAll,
     categoryColors,

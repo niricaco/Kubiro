@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.24.0] - 2026-12-13
+
+- **Display modes.** A header button cycles shaded, wireframe and edges-only. Edges-only hides the model surfaces and keeps the edges visible (EN/HU).
+
 ## [1.23.0] - 2026-12-13
 
 - **Save the view as PNG.** A camera button in the header saves the current 3D view at full canvas resolution. Browser printing (Ctrl+P) also works on the view.
