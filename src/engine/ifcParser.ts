@@ -27,6 +27,50 @@ function yieldToMain(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+const SI_PREFIX: Record<string, number> = { EXA: 1e18, PETA: 1e15, TERA: 1e12, GIGA: 1e9, MEGA: 1e6, KILO: 1e3, HECTO: 1e2, DECA: 1e1, DECI: 1e-1, CENTI: 1e-2, MILLI: 1e-3, MICRO: 1e-6, NANO: 1e-9 };
+
+/** Metres per unit of an IfcSIUnit / IfcConversionBasedUnit length unit line, or undefined when it is not one. */
+function lengthUnitToMetre(api: WebIFC.IfcAPI, modelID: number, id: number, depth = 0): number | undefined {
+  if (depth > 4) return undefined;
+  const u = api.GetLine(modelID, id, false) as Record<string, { value?: unknown } | undefined> | undefined;
+  if (!u) return undefined;
+  if (u.Name?.value === 'METRE') {
+    const pre = u.Prefix?.value;
+    return typeof pre === 'string' ? (SI_PREFIX[pre] ?? 1) : 1;
+  }
+  // conversion based unit (foot, inch ...): ConversionFactor -> IfcMeasureWithUnit(ValueComponent, UnitComponent)
+  const cf = (u.ConversionFactor as { value?: number } | undefined)?.value;
+  if (typeof cf === 'number') {
+    const mw = api.GetLine(modelID, cf, false) as Record<string, { value?: unknown } | undefined> | undefined;
+    const v = mw?.ValueComponent?.value;
+    const uc = (mw?.UnitComponent as { value?: number } | undefined)?.value;
+    const base = typeof uc === 'number' ? lengthUnitToMetre(api, modelID, uc, depth + 1) : undefined;
+    if (typeof v === 'number' && base !== undefined) return v * base;
+  }
+  return undefined;
+}
+
+/** Metres per project length unit (IfcProject.UnitsInContext); 1 when it cannot be read. */
+function projectLengthUnitToMetre(api: WebIFC.IfcAPI, modelID: number): number {
+  try {
+    const projects = api.GetLineIDsWithType(modelID, WebIFC.IFCPROJECT);
+    if (projects.size() === 0) return 1;
+    const proj = api.GetLine(modelID, projects.get(0), false);
+    const ua = (proj?.UnitsInContext as { value?: number } | undefined)?.value;
+    if (typeof ua !== 'number') return 1;
+    const units = (api.GetLine(modelID, ua, false)?.Units ?? []) as { value?: number }[];
+    for (const ref of units) {
+      if (typeof ref?.value !== 'number') continue;
+      const u = api.GetLine(modelID, ref.value, false);
+      if (u?.UnitType?.value !== 'LENGTHUNIT') continue;
+      return lengthUnitToMetre(api, modelID, ref.value) ?? 1;
+    }
+  } catch {
+    /* unreadable units: assume metres */
+  }
+  return 1;
+}
+
 export async function getIfcApi(): Promise<WebIFC.IfcAPI> {
   if (ifcApiInstance) return ifcApiInstance;
   if (!initPromise) {
@@ -486,12 +530,22 @@ export async function parseIfcFile(
         if (typeof name === 'string' && name) crs = name;
       }
       const scale = mc?.Scale?.value;
+      // Units: viewer coordinates are metres (web-ifc applies the project length unit). Eastings / Northings /
+      // OrthogonalHeight are in the map unit (IfcProjectedCRS.MapUnit, or the project length unit when not given),
+      // and Scale maps project units to map units. Normalise everything to metres here.
+      const projUnit = projectLengthUnitToMetre(api, modelID);
+      let mapUnit = projUnit;
+      if (typeof crsId === 'number') {
+        const mu = (api.GetLine(modelID, crsId, false)?.MapUnit as { value?: number } | undefined)?.value;
+        if (typeof mu === 'number') mapUnit = lengthUnitToMetre(api, modelID, mu) ?? projUnit;
+      }
+      const s = typeof scale === 'number' && scale > 0 ? scale : 1;
       georef = {
         crs,
-        eastings: num(mc?.Eastings),
-        northings: num(mc?.Northings),
-        height: num(mc?.OrthogonalHeight),
-        scale: typeof scale === 'number' && scale > 0 ? scale : 1,
+        eastings: num(mc?.Eastings) * mapUnit,
+        northings: num(mc?.Northings) * mapUnit,
+        height: num(mc?.OrthogonalHeight) * mapUnit,
+        scale: (s * mapUnit) / projUnit,
         rotation: ax === 0 && ay === 0 ? 0 : Math.atan2(ay, ax),
       };
     }
