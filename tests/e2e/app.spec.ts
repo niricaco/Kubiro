@@ -1258,7 +1258,6 @@ test("IFC4 map conversion is shown, and the coordinate readout follows the curso
   await expect(page.getByTestId("coords-readout")).toContainText(/E 6[45]\d{4}\./);
 });
 
-<<<<<<< Updated upstream
 test("shared view link: copy it, open it in a new tab, load the file and the view is applied", async ({
   browser,
 }) => {
@@ -1290,7 +1289,8 @@ test("shared view link: copy it, open it in a new tab, load the file and the vie
     timeout: 20_000,
   });
   await context.close();
-=======
+});
+
 test("map conversion of a millimetre IFC is shown in metres", async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 800 });
   // project unit mm, no MapUnit on the CRS: Eastings etc. are in mm in the file
@@ -1299,5 +1299,4 @@ test("map conversion of a millimetre IFC is shown in metres", async ({ page }) =
   await expect(info).toContainText("650000.50", { timeout: 30_000 });
   await expect(info).toContainText("240000.25");
   await expect(info).toContainText("H 105.50");
->>>>>>> Stashed changes
 });
