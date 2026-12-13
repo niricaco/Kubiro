@@ -669,6 +669,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     const _zero = new THREE.Vector2(0, 0);
     function renderFrame() {
       normalizeOrtho();
+      // the grid is hidden while the camera flies (it would stream past underneath) and redrawn on arrival
+      grid.visible = grid.userData.wanted !== false && !transition.active;
       updateGrid();
       updateBoxVisual();
       renderer.render(scene, camera);
@@ -2899,7 +2901,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   useEffect(() => {
     const ref = sceneRefs.current;
     if (!ref) return;
+    ref.grid.userData.wanted = showGrid;
     ref.grid.visible = showGrid;
+    ref.requestRender();
 
     const nextActive: THREE.Plane[] = [];
     if (sectionEnabled && sectionBox?.enabled) {

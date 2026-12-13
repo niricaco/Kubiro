@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.38.2] - 2026-12-13
+
+### Fixed
+- The grid is hidden while the camera flies (zoom to an object, jump to distant objects, saved views, fly-through, view presets) and redrawn when the view arrives, so it no longer streams past underneath.
+
 ## [1.38.1] - 2026-12-13
 
 ### Fixed
