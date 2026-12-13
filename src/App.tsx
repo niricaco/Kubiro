@@ -19,7 +19,7 @@ import { parseCadFile } from './engine/cadParser';
 import { isImperial, readUnitSystem, writeUnitSystem } from './utils/units';
 import { classifyPdf, parsePdfFile } from './engine/pdfParser';
 import { IssuesPanel, type IssueForm } from './components/IssuesPanel';
-import { buildBcfZip, newGuid, parseBcfZip, type BcfComponent, type BcfTopic, type BcfVersion, type BcfViewpointData } from './engine/bcf';
+import { buildBcfZip, newGuid, parseBcfZip, type BcfComponent, type BcfTopic, type BcfVersion, type BcfViewpointData, type V3 } from './engine/bcf';
 import { loadAuthor, loadIssues, saveAuthor, saveIssues } from './utils/issueStorage';
 import { DocPanel, DocItem, DOC_DEFAULT_WIDTH, clampDocWidth } from './components/DocPanel';
 import { cadSolidsToObject } from './engine/occtConverter';
@@ -1124,12 +1124,21 @@ export default function App() {
     const cam = cameraStateGetterRef.current?.();
     if (!cam) return null;
     const axes = ['x', 'y', 'z'] as const;
+    // BCF holds the model's own coordinates: undo the shift the viewer applied to bring the model near the origin
+    const o = sharedOffsetRef.current;
+    const off: V3 = o ? [o.x, o.y, o.z] : [0, 0, 0];
+    const unshift = (v: V3): V3 => [v[0] - off[0], v[1] - off[1], v[2] - off[2]];
+    const canvas = document.querySelector('main canvas');
+    const aspect = canvas && canvas.clientHeight > 0 ? canvas.clientWidth / canvas.clientHeight : undefined;
     return {
       guid: newGuid(),
-      camera: cam,
+      camera: { position: unshift(cam.position as V3), target: unshift(cam.target as V3) },
       fov: 50,
+      aspect,
       clips: sectionEnabled
-        ? axes.filter((a) => sectionPlanes[a].enabled).map((a) => ({ axis: a, position: sectionPlanes[a].position, flip: sectionPlanes[a].flip }))
+        ? axes
+            .filter((a) => sectionPlanes[a].enabled)
+            .map((a) => ({ axis: a, position: sectionPlanes[a].position - off[a === 'x' ? 0 : a === 'y' ? 1 : 2], flip: sectionPlanes[a].flip }))
         : [],
       components: selectedElement ? [elementComponent(selectedElement)] : [],
       snapshot: snapshotGetterRef.current?.() ?? undefined,
@@ -1159,14 +1168,17 @@ export default function App() {
 
   const jumpToIssueViewpoint = (vp: BcfViewpointData) => {
     const axes = ['x', 'y', 'z'] as const;
+    const o = sharedOffsetRef.current;
+    const off: V3 = o ? [o.x, o.y, o.z] : [0, 0, 0];
+    const shift = (v: V3): V3 => [v[0] + off[0], v[1] + off[1], v[2] + off[2]];
     setSectionEnabled(vp.clips.length > 0);
     setSectionPlanes((prev) => {
       const next = structuredClone(prev);
       for (const a of axes) next[a] = { ...next[a], enabled: false };
-      for (const c of vp.clips) next[c.axis] = { enabled: true, position: c.position, flip: c.flip };
+      for (const c of vp.clips) next[c.axis] = { enabled: true, position: c.position + off[c.axis === 'x' ? 0 : c.axis === 'y' ? 1 : 2], flip: c.flip };
       return next;
     });
-    issueCameraCommand({ type: 'viewpoint', position: vp.camera.position, target: vp.camera.target });
+    issueCameraCommand({ type: 'viewpoint', position: shift(vp.camera.position), target: shift(vp.camera.target) });
     // the selected object, found by IFC GlobalId or by "file|id" (other formats)
     let found: IfcElementRecord | null = null;
     for (const c of vp.components) {

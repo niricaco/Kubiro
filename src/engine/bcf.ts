@@ -29,6 +29,8 @@ export interface BcfViewpointData {
   guid: string;
   camera: { position: V3; target: V3 };
   fov: number;
+  /** Viewport width / height (BCF 3.0 requires it). */
+  aspect?: number;
   clips: BcfClip[];
   components: BcfComponent[];
   /** JPEG/PNG data URL */
@@ -116,7 +118,7 @@ function viewpointXml(vp: BcfViewpointData, version: BcfVersion): string {
   return (
     `<?xml version="1.0" encoding="UTF-8"?>\n${root}` +
     `<Components><Selection>${comps}</Selection><Visibility DefaultVisibility="true"/></Components>` +
-    `<PerspectiveCamera>${vec('CameraViewPoint', toBcf(vp.camera.position))}${vec('CameraDirection', dir)}${vec('CameraUpVector', up)}<FieldOfView>${num(vp.fov)}</FieldOfView></PerspectiveCamera>` +
+    `<PerspectiveCamera>${vec('CameraViewPoint', toBcf(vp.camera.position))}${vec('CameraDirection', dir)}${vec('CameraUpVector', up)}<FieldOfView>${num(vp.fov)}</FieldOfView>${version === '3.0' ? `<AspectRatio>${num(vp.aspect && Number.isFinite(vp.aspect) && vp.aspect > 0 ? vp.aspect : 16 / 9)}</AspectRatio>` : ''}</PerspectiveCamera>` +
     (clips ? `<ClippingPlanes>${clips}</ClippingPlanes>` : '') +
     `</VisualizationInfo>`
   );
@@ -125,9 +127,7 @@ function viewpointXml(vp: BcfViewpointData, version: BcfVersion): string {
 function markupXml(t: BcfTopic, version: BcfVersion, files: Map<string, { vp: string; snap?: string }>): string {
   const e = escapeXml;
   const v3 = version === '3.0';
-  const topicAttrs = v3
-    ? `Guid="${t.guid}" Type="Issue" Status="${e(t.status)}"`
-    : `Guid="${t.guid}" TopicType="Issue" TopicStatus="${e(t.status)}"`;
+  const topicAttrs = `Guid="${t.guid}" TopicType="Issue" TopicStatus="${e(t.status)}"`;
   const comments = t.comments
     .map(
       (c) =>
@@ -175,9 +175,18 @@ export function buildBcfZip(topics: BcfTopic[], version: BcfVersion = '2.1'): Ui
   const files: Record<string, Uint8Array> = {};
   files['bcf.version'] = strToU8(
     `<?xml version="1.0" encoding="UTF-8"?>\n<Version VersionId="${version}"${version === '2.1' ? ' xsi:noNamespaceSchemaLocation="version.xsd" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"' : ''}>${
-      version === '2.1' ? '' : '<DetailedVersion>3.0</DetailedVersion>'
+      version === '2.1' ? '<DetailedVersion>2.1</DetailedVersion>' : ''
     }</Version>`
   );
+  if (version === '3.0') {
+    // BCF 3.0 lists the allowed values in extensions.xml
+    const list = (tag: string, item: string, vals: string[]) => `<${tag}>${vals.map((v) => `<${item}>${escapeXml(v)}</${item}>`).join('')}</${tag}>`;
+    const statuses = [...new Set([...BCF_STATUSES, ...topics.map((t) => t.status)])];
+    const priorities = [...new Set([...BCF_PRIORITIES, ...topics.map((t) => t.priority)])];
+    files['extensions.xml'] = strToU8(
+      `<?xml version="1.0" encoding="UTF-8"?>\n<Extensions>${list('TopicTypes', 'TopicType', ['Issue'])}${list('TopicStatuses', 'TopicStatus', statuses)}${list('Priorities', 'Priority', priorities)}</Extensions>`
+    );
+  }
   for (const t of topics) {
     const names = new Map<string, { vp: string; snap?: string }>();
     for (const v of t.viewpoints) {
@@ -245,6 +254,7 @@ function parseViewpoint(xml: string, guid: string, fallbackDist: number, snapsho
     guid,
     camera,
     fov: parseFloat(textOf(persp, 'FieldOfView')) || 50,
+    aspect: parseFloat(textOf(cam, 'AspectRatio')) || undefined,
     clips,
     components,
     snapshot,
@@ -284,7 +294,7 @@ export function parseBcfZip(data: Uint8Array, fallbackDist = 10): BcfTopic[] {
       guid: tn.attrs.Guid || newGuid(),
       title: textOf(tn, 'Title') || '(untitled)',
       description: textOf(tn, 'Description'),
-      status: tn.attrs.TopicStatus || tn.attrs.Status || 'Open',
+      status: tn.attrs.TopicStatus || tn.attrs.Status || 'Open', // 'Status' was written by Kubiro 1.19.0
       priority: textOf(tn, 'Priority') || 'Normal',
       author: textOf(tn, 'CreationAuthor'),
       createdAt: textOf(tn, 'CreationDate'),

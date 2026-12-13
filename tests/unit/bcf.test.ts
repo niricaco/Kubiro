@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildBcfZip, parseBcfZip, cameraBasis, toBcf, fromBcf, type BcfTopic } from '../../src/engine/bcf';
 import { parseXml } from '../../src/engine/xmlLite';
+import { strFromU8, unzipSync } from 'fflate';
 
 const topic = (): BcfTopic => ({
   guid: '11111111-1111-4111-8111-111111111111',
@@ -73,4 +74,15 @@ describe('BCF', () => {
       expect(v.snapshot?.startsWith('data:image/png;base64,')).toBe(true);
     });
   }
+  it('writes the BCF 3.0 required parts (TopicType/TopicStatus, AspectRatio, extensions.xml)', () => {
+    const t = topic();
+    t.viewpoints[0].aspect = 1.5;
+    const files = unzipSync(buildBcfZip([t], '3.0'));
+    const markup = strFromU8(files[`${t.guid}/markup.bcf`]);
+    expect(markup).toContain('TopicType="Issue"');
+    expect(markup).toContain('TopicStatus="Open"');
+    expect(strFromU8(files[`${t.guid}/${t.viewpoints[0].guid}.bcfv`])).toContain('<AspectRatio>1.5</AspectRatio>');
+    expect(strFromU8(files['extensions.xml'])).toContain('<TopicStatus>Open</TopicStatus>');
+    expect(parseBcfZip(buildBcfZip([t], '3.0'))[0].viewpoints[0].aspect).toBe(1.5);
+  });
 });

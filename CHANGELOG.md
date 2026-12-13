@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [1.19.1] - 2026-12-13
+
+### Fixed
+- BCF coordinates are now the model's own coordinates: the shift the viewer applies to bring a model near the origin is removed on export and added back when jumping to a viewpoint, so issues line up with other BCF tools.
+- BCF 3.0 export: topics use the TopicType/TopicStatus attributes, the camera has the required AspectRatio, and the file includes extensions.xml.
+- XML reader no longer re-copies the whole file on every tag (large BCF files import faster).
+
 ## [1.19.0] - 2026-12-13
 
 ### Added
