@@ -1231,3 +1231,29 @@ test("section box: toggles, sliders move the faces and the model is clipped", as
   await page.getByTestId("section-box-toggle").click();
   await expect(controls).toHaveCount(0);
 });
+
+test("IFC4 map conversion is shown, and the coordinate readout follows the cursor", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/geo.ifc");
+  await expect(page.getByText("geo.ifc").first()).toBeVisible({
+    timeout: 30_000,
+  });
+  const info = page.getByTestId("georef-info");
+  await expect(info).toContainText("EPSG:23700");
+  await expect(info).toContainText("650000.50");
+  await page.waitForTimeout(2000);
+  await page.getByTestId("coords-toggle").click();
+  const box = await canvasBox(page);
+  let found = false;
+  for (let y = 0.3; y < 0.8 && !found; y += 0.05) {
+    for (let x = 0.3; x < 0.8 && !found; x += 0.05) {
+      await page.mouse.move(box.x + box.width * x, box.y + box.height * y);
+      await page.waitForTimeout(140);
+      found = (await page.getByTestId("coords-readout").count()) > 0;
+    }
+  }
+  expect(found).toBe(true);
+  await expect(page.getByTestId("coords-readout")).toContainText(/E 6[45]\d{4}\./);
+});

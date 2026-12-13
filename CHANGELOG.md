@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.27.0] - 2026-12-13
+
+### Added
+- Coordinate readout: a pin button in the header shows the X / Y / Z of the surface point under the cursor, in file coordinates (the viewer's re-centring is removed). Works for every format; off by default.
+- IFC4 georeference: when a file carries an IfcMapConversion, the Files tab shows the coordinate system, eastings, northings, height and rotation, and the readout adds the projected E / N / H.
+
 ## [1.26.0] - 2026-12-13
 
 ### Added

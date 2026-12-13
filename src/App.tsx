@@ -2,9 +2,10 @@ import { readMeasureLabelSize, writeMeasureLabelSize } from './utils/measureLabe
 import { CategoryColorMap, loadCategoryColors, saveCategoryColors } from './utils/categoryColors';
 import { SearchPanel } from './components/SearchPanel';
 import { searchElements } from './utils/elementSearch';
+import { viewerToFile } from './utils/coords';
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Box, Camera, FilePlus2, Grid3x3, Keyboard, PanelLeftOpen, Square, WifiOff, X } from 'lucide-react';
+import { Box, Camera, MapPin, FilePlus2, Grid3x3, Keyboard, PanelLeftOpen, Square, WifiOff, X } from 'lucide-react';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { BimViewport, CameraCommand, formatDistance } from './components/BimViewport';
 import { BottomDock } from './components/BottomDock';
@@ -202,6 +203,8 @@ export default function App() {
   const categoryColorsRef = useRef<CategoryColorMap>({});
   categoryColorsRef.current = categoryColors;
   const [sectionEnabled, setSectionEnabled] = useState(false);
+  const [showCoords, setShowCoords] = useState(false);
+  const [cursorCoords, setCursorCoords] = useState<{ x: number; y: number; z: number; modelId: string | null } | null>(null);
   const [sectionBox, setSectionBox] = useState<SectionBoxState>({ enabled: false, min: [0, 0, 0], max: [0, 0, 0] });
   const [sectionPlanes, setSectionPlanes] = useState<SectionPlanesState>({
     y: { enabled: true, position: 4.2, flip: false },
@@ -535,7 +538,10 @@ export default function App() {
             model.rawBuffer = buf.byteLength <= 64 * 1024 * 1024 ? buf : undefined;
             // further pages are separate models, hidden until switched on in the Files tab
             if (!sharedOffsetRef.current) sharedOffsetRef.current = modelOffset.clone();
-            for (const extra of pages.slice(1)) newlyLoaded.push(extra.model);
+            for (const extra of pages.slice(1)) {
+              extra.model.originOffset = [extra.modelOffset.x, extra.modelOffset.y, extra.modelOffset.z];
+              newlyLoaded.push(extra.model);
+            }
           } else if (lowerName.endsWith('.skp')) {
             setLoadingState({
               title,
@@ -611,6 +617,7 @@ export default function App() {
           if (!sharedOffsetRef.current) {
             sharedOffsetRef.current = modelOffset.clone();
           }
+          model.originOffset = [modelOffset.x, modelOffset.y, modelOffset.z];
           newlyLoaded.push(model);
         } catch (err) {
           setErrorMsg(err instanceof Error ? err.message : `${t.error.parseFailed} ${entry.fileName}`);
@@ -1754,6 +1761,21 @@ export default function App() {
             {displayMode === 'shaded' ? <Box className="w-3.5 h-3.5" /> : displayMode === 'wireframe' ? <Grid3x3 className="w-3.5 h-3.5" /> : <Square className="w-3.5 h-3.5" />}
           </button>
           <button
+            onClick={() => {
+              setShowCoords((v) => !v);
+              setCursorCoords(null);
+            }}
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors shrink-0 flex items-center gap-1.5 ${
+              showCoords ? 'bg-sky-500/25 text-sky-200' : 'bg-white/[0.06] hover:bg-white/[0.12] text-slate-200'
+            }`}
+            title={t.viewport.coords}
+            aria-label={t.viewport.coords}
+            aria-pressed={showCoords}
+            data-testid="coords-toggle"
+          >
+            <MapPin className="w-3.5 h-3.5" />
+          </button>
+          <button
             onClick={exportViewPng}
             className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-xs font-semibold text-slate-200 transition-colors shrink-0 flex items-center gap-1.5"
             title={t.viewport.exportPng}
@@ -1930,6 +1952,27 @@ export default function App() {
 
         {/* 3D Viewport Area */}
         <main className="flex-1 relative min-w-0 h-full">
+          {showCoords && cursorCoords && (() => {
+            const cm = models.find((m) => m.id === cursorCoords.modelId) ?? models.find((m) => m.visible) ?? models[0];
+            const fc = viewerToFile(cursorCoords, cm?.originOffset, cm?.georef);
+            const f = (v: number) => v.toFixed(3);
+            return (
+              <div
+                className="absolute left-3 top-14 z-20 pointer-events-none px-2.5 py-1.5 rounded-lg bg-[#141922]/92 border border-white/10 text-[11px] font-mono tabular-nums text-slate-200 leading-snug"
+                data-testid="coords-readout"
+              >
+                <div>
+                  X {f(fc.x)} · Y {f(fc.y)} · Z {f(fc.z)} m
+                </div>
+                {fc.map && (
+                  <div className="text-sky-300">
+                    E {f(fc.map.e)} · N {f(fc.map.n)} · H {f(fc.map.h)}
+                    {cm?.georef?.crs ? ` · ${cm.georef.crs}` : ''}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
           <BimViewport
             snapshotGetterRef={snapshotGetterRef}
             pngGetterRef={pngGetterRef}
@@ -1957,6 +2000,8 @@ export default function App() {
             sectionPlanes={sectionPlanes}
             sectionBox={sectionBox}
             onChangeSectionBox={setSectionBox}
+            showCoords={showCoords}
+            onCursorCoords={setCursorCoords}
             selectedElementId={selectedElement?.id ?? null}
             selectedElement={selectedElement}
             clashes={clashes}

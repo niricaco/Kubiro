@@ -104,7 +104,21 @@ export interface PointCloudInfo {
   setStyle: (patch: { mode?: PointColorMode; size?: number }) => void;
 }
 
+/** IFC4 IfcMapConversion (+ IfcProjectedCRS): how file coordinates map to a projected coordinate system. */
+export interface GeoReference {
+  crs?: string;
+  eastings: number;
+  northings: number;
+  height: number;
+  scale: number;
+  /** Rotation of the local X axis against grid east, radians. */
+  rotation: number;
+}
+
 export interface LoadedIfcModel {
+  /** Translation the viewer applied to the file coordinates (so file = viewer - originOffset). */
+  originOffset?: [number, number, number];
+  georef?: GeoReference;
   id: string;
   fileName: string;
   fileSize: number;

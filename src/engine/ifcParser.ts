@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import * as WebIFC from 'web-ifc';
 import {
+  GeoReference,
   IfcElementRecord,
   IfcPropertyItem,
   IfcPropertySetInfo,
@@ -466,6 +467,38 @@ export async function parseIfcFile(
   });
   await yieldToMain();
 
+  let georef: GeoReference | undefined;
+  try {
+    const ids = api.GetLineIDsWithType(modelID, WebIFC.IFCMAPCONVERSION);
+    if (ids.size() > 0) {
+      const mc = api.GetLine(modelID, ids.get(0), false);
+      const num = (v: unknown) => {
+        const n = (v as { value?: unknown } | undefined)?.value;
+        return typeof n === 'number' && Number.isFinite(n) ? n : 0;
+      };
+      const ax = num(mc?.XAxisAbscissa);
+      const ay = num(mc?.XAxisOrdinate);
+      let crs: string | undefined;
+      const crsId = (mc?.TargetCRS as { value?: number } | undefined)?.value;
+      if (typeof crsId === 'number') {
+        const c = api.GetLine(modelID, crsId, false);
+        const name = c?.Name?.value;
+        if (typeof name === 'string' && name) crs = name;
+      }
+      const scale = mc?.Scale?.value;
+      georef = {
+        crs,
+        eastings: num(mc?.Eastings),
+        northings: num(mc?.Northings),
+        height: num(mc?.OrthogonalHeight),
+        scale: typeof scale === 'number' && scale > 0 ? scale : 1,
+        rotation: ax === 0 && ay === 0 ? 0 : Math.atan2(ay, ax),
+      };
+    }
+  } catch {
+    georef = undefined; // IFC2X3 has no map conversion
+  }
+
   const { elementToStorey, storeys } = buildStoreyLookup(api, modelID, lang);
   const psetLookup = await buildPropertySetLookup(api, modelID, onProgress, lang);
 
@@ -867,6 +900,7 @@ export async function parseIfcFile(
     types: Array.from(typeSet).sort(),
     storeys: Array.from(storeyCounts.values()).filter((s) => s.count > 0),
     rawBuffer: buffer.byteLength <= 64 * 1024 * 1024 ? buffer : undefined,
+    georef,
   };
 
   return { model, modelOffset: appliedOffset };

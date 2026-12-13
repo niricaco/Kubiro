@@ -75,6 +75,9 @@ interface BimViewportProps {
   isolateClashes: boolean;
   /** Section box (drawn with draggable face handles while enabled). */
   sectionBox?: SectionBoxState | null;
+  /** Report the surface point under the cursor (viewer coordinates) for the coordinate readout; null when off the model. */
+  showCoords?: boolean;
+  onCursorCoords?: (c: { x: number; y: number; z: number; modelId: string | null } | null) => void;
   onChangeSectionBox?: (box: SectionBoxState) => void;
   /** Element ids (`modelId:expressID`) found by the property search: highlighted, or isolated when focusIsolate is set. */
   focusIds?: Set<string> | null;
@@ -306,6 +309,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   isolateClashes,
   sectionBox,
   onChangeSectionBox,
+  showCoords,
+  onCursorCoords,
   focusIds,
   focusIsolate,
   cameraCommand,
@@ -374,6 +379,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     isolateClashes,
     sectionBox,
     onChangeSectionBox,
+    showCoords,
+    onCursorCoords,
     focusIds,
     focusIsolate,
     measurements,
@@ -405,6 +412,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     isolateClashes,
     sectionBox,
     onChangeSectionBox,
+    showCoords,
+    onCursorCoords,
     focusIds,
     focusIsolate,
     measurements,
@@ -775,6 +784,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     let pointerDownPos = { x: 0, y: 0 };
+    let lastCoordTime = 0;
     let suppressNextUp = false; // a section-box handle drag must not count as a click
     let pointerDownTime = 0;
     let isLooking = false;
@@ -2040,6 +2050,23 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             new THREE.Euler(ref.walkPitch, ref.walkYaw, 0, 'YXZ')
           );
           requestRender();
+        }
+      }
+
+      if (s.showCoords && s.navMode !== 'walk' && !isLooking && e.buttons === 0) {
+        const nowC = performance.now();
+        if (nowC - lastCoordTime >= 90) {
+          lastCoordTime = nowC;
+          if (!pointerPos.current) {
+            s.onCursorCoords?.(null);
+          } else {
+            const hit = pickCadLine(e.clientX, e.clientY, false) ?? raycastMeshWithSnap(e.clientX, e.clientY, false) ?? pickPoint(e.clientX, e.clientY);
+            if (hit) {
+              s.onCursorCoords?.({ x: hit.point.x, y: hit.point.y, z: hit.point.z, modelId: hit.element?.modelId ?? null });
+            } else {
+              s.onCursorCoords?.(null);
+            }
+          }
         }
       }
 

@@ -401,6 +401,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                         <div className="text-xs font-semibold text-slate-100 truncate">
                           {m.fileName}
                         </div>
+                        {m.georef && (
+                          <div className="text-[10px] text-sky-300/90 font-mono tabular-nums mt-0.5" data-testid="georef-info">
+                            {t.inspector.georef}: {m.georef.crs ? `${m.georef.crs} · ` : ''}E {m.georef.eastings.toFixed(2)} · N {m.georef.northings.toFixed(2)} · H {m.georef.height.toFixed(2)}
+                            {m.georef.rotation ? ` · ${((m.georef.rotation * 180) / Math.PI).toFixed(2)}°` : ''}
+                          </div>
+                        )}
                         <div className="text-[11px] text-slate-400 font-mono tabular-nums mt-0.5">
                           {m.schema} · {m.elementCount.toLocaleString()} {m.pointCloud ? (lang === 'hu' ? 'pont' : 'points') : lang === 'hu' ? 'elem' : 'elems'} · {(m.fileSize / 1024).toFixed(0)} KB
                         </div>
