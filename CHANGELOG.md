@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.30.2] - 2026-12-13
+
+- **GitHub Sponsors.** Added `.github/FUNDING.yml` and a sponsor link in the README (EN/HU).
+
 ## [1.30.1] - 2026-12-13
 
 ### Fixed
