@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [1.23.0] - 2026-12-13
+
+### Added
+- Search tab: find elements by name, category, level, GlobalId or any property value (e.g. `wall`, `fire=REI60`, `type=door level=2`). Works for every format. Hits are highlighted in yellow and listed; clicking one selects it and zooms to it. "Show only the results" isolates them.
+
+### Changed
+- The sidebar tabs wrap to a second row instead of scrolling out of sight.
+
 ## [1.22.7] - 2026-12-13
 
 ### Changed

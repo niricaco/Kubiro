@@ -79,6 +79,7 @@ interface InspectorPanelProps {
 
   /** BCF issues tab (built by the app) and its count. */
   issuesContent?: React.ReactNode;
+  searchContent?: React.ReactNode;
   issuesCount?: number;
 
   // Saved viewpoints
@@ -241,6 +242,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     onCommitCategoryColors,
     viewpoints,
     issuesContent,
+    searchContent,
     issuesCount = 0,
     onSaveViewpoint,
     onRestoreViewpoint,
@@ -351,6 +353,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
   const tabs: { id: InspectorTab; label: string; count?: number }[] = [
     { id: 'models', label: t.inspector.modelsTab, count: models.length },
     { id: 'layers', label: t.inspector.layersTab, count: aggregatedTypes.length },
+    { id: 'search', label: t.search.tab },
     { id: 'views', label: t.inspector.viewsTab, count: viewpoints.length },
     { id: 'issues', label: t.issues.tab, count: issuesCount },
     { id: 'clash', label: t.inspector.clashTab, count: clashes.length },
@@ -611,7 +614,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
       />
       {/* Tab Bar */}
       <div className="flex items-center justify-between px-3 pt-2.5 pb-2 border-b border-white/[0.08] gap-1">
-        <div className="flex items-center gap-0.5 flex-1 overflow-x-auto">
+        <div className="flex items-center gap-0.5 flex-1 flex-wrap">
           {tabs.map((tItem) => {
             const active = activeTab === tItem.id;
             return (
@@ -942,6 +945,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
         )}
 
         {activeTab === 'issues' && issuesContent}
+        {activeTab === 'search' && searchContent}
 
         {/* 3. CLASH DETECTION TAB */}
         {activeTab === 'views' && (

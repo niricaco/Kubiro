@@ -1,6 +1,8 @@
 import { readMeasureLabelSize, writeMeasureLabelSize } from './utils/measureLabelSetting';
 import { CategoryColorMap, loadCategoryColors, saveCategoryColors } from './utils/categoryColors';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { SearchPanel } from './components/SearchPanel';
+import { searchElements } from './utils/elementSearch';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { FilePlus2, Keyboard, PanelLeftOpen, WifiOff, X } from 'lucide-react';
 import { PWAInstallButton } from './components/PWAInstallButton';
@@ -229,6 +231,10 @@ export default function App() {
 
   // Selection & Measurements
   const [selectedElement, setSelectedElement] = useState<IfcElementRecord | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchIsolate, setSearchIsolate] = useState(false);
+  const deferredSearchQuery = useDeferredValue(searchQuery);
+  const searchRes = useMemo(() => searchElements(models, deferredSearchQuery), [models, deferredSearchQuery]);
   const [measurements, setMeasurements] = useState<MeasurementRecord[]>([]);
   const [measureLabelSize, setMeasureLabelSize] = useState<number>(() => readMeasureLabelSize());
   const changeMeasureLabelSize = (px: number) => {
@@ -1788,6 +1794,19 @@ export default function App() {
           onChangeCategoryColor={changeCategoryColor}
           onCommitCategoryColors={commitCategoryColors}
           issuesCount={issues.length}
+          searchContent={
+            <SearchPanel
+              query={searchQuery}
+              onQueryChange={setSearchQuery}
+              isolate={searchIsolate}
+              onIsolateChange={setSearchIsolate}
+              results={searchRes.results}
+              total={searchRes.total}
+              selectedId={selectedElement?.id ?? null}
+              onSelect={handleSelectElement}
+              onFocusBox={(box) => issueCameraCommand({ type: 'focus-box', box })}
+            />
+          }
           issuesContent={
             <IssuesPanel
               issues={issues}
@@ -1905,6 +1924,8 @@ export default function App() {
             clashes={clashes}
             activeClashId={activeClashId}
             isolateClashes={isolateClashes}
+            focusIds={searchRes.total > 0 ? searchRes.ids : null}
+            focusIsolate={searchIsolate}
             cameraCommand={cameraCommand}
             cameraStateGetterRef={cameraStateGetterRef}
             onToggleMeasure={() => setActiveTool((tool) => (tool === 'measure' ? 'select' : 'measure'))}

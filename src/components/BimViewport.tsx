@@ -70,6 +70,9 @@ interface BimViewportProps {
   clashes: ClashRecord[];
   activeClashId: string | null;
   isolateClashes: boolean;
+  /** Element ids (`modelId:expressID`) found by the property search: highlighted, or isolated when focusIsolate is set. */
+  focusIds?: Set<string> | null;
+  focusIsolate?: boolean;
   cameraCommand: CameraCommand | null;
   /** Filled by the viewport so the app can read the current camera (saved viewpoints). */
   /** Toggles the measure tool (used by the touch-screen measure button). */
@@ -292,6 +295,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   clashes,
   activeClashId,
   isolateClashes,
+  focusIds,
+  focusIsolate,
   cameraCommand,
   cameraStateGetterRef,
   snapshotGetterRef,
@@ -355,6 +360,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     clashes,
     activeClashId,
     isolateClashes,
+    focusIds,
+    focusIsolate,
     measurements,
     showMeasureLabels,
     activeSheets,
@@ -382,6 +389,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     clashes,
     activeClashId,
     isolateClashes,
+    focusIds,
+    focusIsolate,
     measurements,
     showMeasureLabels,
     activeSheets,
@@ -732,7 +741,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       const box = new THREE.Box3();
       const hasClashFilter = s.isolateClashes && s.clashes.length > 0;
       const hasLayerFilter = s.hiddenTypes.size > 0 || s.hiddenStoreys.size > 0;
-      const hasFilter = hasLayerFilter || hasClashFilter;
+      const focus = s.focusIsolate && s.focusIds && s.focusIds.size > 0 ? s.focusIds : null;
+      const hasFilter = hasLayerFilter || hasClashFilter || !!focus;
 
       let clashRoleMap: Set<string> | null = null;
       if (hasClashFilter) {
@@ -757,6 +767,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             ) {
               continue;
             }
+            if (focus && !focus.has(el.id) && s.selectedElementId !== el.id) continue;
             if (hasClashFilter) {
               const hasRole = clashRoleMap?.has(el.id);
               const isSelected = s.selectedElementId === el.id;
@@ -2582,6 +2593,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         if (isolateClashes && clashes.length > 0 && !clashRole && !isSelected) {
           visible = false;
         }
+        const focusHit = !!focusIds && focusIds.has(el.id);
+        if (focusIsolate && focusIds && focusIds.size > 0 && !focusHit && !isSelected) visible = false;
 
         for (const inst of el.renderInstances) {
           inst.batch.setVisibleAt(inst.instanceId, visible);
@@ -2589,6 +2602,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
 
           if (isSelected) {
             _tmpColor.setHex(0x38bdf8);
+          } else if (focusHit && !focusIsolate) {
+            _tmpColor.setHex(0xfacc15);
           } else if (clashRole === 'activeA') {
             _tmpColor.setHex(0xef4444);
           } else if (clashRole === 'activeB') {
@@ -2727,6 +2742,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     clashes,
     activeClashId,
     isolateClashes,
+    focusIds,
+    focusIsolate,
   ]);
 
   // Rebuild edges only when the set of visible models changes (not on opacity / tint changes).
@@ -2762,6 +2779,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           clashIds.add(`${c.modelBId}:${c.elementBExpressID}`);
         }
       }
+      if (focusIsolate && focusIds && focusIds.size > 0) for (const id of focusIds) clashIds.add(id);
       // Lower cap on touch devices (memory); largest elements are processed first so the cap
       // drops only small details (bolts, fittings) instead of an arbitrary part of the model.
       // The cap is on input triangles (CPU time, spread over time slices) and on output floats (memory).
@@ -2878,7 +2896,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [edgeKey, hiddenTypes, hiddenStoreys, showEdges, isolateClashes, clashes]);
+  }, [edgeKey, hiddenTypes, hiddenStoreys, showEdges, isolateClashes, clashes, focusIds, focusIsolate]);
 
   // Sync persistent 3D measurement lines & markers
   useEffect(() => {

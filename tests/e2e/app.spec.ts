@@ -1186,3 +1186,27 @@ test("pages of one multi-page PDF are grouped under a single entry that can be r
   await expect(page.getByTestId("pdf-group")).toHaveCount(0);
   await expect(page.getByText("spec.pdf · p.1")).toHaveCount(0);
 });
+
+test("property search finds elements, lists them, selects one and can isolate the results", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/assembly.step");
+  await expect(page.getByText("assembly.step").first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await page
+    .getByRole("complementary")
+    .getByRole("button", { name: /^Search/ })
+    .click();
+  await page.getByTestId("search-input").fill("post");
+  await expect(page.getByTestId("search-count")).toContainText("2 matching");
+  await expect(page.getByTestId("search-result")).toHaveCount(2);
+  await page.getByTestId("search-input").fill("format=step rail");
+  await expect(page.getByTestId("search-result")).toHaveCount(1);
+  await page.getByTestId("search-isolate").check();
+  await page.getByTestId("search-result").first().click();
+  await expect(page.getByText("Bounding Box").first()).toBeVisible({ timeout: 10_000 });
+  await page.getByTestId("search-input").fill("nothing-like-this");
+  await expect(page.getByTestId("search-count")).toContainText("No element");
+});

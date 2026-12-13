@@ -1,5 +1,15 @@
 export const en = {
   appName: 'Kubiro',
+  search: {
+    tab: 'Search',
+    placeholder: 'Search: wall, fire=REI60, "load bearing"…',
+    help: 'Matches name, category, level, GlobalId and every property. Several words must all match. name=, type=, level=, guid= or any property name before "=" narrows the search.',
+    isolate: 'Show only the results (isolate)',
+    count: '{n} matching elements (highlighted in yellow)',
+    showing: 'first {n} listed',
+    none: 'No element matches.',
+    clear: 'Clear search',
+  },
   nav: {
     files: 'Files',
     layers: 'Layers',

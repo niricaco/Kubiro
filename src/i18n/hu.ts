@@ -1,5 +1,15 @@
 export const hu = {
   appName: 'Kubiro',
+  search: {
+    tab: 'Keresés',
+    placeholder: 'Keresés: fal, tuz=REI60, "teherhordó"…',
+    help: 'Név, kategória, szint, GlobalId és minden tulajdonság alapján keres. Több szónak mind egyeznie kell. A „=” előtt name=, type=, level=, guid= vagy bármely tulajdonságnév szűkít.',
+    isolate: 'Csak a találatok látszanak (izolálás)',
+    count: '{n} találat (sárgával kiemelve)',
+    showing: 'az első {n} látszik a listában',
+    none: 'Nincs találat.',
+    clear: 'Keresés törlése',
+  },
   nav: {
     files: 'Fájlok',
     layers: 'Rétegek',
