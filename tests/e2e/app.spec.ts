@@ -1283,8 +1283,11 @@ test("shared view link: copy it, open it in a new tab, load the file and the vie
 
   const page2 = await context.newPage();
   await page2.goto(link);
-  await expect(page2.getByTestId("info-toast")).toContainText("assembly.step");
-  await page2.setInputFiles("input[type=file]", "tests/fixtures/assembly.step");
+  // links carry no file names by default: the notice asks to load the same files (or the view is already applied)
+  await expect(page2.getByTestId("info-toast")).toContainText(/Load the same files|Shared view applied/);
+  if ((await page2.getByText("assembly.step").count()) === 0) {
+    await page2.setInputFiles("input[type=file]", "tests/fixtures/assembly.step");
+  }
   await expect(page2.getByTestId("info-toast")).toContainText("Shared view applied", {
     timeout: 20_000,
   });
