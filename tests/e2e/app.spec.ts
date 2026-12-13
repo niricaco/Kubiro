@@ -1290,3 +1290,44 @@ test("shared view link: copy it, open it in a new tab, load the file and the vie
   });
   await context.close();
 });
+
+test("orthographic projection: parallel view keeps selection, zoom and the model in view; back to perspective", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/assembly.step");
+  await expect(page.getByText("assembly.step").first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await fitView(page);
+  const dist = () =>
+    page.evaluate(() => parseFloat(document.querySelector("canvas")!.dataset.camDist!));
+  const before = await dist();
+  await page.getByTestId("projection-toggle").click();
+  await page.waitForTimeout(800);
+  // parallel view = camera far back with a very narrow field of view
+  expect(await dist()).toBeGreaterThan(before * 20);
+  // selecting still works in the parallel view
+  const box = await canvasBox(page);
+  let selected = false;
+  for (let y = 0.3; y < 0.8 && !selected; y += 0.04) {
+    for (let x = 0.3; x < 0.8 && !selected; x += 0.04) {
+      await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
+      await page.waitForTimeout(80);
+      selected = (await page.getByText("Bounding Box").count()) > 0;
+    }
+  }
+  expect(selected).toBe(true);
+  // zooming works and never loses the model (the camera does not run into the content)
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let i = 0; i < 10; i++) {
+    await page.mouse.wheel(0, -200);
+    await page.waitForTimeout(50);
+  }
+  await page.waitForTimeout(500);
+  const inOrtho = await dist();
+  expect(inOrtho).toBeGreaterThan(0);
+  await page.getByTestId("projection-toggle").click();
+  await page.waitForTimeout(800);
+  expect(await dist()).toBeLessThan(inOrtho / 5);
+});

@@ -205,6 +205,7 @@ export default function App() {
   categoryColorsRef.current = categoryColors;
   const [sectionEnabled, setSectionEnabled] = useState(false);
   const [showCoords, setShowCoords] = useState(false);
+  const [orthoMode, setOrthoMode] = useState(false);
   const [cursorCoords, setCursorCoords] = useState<{ x: number; y: number; z: number; modelId: string | null } | null>(null);
   const [sectionBox, setSectionBox] = useState<SectionBoxState>({ enabled: false, min: [0, 0, 0], max: [0, 0, 0] });
   const [sectionPlanes, setSectionPlanes] = useState<SectionPlanesState>({
@@ -1836,6 +1837,21 @@ export default function App() {
           </button>
           <button
             onClick={() => {
+              setOrthoMode((v) => !v);
+              setNavMode('orbit');
+            }}
+            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors shrink-0 ${
+              orthoMode ? 'bg-sky-500/25 text-sky-200' : 'bg-white/[0.06] hover:bg-white/[0.12] text-slate-200'
+            }`}
+            title={orthoMode ? t.viewport.projectionToPersp : t.viewport.projectionToOrtho}
+            aria-label={orthoMode ? t.viewport.projectionToPersp : t.viewport.projectionToOrtho}
+            aria-pressed={orthoMode}
+            data-testid="projection-toggle"
+          >
+            {orthoMode ? t.viewport.projectionOrtho : t.viewport.projectionPersp}
+          </button>
+          <button
+            onClick={() => {
               setShowCoords((v) => !v);
               setCursorCoords(null);
             }}
@@ -2076,6 +2092,7 @@ export default function App() {
             sectionBox={sectionBox}
             onChangeSectionBox={setSectionBox}
             showCoords={showCoords}
+            orthoMode={orthoMode && navMode !== 'walk'}
             onCursorCoords={setCursorCoords}
             selectedElementId={selectedElement?.id ?? null}
             selectedElement={selectedElement}

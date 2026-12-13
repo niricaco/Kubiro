@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.29.0] - 2026-12-13
+
+### Added
+- Orthographic (parallel) projection: a header button switches between perspective and parallel projection. Selection, measuring, sections, zoom, fit, views, BCF and links work as before in both; walk mode always uses perspective.
+
 ## [1.28.0] - 2026-12-13
 
 ### Added

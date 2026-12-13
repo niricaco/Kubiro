@@ -77,6 +77,8 @@ interface BimViewportProps {
   sectionBox?: SectionBoxState | null;
   /** Report the surface point under the cursor (viewer coordinates) for the coordinate readout; null when off the model. */
   showCoords?: boolean;
+  /** Parallel projection (a very narrow field of view from far away: every tool keeps working). */
+  orthoMode?: boolean;
   onCursorCoords?: (c: { x: number; y: number; z: number; modelId: string | null } | null) => void;
   onChangeSectionBox?: (box: SectionBoxState) => void;
   /** Element ids (`modelId:expressID`) found by the property search: highlighted, or isolated when focusIsolate is set. */
@@ -310,6 +312,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   sectionBox,
   onChangeSectionBox,
   showCoords,
+  orthoMode,
   onCursorCoords,
   focusIds,
   focusIsolate,
@@ -380,6 +383,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     sectionBox,
     onChangeSectionBox,
     showCoords,
+    orthoMode,
     onCursorCoords,
     focusIds,
     focusIsolate,
@@ -413,6 +417,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     sectionBox,
     onChangeSectionBox,
     showCoords,
+    orthoMode,
     onCursorCoords,
     focusIds,
     focusIsolate,
@@ -610,8 +615,12 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       grid.scale.set(far * 2, 1, far * 2);
       grid.position.set(camera.position.x, gridY, camera.position.z);
       gridMat.uniforms.uCam.value.set(camera.position.x, camera.position.z);
-      gridMat.uniforms.uFade.value = Math.min(far * 0.9, Math.max(200, camera.position.distanceTo(controls.target) * 60));
-      const d = Math.max(0.02, Math.abs(camera.position.y - gridY), camera.position.distanceTo(controls.target) * 0.5);
+      // a parallel-projection camera sits far back with a narrow field of view: use the equivalent perspective distance
+      const toTarget = camera.position.distanceTo(controls.target);
+      const eqDist = (toTarget * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / Math.tan(THREE.MathUtils.degToRad(50) / 2);
+      const ortho = camera.fov < 10;
+      gridMat.uniforms.uFade.value = ortho ? far * 2 : Math.min(far * 0.9, Math.max(200, toTarget * 60));
+      const d = Math.max(0.02, ortho ? eqDist * 0.5 : Math.abs(camera.position.y - gridY), eqDist * 0.5);
       gridMat.uniforms.uLevel.value = Math.log10(d);
     };
     scene.add(grid);
@@ -638,6 +647,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     const _dbSize = new THREE.Vector2();
     const _zero = new THREE.Vector2(0, 0);
     function renderFrame() {
+      normalizeOrtho();
       updateGrid();
       updateBoxVisual();
       renderer.render(scene, camera);
@@ -861,6 +871,47 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       return m.worldBox;
     }
 
+    // Parallel projection is a perspective camera with a very narrow field of view placed far back, so selection,
+    // measuring, sections, fit and every format keep working unchanged. Zooming moves the camera; when it would
+    // come closer than the content (and clip it) the field of view narrows instead, so the picture is the same.
+    const ORTHO_FOV = 1;
+    const PERSP_FOV = 50;
+    let sceneRadius = 10;
+    const sceneCenter = new THREE.Vector3();
+    const tanHalf = (deg: number) => Math.tan(THREE.MathUtils.degToRad(deg) / 2);
+    function setFovKeepingView(nextFov: number) {
+      const offset = camera.position.clone().sub(controls.target);
+      const dist = offset.length();
+      if (dist < 1e-9) return;
+      const h = 2 * dist * tanHalf(camera.fov);
+      camera.fov = nextFov;
+      camera.position.copy(controls.target).addScaledVector(offset.normalize(), h / (2 * tanHalf(nextFov)));
+      camera.updateProjectionMatrix();
+    }
+    function normalizeOrtho() {
+      if (!stateRef.current.orthoMode) return;
+      const offset = camera.position.clone().sub(controls.target);
+      const dist = offset.length();
+      if (dist < 1e-9) return;
+      const h = 2 * dist * tanHalf(camera.fov);
+      const rTot = sceneRadius + controls.target.distanceTo(sceneCenter);
+      const dMin = Math.max(rTot * 2.2, 2);
+      const dIdeal = Math.max(dMin, h / (2 * tanHalf(ORTHO_FOV)));
+      const fov = THREE.MathUtils.radToDeg(2 * Math.atan(h / (2 * dIdeal)));
+      // the visible window itself spans depth too (the ground plane runs towards and away from the camera)
+      const near = Math.max(0.05, dIdeal - rTot * 1.15 - h * 3);
+      const far = dIdeal + rTot * 1.5 + h * 3 + 10;
+      if (Math.abs(dIdeal - dist) > dist * 1e-4 || Math.abs(fov - camera.fov) > fov * 1e-4) {
+        camera.position.copy(controls.target).addScaledVector(offset.normalize(), dIdeal);
+        camera.fov = fov;
+      }
+      if (Math.abs(camera.near - near) > near * 0.02 || Math.abs(camera.far - far) > far * 0.02) {
+        camera.near = near;
+        camera.far = far;
+      }
+      camera.updateProjectionMatrix();
+    }
+
     function syncSceneScale() {
       const box = computeVisibleSceneBox();
       const size = new THREE.Vector3();
@@ -868,6 +919,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       box.getSize(size);
       box.getCenter(center);
 
+      sceneRadius = size.length() / 2;
+      sceneCenter.copy(center);
       const extent = Math.max(size.length(), 20);
       // a flat drawing has one depth only, so it can use a much nearer near plane and be inspected up close
       const flat = size.y < Math.max(size.x, size.z) * 0.01;
@@ -884,7 +937,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       controls.minDistance = flat
         ? Math.max(0.01, nextNear * 2.5)
         : Math.min(0.3, Math.max(0.03, extent * 0.0005));
-      controls.maxDistance = Math.max(1500, extent * 10);
+      controls.maxDistance = stateRef.current.orthoMode ? 1e7 : Math.max(1500, extent * 10);
 
       gridY = box.min.y - 0.03;
     }
@@ -1298,6 +1351,16 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       if (cmd.type === 'viewpoint' && cmd.position && cmd.target) {
         transition.targetPos.set(...cmd.position);
         transition.targetLook.set(...cmd.target);
+        if (stateRef.current.orthoMode) {
+          // saved views hold the equivalent perspective camera: move it back to the parallel-projection distance
+          if (camera.fov > ORTHO_FOV * 1.001) setFovKeepingView(ORTHO_FOV);
+          const dir = transition.targetPos.clone().sub(transition.targetLook);
+          const d50 = dir.length();
+          if (d50 > 1e-9) {
+            const h = 2 * d50 * tanHalf(PERSP_FOV);
+            transition.targetPos.copy(transition.targetLook).addScaledVector(dir.normalize(), h / (2 * tanHalf(ORTHO_FOV)));
+          }
+        }
         transition.keepOrientation = false;
         transition.active = true;
       } else if (cmd.type === 'focus-box' && cmd.box) {
@@ -2591,6 +2654,31 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     ref.requestRender();
   }, [navMode]);
 
+  // Switch between perspective and parallel projection keeping the picture size
+  const orthoAppliedRef = useRef(false);
+  useEffect(() => {
+    const ref = sceneRefs.current;
+    if (!ref) return;
+    const want = !!orthoMode;
+    if (orthoAppliedRef.current === want) return;
+    orthoAppliedRef.current = want;
+    const cam = ref.camera;
+    const offset = cam.position.clone().sub(ref.controls.target);
+    const dist = offset.length();
+    if (dist > 1e-9) {
+      const h = 2 * dist * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2);
+      const nextFov = want ? 1 : 50;
+      cam.fov = nextFov;
+      cam.position.copy(ref.controls.target).addScaledVector(offset.normalize(), h / (2 * Math.tan(THREE.MathUtils.degToRad(nextFov) / 2)));
+      cam.updateProjectionMatrix();
+    }
+    if (!want) {
+      ref.syncSceneScale(); // restores near / far / distance limits for the perspective camera
+    }
+    ref.controls.update();
+    ref.requestRender();
+  }, [orthoMode]);
+
   // Sync grid & stackable clipping planes (Y, X, Z simultaneously)
   useEffect(() => {
     const ref = sceneRefs.current;
@@ -3122,8 +3210,17 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     cameraStateGetterRef.current = () => {
       const ref = sceneRefs.current;
       if (!ref) return { position: [0, 0, 0], target: [0, 0, 0] };
-      const p = ref.camera.position;
+      const p = ref.camera.position.clone();
       const tg = ref.controls.target;
+      if (stateRef.current.orthoMode) {
+        // report the equivalent perspective camera so saved views, links and BCF stay valid in either projection
+        const off = p.clone().sub(tg);
+        const d = off.length();
+        if (d > 1e-9) {
+          const h = 2 * d * Math.tan(THREE.MathUtils.degToRad(ref.camera.fov) / 2);
+          p.copy(tg).addScaledVector(off.normalize(), h / (2 * Math.tan(THREE.MathUtils.degToRad(50) / 2)));
+        }
+      }
       return { position: [p.x, p.y, p.z], target: [tg.x, tg.y, tg.z] };
     };
     return () => {
