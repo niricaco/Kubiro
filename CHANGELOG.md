@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.31.0] - 2026-12-13
+
+- **New Kubiro logo.** "K" monogram folded from three planes with an orange section cut. Updated favicon, PWA icons (incl. maskable), Apple touch icon, desktop app icon and the header (logo next to the app name). Wordmarks for documents and email: `docs/brand/kubiro-wordmark-{dark,light}.svg`.
+
 ## [1.30.4] - 2026-12-13
 
 - **Support link on by default.** Help > About shows "Support Kubiro" linking to Ko-fi without any build setting; `VITE_SUPPORT_URL` still overrides it.
