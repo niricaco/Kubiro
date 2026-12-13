@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [1.22.0] - 2026-12-13
+
+### Added
+- Point clouds: LAS, LAZ (laz-perf, Apache-2.0, WebAssembly loaded only for .laz), XYZ/PTS text, PCD and PLY without faces. Files over 6 million points are thinned out evenly while reading (the Files tab shows shown/total). While the camera moves only part of the points is drawn.
+- Point size slider and colour mode (RGB, intensity, elevation, classification) per cloud; LAS classes become layers in the Layers panel.
+- Clicking or measuring snaps to the nearest point; the properties panel shows the point's file coordinates, intensity, class and colour. Section planes, layers, zoom extents and BCF work as for other formats.
+
 ## [1.21.1] - 2026-12-13
 
 ### Fixed

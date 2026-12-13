@@ -42,6 +42,9 @@ compiled to WebAssembly unmodified (src/vendor/rvt, with build instructions). It
 clean-room reader and is not affiliated with, endorsed by or sponsored by Autodesk, Inc. It runs
 locally in a Web Worker and is loaded on first use; nothing is uploaded.
 
+LAZ point cloud decoding uses laz-perf (https://github.com/hobuinc/laz-perf), licensed under the
+Apache License, Version 2.0, compiled to WebAssembly and loaded only when a .laz file is opened.
+
 PDF import uses PDF.js (https://github.com/mozilla/pdf.js, npm package pdfjs-dist), Copyright
 Mozilla and contributors, licensed under the Apache License, Version 2.0. It runs locally in the
 browser (a main-thread module and a separate worker file); nothing is uploaded.

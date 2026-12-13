@@ -24,6 +24,7 @@ import { loadAuthor, loadIssues, saveAuthor, saveIssues } from './utils/issueSto
 import { DocPanel, DocItem, DOC_DEFAULT_WIDTH, clampDocWidth } from './components/DocPanel';
 import { cadSolidsToObject } from './engine/occtConverter';
 import { skpToGlb } from './engine/skpConverter';
+import { parsePointCloudFile, plyHasFaces } from './engine/pointCloudParser';
 import { rvtToIfc, RvtNoGeometryError, RvtUnreadableError, type RvtInfo } from './engine/rvtConverter';
 import { buildSampleIfcModels } from './engine/sampleIfcModels';
 import {
@@ -429,6 +430,23 @@ export default function App() {
             model.fileSize = buf.byteLength;
             model.rawBuffer = buf.byteLength <= 64 * 1024 * 1024 ? buf : undefined;
             modelOffset = res.modelOffset;
+          } else if (
+            /\.(las|laz|xyz|pts|pcd)$/.test(lowerName) ||
+            (lowerName.endsWith('.ply') && !plyHasFaces(buf))
+          ) {
+            setLoadingState({ title, stage: t.loading.pointCloud, percent: 20 });
+            await waitForPaint();
+            const res = await parsePointCloudFile(
+              buf,
+              entry.fileName,
+              baseIndex + i,
+              sharedOffsetRef.current,
+              alignToSharedOrigin,
+              lang,
+            );
+            model = res.model;
+            modelOffset = res.modelOffset;
+            if (res.notice) setErrorMsg(res.notice);
           } else if (lowerName.endsWith('.dwg') || lowerName.endsWith('.dxf')) {
             setLoadingState({
               title,
@@ -910,7 +928,7 @@ export default function App() {
           lower.endsWith('.fbx') ||
           lower.endsWith('.3mf') ||
           lower.endsWith('.dae') ||
-          /\.(ply|3ds|wrl|vrml|svg)$/.test(lower) ||
+          /\.(ply|3ds|wrl|vrml|svg|las|laz|xyz|pts|pcd)$/.test(lower) ||
           lower.endsWith('.skp') ||
           lower.endsWith('.pdf') ||
           /\.(stp|step|igs|iges|brep|brp)$/.test(lower) ||
@@ -1607,7 +1625,7 @@ export default function App() {
       <input
         ref={fileInputRef}
         type="file"
-        accept=".ifc,.gltf,.glb,.obj,.stl,.fbx,.3mf,.dae,.ply,.3ds,.wrl,.vrml,.svg,.skp,.pdf,.stp,.step,.igs,.iges,.brep,.dwg,.dxf,.nwd,.nwc,.rvt"
+        accept=".ifc,.gltf,.glb,.obj,.stl,.fbx,.3mf,.dae,.ply,.3ds,.wrl,.vrml,.svg,.las,.laz,.xyz,.pts,.pcd,.skp,.pdf,.stp,.step,.igs,.iges,.brep,.dwg,.dxf,.nwd,.nwc,.rvt"
         multiple
         className="hidden"
         onChange={(e) => {
@@ -1743,6 +1761,15 @@ export default function App() {
           onToggleModelTint={toggleModelTint}
           onChangeModelTintColor={changeModelTintColor}
           onRemoveModel={removeModel}
+          onChangePointCloud={(modelId, patch) => {
+            setModels((prev) =>
+              prev.map((m) => {
+                if (m.id !== modelId || !m.pointCloud) return m;
+                m.pointCloud.setStyle(patch);
+                return { ...m };
+              }),
+            );
+          }}
           onDownloadModel={downloadModel}
           onFocusModel={focusModel}
           onFocusBox={(box) => issueCameraCommand({ type: 'focus-box', box })}

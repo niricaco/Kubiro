@@ -84,6 +84,19 @@ export interface StrayGroup {
   layers: string[];
 }
 
+export type PointColorMode = 'rgb' | 'intensity' | 'elevation' | 'class';
+
+export interface PointCloudInfo {
+  mode: PointColorMode;
+  /** Point size in screen pixels. */
+  size: number;
+  has: { rgb: boolean; intensity: boolean; classification: boolean };
+  /** Points drawn and points in the file (they differ when a huge file is thinned out while loading). */
+  count: number;
+  total: number;
+  setStyle: (patch: { mode?: PointColorMode; size?: number }) => void;
+}
+
 export interface LoadedIfcModel {
   id: string;
   fileName: string;
@@ -106,6 +119,8 @@ export interface LoadedIfcModel {
   diagnostics?: (includeNames: boolean) => unknown;
   /** Drawings (DWG/DXF): builds the shared element record for one drawing entity (picking). */
   pickEntity?: (ent: number) => IfcElementRecord | null;
+  /** Point clouds (LAS/LAZ/XYZ/PTS/PCD/PLY): display settings; changing them updates the points in place. */
+  pointCloud?: PointCloudInfo;
   /** PDF pages: the real-world scale (1:N, paper = 1) and a way to rebuild the model at another scale. */
   drawingScale?: { ratio: number; rescale: (ratio: number) => Promise<{ model: LoadedIfcModel }> };
   storeys: { name: string; elevation: number; count: number }[];

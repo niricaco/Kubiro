@@ -267,3 +267,33 @@ console.log('wrote mesh fixtures (obj, stl, dae, 3mf)');
   fs.writeFileSync('tests/fixtures/plan.svg', `<svg xmlns="http://www.w3.org/2000/svg" width="4000" height="3000" viewBox="0 0 4000 3000"><rect x="200" y="200" width="3000" height="2000" fill="#cbd5e1" stroke="#0f172a" stroke-width="40"/><rect x="800" y="600" width="1200" height="800" fill="#f59e0b"/></svg>\n`);
   console.log('wrote box.ply, box.wrl, plan.svg');
 }
+
+// Point clouds (own-generated): a 10 x 10 m floor (class 2) and a 2 x 2 x 2 m box (class 6), as LAS 1.2 (format 3, RGB),
+// plus the same points as XYZ (x y z), PTS (count line + intensity + RGB), PLY (points only) and PCD (ascii).
+{
+  const pts = [];
+  for (let i = 0; i < 100; i++) for (let j = 0; j < 100; j++) pts.push([i * 0.1, j * 0.1, 0, 2, [150, 110, 60]]);
+  for (let i = 0; i < 20; i++) for (let j = 0; j < 20; j++) for (const [z, f] of [[0, 0], [2, 0]]) pts.push([4 + i * 0.1, 4 + j * 0.1, 0.1 + z + f, 6, [230, 120, 60]]);
+  for (let i = 0; i < 20; i++) for (let k = 0; k < 20; k++) for (const [y] of [[4], [6]]) pts.push([4 + i * 0.1, y, 0.1 + k * 0.1, 6, [230, 120, 60]]);
+  for (let j = 0; j < 20; j++) for (let k = 0; k < 20; k++) for (const [x] of [[4], [6]]) pts.push([x, 4 + j * 0.1, 0.1 + k * 0.1, 6, [230, 120, 60]]);
+  const n = pts.length;
+  const head = Buffer.alloc(227);
+  head.write('LASF', 0, 'ascii');
+  head.writeUInt8(1, 24); head.writeUInt8(2, 25);
+  head.writeUInt16LE(227, 94); head.writeUInt32LE(227, 96); head.writeUInt32LE(0, 100);
+  head.writeUInt8(3, 104); head.writeUInt16LE(34, 105); head.writeUInt32LE(n, 107);
+  for (let k = 0; k < 3; k++) { head.writeDoubleLE(0.001, 131 + 8 * k); head.writeDoubleLE(k === 0 ? 500000 : k === 1 ? 5000000 : 100, 155 + 8 * k); }
+  const body = Buffer.alloc(n * 34);
+  pts.forEach(([x, y, z, c, [r, g, b]], i) => {
+    const o = i * 34;
+    body.writeInt32LE(Math.round(x / 0.001), o); body.writeInt32LE(Math.round(y / 0.001), o + 4); body.writeInt32LE(Math.round(z / 0.001), o + 8);
+    body.writeUInt16LE(100 + (i % 50), o + 12); body.writeUInt8(c, o + 15);
+    body.writeUInt16LE(r * 257, o + 28); body.writeUInt16LE(g * 257, o + 30); body.writeUInt16LE(b * 257, o + 32);
+  });
+  fs.writeFileSync('tests/fixtures/room.las', Buffer.concat([head, body]));
+  fs.writeFileSync('tests/fixtures/room.xyz', pts.map(([x, y, z]) => `${x.toFixed(3)} ${y.toFixed(3)} ${z.toFixed(3)}`).join('\n') + '\n');
+  fs.writeFileSync('tests/fixtures/room.pts', `${n}\n` + pts.map(([x, y, z, , [r, g, b]], i) => `${x.toFixed(3)} ${y.toFixed(3)} ${z.toFixed(3)} ${100 + (i % 50)} ${r} ${g} ${b}`).join('\n') + '\n');
+  fs.writeFileSync('tests/fixtures/room.ply', `ply\nformat ascii 1.0\nelement vertex ${n}\nproperty float x\nproperty float y\nproperty float z\nproperty uchar red\nproperty uchar green\nproperty uchar blue\nend_header\n` + pts.map(([x, y, z, , [r, g, b]]) => `${x.toFixed(3)} ${y.toFixed(3)} ${z.toFixed(3)} ${r} ${g} ${b}`).join('\n') + '\n');
+  fs.writeFileSync('tests/fixtures/room.pcd', `# .PCD v0.7\nVERSION 0.7\nFIELDS x y z\nSIZE 4 4 4\nTYPE F F F\nCOUNT 1 1 1\nWIDTH ${n}\nHEIGHT 1\nVIEWPOINT 0 0 0 1 0 0 0\nPOINTS ${n}\nDATA ascii\n` + pts.map(([x, y, z]) => `${x.toFixed(3)} ${y.toFixed(3)} ${z.toFixed(3)}`).join('\n') + '\n');
+  console.log('wrote room.las/.xyz/.pts/.ply/.pcd', n, 'points');
+}

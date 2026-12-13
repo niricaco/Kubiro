@@ -229,7 +229,6 @@ export async function parseMeshFile(
   } else if (ext === 'ply') {
     const { PLYLoader } = await import('three/addons/loaders/PLYLoader.js');
     const geom = new PLYLoader().parse(arrayBuffer);
-    if (!geom.index) throw new Error(t.error.pointCloud.replace('{file}', fileName));
     if (!geom.getAttribute('normal') && geom.index) geom.computeVertexNormals();
     const hasColors = !!geom.getAttribute('color');
     loadedObject = new THREE.Mesh(

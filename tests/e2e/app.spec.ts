@@ -695,6 +695,11 @@ for (const fixture of [
   "box.ply",
   "box.wrl",
   "plan.svg",
+  "room.las",
+  "room.xyz",
+  "room.pts",
+  "room.ply",
+  "room.pcd",
 ]) {
   test(`mesh format works end to end (select, properties, layers, measure): ${fixture}`, async ({
     page,

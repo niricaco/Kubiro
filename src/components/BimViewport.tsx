@@ -7,6 +7,7 @@ import { formatDistance } from '../utils/units';
 import { buildClipPlane } from '../utils/clipping';
 import { EdgeBudget, edgeCaps, shouldBuildMeshEdges, sortLargestFirst } from '../utils/edgePlan';
 import { resolveInstanceColor } from '../utils/colorDecision';
+import { pointLod } from '../engine/pointLod';
 import { patchAdaptiveFragment } from '../utils/adaptiveLine';
 import { declutterLabels, shouldShowLabel } from '../utils/labelDeclutter';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -1433,6 +1434,12 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     controls.addEventListener('start', () => {
       transition.active = false;
       transition.keepOrientation = false;
+      pointLod.moving = true;
+    });
+    controls.addEventListener('end', () => {
+      // point clouds: draw every point again once the camera rests
+      pointLod.moving = false;
+      requestRender();
     });
 
     const isTextInputFocused = () => {
@@ -1632,6 +1639,66 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       return { hit: best, element, point: pt, snapped, seg: posAttr && typeof best.index === 'number' ? { a: new THREE.Vector3().fromBufferAttribute(posAttr, best.index).applyMatrix4(line.matrixWorld), b: new THREE.Vector3().fromBufferAttribute(posAttr, best.index + 1).applyMatrix4(line.matrixWorld) } : undefined };
     };
 
+    // Picks the point of a point cloud nearest to the pointer (within a few pixels); the point itself is the snap.
+    const pickPoint = (clientX: number, clientY: number): SnapResult | null => {
+      const clouds: { pts: THREE.Points; model: LoadedIfcModel }[] = [];
+      for (const m of stateRef.current.models) {
+        if (!m.visible || !m.pointCloud) continue;
+        for (const child of m.group.children) {
+          if (child.userData.pointCloud && child.visible) clouds.push({ pts: child as THREE.Points, model: m });
+        }
+      }
+      if (clouds.length === 0) return null;
+      const rect = renderer.domElement.getBoundingClientRect();
+      const px = clientX - rect.left;
+      const py = clientY - rect.top;
+      camera.updateMatrixWorld();
+      const refClip = sceneRefs.current;
+      const planes = stateRef.current.sectionEnabled && refClip ? refClip.activeClipPlanes : [];
+      const radius = Math.max(8, (clouds[0].model.pointCloud?.size ?? 2) * 3);
+      const v = new THREE.Vector3();
+      const camPos = camera.position;
+      let best: { pts: THREE.Points; model: LoadedIfcModel; i: number; d2: number; depth: number } | null = null;
+      const vp = new THREE.Matrix4();
+      for (const { pts, model } of clouds) {
+        pts.updateMatrixWorld();
+        vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(pts.matrixWorld);
+        const e = vp.elements;
+        const arr = pts.geometry.getAttribute('position').array as Float32Array;
+        const n = Math.min(arr.length / 3, 2_000_000);
+        for (let i = 0; i < n; i++) {
+          const x = arr[3 * i];
+          const y = arr[3 * i + 1];
+          const z = arr[3 * i + 2];
+          const w = e[3] * x + e[7] * y + e[11] * z + e[15];
+          if (w <= 0) continue;
+          const nx = (e[0] * x + e[4] * y + e[8] * z + e[12]) / w;
+          const ny = (e[1] * x + e[5] * y + e[9] * z + e[13]) / w;
+          const sx = ((nx + 1) / 2) * rect.width;
+          const sy = ((1 - ny) / 2) * rect.height;
+          const dx = sx - px;
+          const dy = sy - py;
+          const d2 = dx * dx + dy * dy;
+          if (d2 > radius * radius) continue;
+          if (planes.length) {
+            v.set(x, y, z).applyMatrix4(pts.matrixWorld);
+            if (!planes.every((p) => p.distanceToPoint(v) >= -0.01)) continue;
+          }
+          // prefer the closer-to-camera point among those inside the radius, then the pixel-closest
+          if (!best || w < best.depth * 0.999 || (Math.abs(w - best.depth) <= best.depth * 0.001 && d2 < best.d2)) {
+            best = { pts, model, i, d2, depth: w };
+          }
+        }
+      }
+      if (!best) return null;
+      const arr = best.pts.geometry.getAttribute('position').array as Float32Array;
+      const pt = new THREE.Vector3(arr[3 * best.i], arr[3 * best.i + 1], arr[3 * best.i + 2]).applyMatrix4(best.pts.matrixWorld);
+      const ent = (best.pts.userData.firstId as number) + best.i;
+      const element = best.model.pickEntity ? best.model.pickEntity(ent) : null;
+      const hit = { distance: camPos.distanceTo(pt), point: pt.clone(), object: best.pts } as unknown as THREE.Intersection;
+      return { hit, element, point: pt, snapped: true };
+    };
+
     const raycastWithSnap = (
       clientX: number,
       clientY: number,
@@ -1639,9 +1706,13 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     ): SnapResult | null => {
       const meshRes = raycastMeshWithSnap(clientX, clientY, enableVertexSnap);
       const cadRes = pickCadLine(clientX, clientY, enableVertexSnap && !altDown);
-      if (!cadRes) return meshRes;
-      if (!meshRes) return cadRes;
-      return cadRes.hit.distance < meshRes.hit.distance - 0.001 ? cadRes : meshRes;
+      const ptRes = pickPoint(clientX, clientY);
+      let res = meshRes;
+      for (const cand of [cadRes, ptRes]) {
+        if (!cand) continue;
+        if (!res || cand.hit.distance < res.hit.distance - 0.001) res = cand;
+      }
+      return res;
     };
 
     const raycastMeshWithSnap = (
@@ -1779,7 +1850,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         // Pan speed follows the orbit-target distance; after zoom-to-cursor/damping that can be far nearer than the
         // geometry. Slide the target along the view axis to the depth of the object under the cursor so a drag
         // moves the picked point 1:1 with the pointer (the view itself does not change).
-        const hit = pickCadLine(e.clientX, e.clientY, false) ?? raycastMeshWithSnap(e.clientX, e.clientY, false);
+        const hit = pickCadLine(e.clientX, e.clientY, false) ?? raycastMeshWithSnap(e.clientX, e.clientY, false) ?? pickPoint(e.clientX, e.clientY);
         if (hit) {
           const fwd = camera.getWorldDirection(_vecA);
           const depth = hit.point.clone().sub(camera.position).dot(fwd);

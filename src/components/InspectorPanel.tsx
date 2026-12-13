@@ -28,6 +28,7 @@ import {
   InspectorTab,
   LoadedIfcModel,
   MeasurementRecord,
+  PointColorMode,
   SavedViewpoint,
   UnitSystem,
 } from '../types/bim';
@@ -55,6 +56,7 @@ interface InspectorPanelProps {
   onToggleModelTint: (modelId: string) => void;
   onChangeModelTintColor: (modelId: string, color: string) => void;
   onRemoveModel: (modelId: string) => void;
+  onChangePointCloud?: (modelId: string, patch: { mode?: PointColorMode; size?: number }) => void;
   onDownloadModel: (model: LoadedIfcModel) => void;
   onFocusModel: (model: LoadedIfcModel) => void;
   onFocusBox: (box: import('three').Box3) => void;
@@ -219,6 +221,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     onToggleModelTint,
     onChangeModelTintColor,
     onRemoveModel,
+    onChangePointCloud,
     onDownloadModel,
     onFocusModel,
     onFocusBox,
@@ -577,6 +580,42 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                       </div>
                     </div>
                     {m.diagnostics && <DiagnosticsButton model={m} />}
+                    {m.pointCloud && onChangePointCloud && (
+                      <div className="space-y-1.5" data-testid="point-cloud-controls">
+                        <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                          <span className="shrink-0 w-14">{t.pointCloud.size}</span>
+                          <input
+                            type="range"
+                            min={1}
+                            max={10}
+                            step={0.5}
+                            value={m.pointCloud.size}
+                            data-testid="point-size"
+                            onChange={(e) => onChangePointCloud(m.id, { size: parseFloat(e.target.value) })}
+                            className="w-full accent-sky-500 cursor-pointer"
+                          />
+                          <span className="font-mono tabular-nums w-8 text-right">{m.pointCloud.size}px</span>
+                        </div>
+                        <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                          <span className="shrink-0 w-14">{t.pointCloud.color}</span>
+                          <select
+                            value={m.pointCloud.mode}
+                            data-testid="point-color-mode"
+                            onChange={(e) => onChangePointCloud(m.id, { mode: e.target.value as PointColorMode })}
+                            className="flex-1 bg-white/[0.04] border border-white/10 rounded px-1.5 py-1 text-slate-200"
+                          >
+                            {m.pointCloud.has.rgb && <option value="rgb">RGB</option>}
+                            {m.pointCloud.has.intensity && <option value="intensity">{t.pointCloud.intensity}</option>}
+                            <option value="elevation">{t.pointCloud.elevation}</option>
+                            {m.pointCloud.has.classification && <option value="class">{t.pointCloud.classification}</option>}
+                          </select>
+                        </div>
+                        <div className="text-[10px] text-slate-500">
+                          {m.pointCloud.count.toLocaleString()}
+                          {m.pointCloud.total > m.pointCloud.count ? ` / ${m.pointCloud.total.toLocaleString()}` : ''} {t.pointCloud.points}
+                        </div>
+                      </div>
+                    )}
                     {m.drawingScale && onRescaleModel && (
                       <ScaleControl
                         ratio={m.drawingScale.ratio}
