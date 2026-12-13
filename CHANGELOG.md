@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## [1.22.4] - 2026-12-13
+
+### Added
+- STEP assemblies: the product tree is read. Parts become categories (named after the direct parent assembly), top-level assemblies become levels, and the Properties panel shows the assembly path.
+
+### Fixed
+- Orbit zoom no longer gets stuck close to a model: on every wheel step the orbit target moves to the surface under the cursor, so zooming in does not jitter and zooming out is not slow. Works for every format.
+- Panning over empty background no longer crawls: the target keeps a sensible depth (last hit surface / model size) when nothing is under the pointer.
+
 ## [1.22.3] - 2026-12-13
 
 ### Added

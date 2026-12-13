@@ -1854,7 +1854,13 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         if (hit) {
           const fwd = camera.getWorldDirection(_vecA);
           const depth = hit.point.clone().sub(camera.position).dot(fwd);
-          if (depth > camera.near) controls.target.copy(camera.position).addScaledVector(fwd, depth);
+          if (depth > camera.near) {
+            controls.target.copy(camera.position).addScaledVector(fwd, depth);
+            lastHitDepth = depth;
+          }
+        } else {
+          ensureTargetDepth(camera.getWorldDirection(new THREE.Vector3()), camera.position.distanceTo(controls.target));
+          retargetToContent(e);
         }
       }
       if (e.pointerType === 'touch') {
@@ -2182,8 +2188,44 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     // Zoom and pan steps are proportional to the camera-to-target distance. After zoom-to-cursor the target can end up
     // far nearer than anything on screen (zoom then crawls and a drag moves almost nothing). Keep the target on the
     // view axis but inside the depth range of the visible content; the view itself does not change.
+    // Wheel zoom: when the camera is close to (or inside) the content, the box test below cannot help. Put the target
+    // on the surface actually under the cursor, so each wheel step is proportional to the real distance to it. Without
+    // this the target can sit a hair in front of the camera: zooming in only jitters and zooming out crawls.
+    let lastSurfacePick = 0;
+    let lastHitDepth = 0; // depth of the last surface found under the pointer (wheel or pan): fallback over empty background
+    const retargetToSurface = (ev: Event): boolean => {
+      if (stateRef.current.navMode === 'walk' || ev.type !== 'wheel') return false;
+      const me = ev as WheelEvent;
+      const now = performance.now();
+      if (now - lastSurfacePick < 60) return false;
+      lastSurfacePick = now;
+      const fwd = camera.getWorldDirection(new THREE.Vector3());
+      const dist = camera.position.distanceTo(controls.target);
+      const hit = pickCadLine(me.clientX, me.clientY, false) ?? raycastMeshWithSnap(me.clientX, me.clientY, false) ?? pickPoint(me.clientX, me.clientY);
+      if (hit) {
+        const depth = hit.point.clone().sub(camera.position).dot(fwd);
+        if (depth > 1e-4 && Number.isFinite(depth)) lastHitDepth = depth;
+        if (depth > 1e-4 && Number.isFinite(depth) && (depth < dist * 0.8 || depth > dist * 1.25)) {
+          controls.target.copy(camera.position).addScaledVector(fwd, depth);
+        }
+        return true;
+      }
+      ensureTargetDepth(fwd, dist);
+      return false;
+    };
+    // Nothing under the pointer (empty background): zoom and pan speed must not collapse. Keep the target at least as
+    // far as the last surface that was hit, and never nearer than a small share of the model size.
+    const ensureTargetDepth = (fwd: THREE.Vector3, dist: number) => {
+      let floor = 0;
+      for (const m of stateRef.current.models) {
+        if (m.visible && !m.worldBox.isEmpty()) floor = Math.max(floor, m.worldBox.getSize(new THREE.Vector3()).length() * 0.02);
+      }
+      floor = Math.max(floor, lastHitDepth * 0.5);
+      if (dist < floor) controls.target.copy(camera.position).addScaledVector(fwd, floor);
+    };
     const retargetToContent = (ev: Event) => {
       if (stateRef.current.navMode === 'walk') return;
+      if (retargetToSurface(ev)) return;
       const box = new THREE.Box3();
       for (const m of stateRef.current.models) {
         if (m.visible && !m.worldBox.isEmpty()) box.union(sheetBoxOf(m));

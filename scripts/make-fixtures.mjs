@@ -297,3 +297,77 @@ console.log('wrote mesh fixtures (obj, stl, dae, 3mf)');
   fs.writeFileSync('tests/fixtures/room.pcd', `# .PCD v0.7\nVERSION 0.7\nFIELDS x y z\nSIZE 4 4 4\nTYPE F F F\nCOUNT 1 1 1\nWIDTH ${n}\nHEIGHT 1\nVIEWPOINT 0 0 0 1 0 0 0\nPOINTS ${n}\nDATA ascii\n` + pts.map(([x, y, z]) => `${x.toFixed(3)} ${y.toFixed(3)} ${z.toFixed(3)}`).join('\n') + '\n');
   console.log('wrote room.las/.xyz/.pts/.ply/.pcd', n, 'points');
 }
+
+// ---- STEP assembly fixture: "Fence" assembly -> "Post" (x2) and "Rail" parts, own-generated (AP214) ----
+{
+  let n = 0;
+  const L = [];
+  const add = (s) => { n++; L.push(`#${n}=${s};`); return n; };
+  const ref = (i) => `#${i}`;
+  const pt = (x, y, z) => add(`CARTESIAN_POINT('',(${x}.,${y}.,${z}.))`);
+  const dir = (x, y, z) => add(`DIRECTION('',(${x}.,${y}.,${z}.))`);
+  const edgesDef = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+  const app = add(`APPLICATION_CONTEXT('automotive design')`);
+  add(`APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,${ref(app)})`);
+  const pctx = add(`PRODUCT_CONTEXT('',${ref(app)},'mechanical')`);
+  const pdc = add(`PRODUCT_DEFINITION_CONTEXT('part definition',${ref(app)},'design')`);
+  const ctx = add(`( GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNIT_ASSIGNED_CONTEXT((${ref(add("( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT($,.METRE.) )"))},${ref(add("( NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.) )"))},${ref(add("( NAMED_UNIT(*) SI_UNIT($,.STERADIAN.) SOLID_ANGLE_UNIT() )"))})) REPRESENTATION_CONTEXT('ctx','3D') )`);
+  const product = (name) => {
+    const prod = add(`PRODUCT('${name}','${name}','',(${ref(pctx)}))`);
+    const pdf = add(`PRODUCT_DEFINITION_FORMATION('','',${ref(prod)})`);
+    const pd = add(`PRODUCT_DEFINITION('design','',${ref(pdf)},${ref(pdc)})`);
+    const pds = add(`PRODUCT_DEFINITION_SHAPE('','',${ref(pd)})`);
+    return { pd, pds };
+  };
+  const box = (name, o, s) => {
+    const V = [[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]].map(([x, y, z]) => [o[0] + x * s[0], o[1] + y * s[1], o[2] + z * s[2]]);
+    const vp = V.map((v) => pt(...v));
+    const vv = vp.map((p) => add(`VERTEX_POINT('',${ref(p)})`));
+    const edges = edgesDef.map(([a, b]) => {
+      const d = [V[b][0]-V[a][0], V[b][1]-V[a][1], V[b][2]-V[a][2]];
+      const len = Math.hypot(...d);
+      const line = add(`LINE('',${ref(vp[a])},${ref(add(`VECTOR('',${ref(dir(...d.map((c) => c / len)))},${len}.)`))})`);
+      return add(`EDGE_CURVE('',${ref(vv[a])},${ref(vv[b])},${ref(line)},.T.)`);
+    });
+    const faces = [
+      { o: V[0], nrm: [0,0,-1], loop: [[0,1],[1,1],[2,1],[3,1]], ax: [1,0,0] },
+      { o: V[4], nrm: [0,0,1], loop: [[4,1],[5,1],[6,1],[7,1]], ax: [1,0,0] },
+      { o: V[0], nrm: [0,-1,0], loop: [[0,1],[9,1],[4,0],[8,0]], ax: [1,0,0] },
+      { o: V[3], nrm: [0,1,0], loop: [[2,1],[11,1],[6,0],[10,0]], ax: [1,0,0] },
+      { o: V[0], nrm: [-1,0,0], loop: [[3,1],[8,1],[7,0],[11,0]], ax: [0,1,0] },
+      { o: V[1], nrm: [1,0,0], loop: [[1,1],[10,1],[5,0],[9,0]], ax: [0,1,0] },
+    ];
+    const fids = faces.map((f) => {
+      const place = add(`AXIS2_PLACEMENT_3D('',${ref(pt(...f.o))},${ref(dir(...f.nrm))},${ref(dir(...f.ax))})`);
+      const plane = add(`PLANE('',${ref(place)})`);
+      const oes = f.loop.map(([e, fw]) => add(`ORIENTED_EDGE('',*,*,${ref(edges[e])},${fw ? '.T.' : '.F.'})`));
+      const loop = add(`EDGE_LOOP('',(${oes.map(ref).join(',')}))`);
+      const bound = add(`FACE_OUTER_BOUND('',${ref(loop)},.T.)`);
+      return add(`ADVANCED_FACE('',(${ref(bound)}),${ref(plane)},.T.)`);
+    });
+    const shell = add(`CLOSED_SHELL('',(${fids.map(ref).join(',')}))`);
+    const solid = add(`MANIFOLD_SOLID_BREP('${name}',${ref(shell)})`);
+    const axis = add(`AXIS2_PLACEMENT_3D('',${ref(pt(0, 0, 0))},${ref(dir(0, 0, 1))},${ref(dir(1, 0, 0))})`);
+    const rep = add(`ADVANCED_BREP_SHAPE_REPRESENTATION('${name}',(${ref(solid)},${ref(axis)}),${ref(ctx)})`);
+    const p = product(name);
+    add(`SHAPE_DEFINITION_REPRESENTATION(${ref(p.pds)},${ref(rep)})`);
+    return { ...p, rep, axis };
+  };
+  const fence = product('Fence');
+  const post = box('Post', [0, 0, 0], [0.1, 0.1, 1.2]);
+  const rail = box('Rail', [0.1, 0.03, 0.9], [1.8, 0.04, 0.05]);
+  const post2 = box('Post', [1.9, 0, 0], [0.1, 0.1, 1.2]);
+  const fAxis = add(`AXIS2_PLACEMENT_3D('',${ref(pt(0, 0, 0))},${ref(dir(0, 0, 1))},${ref(dir(1, 0, 0))})`);
+  const fRep = add(`SHAPE_REPRESENTATION('Fence',(${ref(fAxis)}),${ref(ctx)})`);
+  add(`SHAPE_DEFINITION_REPRESENTATION(${ref(fence.pds)},${ref(fRep)})`);
+  [post, rail, post2].forEach((c, i) => {
+    const nauo = add(`NEXT_ASSEMBLY_USAGE_OCCURRENCE('${i + 1}','${['Post', 'Rail', 'Post'][i]}','',${ref(fence.pd)},${ref(c.pd)},$)`);
+    const tr = add(`ITEM_DEFINED_TRANSFORMATION('','',${ref(c.axis)},${ref(fAxis)})`);
+    const rel = add(`( REPRESENTATION_RELATIONSHIP('','',${ref(c.rep)},${ref(fRep)}) REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(${ref(tr)}) SHAPE_REPRESENTATION_RELATIONSHIP() )`);
+    const pdsN = add(`PRODUCT_DEFINITION_SHAPE('','',${ref(nauo)})`);
+    add(`CONTEXT_DEPENDENT_SHAPE_REPRESENTATION(${ref(rel)},${ref(pdsN)})`);
+  });
+  const out = `ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('assembly'),'2;1');\nFILE_NAME('assembly.step','2026-01-01',(''),(''),'','','');\nFILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));\nENDSEC;\nDATA;\n${L.join('\n')}\nENDSEC;\nEND-ISO-10303-21;\n`;
+  fs.writeFileSync('tests/fixtures/assembly.step', out);
+  console.log('wrote tests/fixtures/assembly.step');
+}

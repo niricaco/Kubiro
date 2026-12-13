@@ -1119,3 +1119,48 @@ test("a non-Revit file named .rvt is reported as unreadable", async ({
     { timeout: 60_000 },
   );
 });
+
+test("wheel zoom never gets stuck close to the model (zoom out recovers quickly)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/box.ply");
+  await expect(page.getByText("box.ply").first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await fitView(page);
+  const [x, y] = await at(page, 500, 400);
+  await page.mouse.move(x, y);
+  const dist = () =>
+    page.evaluate(() => parseFloat(document.querySelector("canvas")!.dataset.camDist!));
+  for (let i = 0; i < 60; i++) {
+    await page.mouse.wheel(0, -200);
+    await page.waitForTimeout(40);
+  }
+  await page.waitForTimeout(400);
+  const close = await dist();
+  for (let i = 0; i < 14; i++) {
+    await page.mouse.wheel(0, 200);
+    await page.waitForTimeout(40);
+  }
+  await page.waitForTimeout(400);
+  expect(await dist()).toBeGreaterThan(close * 2);
+});
+
+test("STEP assembly structure shows up as layers (parts as categories, assembly as level)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/assembly.step");
+  await expect(page.getByText("assembly.step").first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await page
+    .getByRole("complementary")
+    .getByRole("button", { name: /^Layers \d/ })
+    .click();
+  const side = page.getByRole("complementary");
+  await expect(side.getByText("Post", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(side.getByText("Rail", { exact: true })).toBeVisible();
+  await expect(side.getByText("Fence", { exact: true })).toBeVisible();
+});

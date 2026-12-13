@@ -384,19 +384,27 @@ export async function parseMeshFile(
   let expressCounter = 1;
 
   const fallbackColor = new THREE.Color(0x94a3b8);
-  const storeyName = lang === 'hu' ? '3D Modell' : '3D Model';
-  const typeName =
+  const defaultStoreyName = lang === 'hu' ? '3D Modell' : '3D Model';
+  const baseTypeName =
     sourceExt === 'skp'
       ? 'SketchUp'
       : ext.toUpperCase() === 'GLTF' || ext.toUpperCase() === 'GLB'
         ? 'IfcMesh'
         : `Ifc${ext.toUpperCase()}`;
+  const typeSet = new Set<string>();
+  const storeyCounts = new Map<string, number>();
 
   for (const m of rawMeshes) {
     const cleanGeom = sanitizeGeometry(m.geometry);
     if (!cleanGeom) continue;
 
     const expressID = expressCounter++;
+    // product / assembly tree (STEP): direct parent assembly = category, top-level assembly = level
+    const asmPath = (m.userData?.assemblyPath as string[] | undefined) ?? [];
+    const typeName = asmPath.length ? asmPath[asmPath.length - 1] : baseTypeName;
+    const storeyName = asmPath.length > 1 ? asmPath[0] : defaultStoreyName;
+    typeSet.add(typeName);
+    storeyCounts.set(storeyName, (storeyCounts.get(storeyName) ?? 0) + 1);
     const finalMatrix = m.matrixWorld.clone();
     finalMatrix.elements[12] += appliedOffset.x;
     finalMatrix.elements[13] += appliedOffset.y;
@@ -479,6 +487,9 @@ export async function parseMeshFile(
       { name: lang === 'hu' ? 'Formátum' : 'Format', value: sourceExt.toUpperCase() },
       { name: lang === 'hu' ? 'Háromszögek' : 'Triangles', value: String(tris) },
     ];
+    if (asmPath.length) {
+      props.push({ name: lang === 'hu' ? 'Szerelvény' : 'Assembly', value: asmPath.join(' › ') });
+    }
     if (isMillimeters) {
       props.push({
         name: lang === 'hu' ? 'Mértékegység' : 'Unit',
@@ -571,8 +582,8 @@ export async function parseMeshFile(
     worldBox: modelWorldBox,
     batches,
     elements,
-    types: [typeName],
-    storeys: [{ name: storeyName, elevation: 0, count: elements.size }],
+    types: [...typeSet],
+    storeys: [...storeyCounts].map(([name, count]) => ({ name, elevation: 0, count })),
     rawBuffer: buffer.byteLength <= 64 * 1024 * 1024 ? buffer : undefined,
   };
 

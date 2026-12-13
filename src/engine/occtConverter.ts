@@ -8,8 +8,14 @@ interface OcctMesh {
   attributes: { position: { array: number[] }; normal?: { array: number[] } };
   index: { array: number[] };
 }
+interface OcctNode {
+  name?: string;
+  meshes?: number[];
+  children?: OcctNode[];
+}
 interface OcctResult {
   success: boolean;
+  root?: OcctNode;
   meshes: OcctMesh[];
 }
 interface OcctModule {
@@ -46,6 +52,15 @@ export async function cadSolidsToObject(buffer: Uint8Array, ext: string): Promis
         ? occt.ReadBrepFile(buffer, params)
         : occt.ReadStepFile(buffer, params);
   if (!result || !result.success || !result.meshes?.length) throw new Error('No solid geometry found in this file');
+  // product / assembly tree: names of the assemblies above each solid (the nameless root and unnamed nodes are skipped)
+  const paths = new Map<number, string[]>();
+  const walk = (node: OcctNode, trail: string[], isRoot: boolean) => {
+    const name = (node.name ?? '').trim();
+    const here = !isRoot && name ? [...trail, name] : trail;
+    for (const mi of node.meshes ?? []) if (!paths.has(mi)) paths.set(mi, here);
+    for (const c of node.children ?? []) walk(c, here, false);
+  };
+  if (result.root) walk(result.root, [], true);
   const group = new THREE.Group();
   result.meshes.forEach((m, i) => {
     const geom = new THREE.BufferGeometry();
@@ -56,6 +71,8 @@ export async function cadSolidsToObject(buffer: Uint8Array, ext: string): Promis
     const color = m.color ? new THREE.Color(m.color[0], m.color[1], m.color[2]) : new THREE.Color(0x94a3b8);
     const mesh = new THREE.Mesh(geom, new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.1, side: THREE.DoubleSide }));
     mesh.name = m.name || `Solid ${i + 1}`;
+    const trail = paths.get(i);
+    if (trail?.length) mesh.userData.assemblyPath = trail;
     group.add(mesh);
   });
   // STEP/IGES are Z-up (CAD): rotate into the viewer's Y-up space
