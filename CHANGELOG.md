@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.38.1] - 2026-12-13
+
+### Fixed
+- View links stay short: at most 200 individually hidden elements travel in a link (about 7,000 characters). With more, the link is copied without them and a message points to saved views or BCF issues, which keep every hidden element.
+
 ## [1.38.0] - 2026-12-13
 
 ### Added

@@ -251,6 +251,7 @@ export const en = {
     viewLinkPendingNoNames: 'Load the same files in the same order; the view is applied when they are open.',
     viewLinkHint: 'The link holds the camera, section and visibility. The files are not uploaded: the other person opens the same files and the link applies the view.',
     viewLinkCopied: 'View link copied. It carries the camera, section and visibility only; the files stay on your computer.',
+    viewLinkTooManyHidden: 'View link copied without the {n} individually hidden elements (a link holds at most {max}); use a saved view or a BCF issue for those. Camera, section and layer visibility are in the link.',
     viewLinkApplied: 'Shared view applied.',
     viewLinkPending: 'This link carries a view. Open these files and it applies automatically: {files}',
     saveViewpoint: 'Save current view',

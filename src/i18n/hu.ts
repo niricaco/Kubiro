@@ -251,6 +251,7 @@ export const hu = {
     viewLinkPendingNoNames: 'Töltsd be ugyanazokat a fájlokat ugyanebben a sorrendben; a nézet a megnyitáskor áll be.',
     viewLinkHint: 'A link a kamerát, a metszetet és a láthatóságot tartalmazza. A fájlok nem töltődnek fel: a másik fél megnyitja ugyanazokat a fájlokat, és a link beállítja a nézetet.',
     viewLinkCopied: 'A nézet linkje a vágólapon. Csak a kamerát, a metszetet és a láthatóságot tartalmazza, a fájlok a gépeden maradnak.',
+    viewLinkTooManyHidden: 'A nézet linkje a vágólapon, de a {n} egyenként elrejtett elem nélkül (egy linkbe legfeljebb {max} fér); ezekhez használj mentett nézetet vagy BCF-hibát. A kamera, a metszet és a rétegek láthatósága benne van.',
     viewLinkApplied: 'A megosztott nézet beállítva.',
     viewLinkPending: 'Ez a link egy nézetet tartalmaz. Nyisd meg ezeket a fájlokat, és automatikusan beállítja: {files}',
     saveViewpoint: 'Jelenlegi nézet mentése',

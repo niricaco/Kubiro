@@ -68,6 +68,9 @@ import {
 import { deleteViewpoint, loadViewpoints, parseViewpointsJson, putViewpoints } from './utils/viewpointStorage';
 import { useTranslation } from './i18n/useTranslation';
 
+/** At most this many individually hidden elements travel in a view link (each adds ~30 characters). */
+const LINK_MAX_HIDDEN = 200;
+
 interface LoadingProgressState {
   title: string;
   stage: string;
@@ -1386,7 +1389,8 @@ export default function App() {
       sec: { on: sectionEnabled, planes: structuredClone(sectionPlanes), box: sectionBox.enabled ? structuredClone(sectionBox) : undefined },
       ht: Array.from(hiddenTypes),
       hs: Array.from(hiddenStoreys),
-      he: hiddenElementIds.size > 0 ? hiddenKeys(models, hiddenElementIds, includeFileNames ? 'file' : 'index').slice(0, 3000) : undefined,
+      // a link must stay short enough for chat and email: many hidden elements belong in a saved view or BCF instead
+      he: hiddenElementIds.size > 0 && hiddenElementIds.size <= LINK_MAX_HIDDEN ? hiddenKeys(models, hiddenElementIds, includeFileNames ? 'file' : 'index') : undefined,
       // File names are optional: they can reveal client or project names. Without them the link still
       // restores the camera, sections, and type/storey visibility; the receiver loads the same files.
       hm: includeFileNames ? models.filter((m) => !m.visible).map((m) => m.fileName) : [],
@@ -1396,7 +1400,11 @@ export default function App() {
     const url = `${window.location.origin}${window.location.pathname}#${encodeSharedView(sv)}`;
     try {
       await navigator.clipboard.writeText(url);
-      setInfoMsg(t.inspector.viewLinkCopied);
+      setInfoMsg(
+        hiddenElementIds.size > LINK_MAX_HIDDEN
+          ? t.inspector.viewLinkTooManyHidden.replace('{n}', String(hiddenElementIds.size)).replace('{max}', String(LINK_MAX_HIDDEN))
+          : t.inspector.viewLinkCopied,
+      );
     } catch {
       setErrorMsg(url);
     }
