@@ -2,6 +2,7 @@ import { readMeasureLabelSize, writeMeasureLabelSize } from './utils/measureLabe
 import { CategoryColorMap, loadCategoryColors, saveCategoryColors } from './utils/categoryColors';
 import { SearchPanel } from './components/SearchPanel';
 import { TreePanel } from './components/TreePanel';
+import { TourControls, type TourSource } from './components/TourControls';
 import { searchElements } from './utils/elementSearch';
 import { viewerToFile } from './utils/coords';
 import { decodeSharedView, encodeSharedView, type SharedView } from './utils/viewLink';
@@ -1451,6 +1452,35 @@ export default function App() {
     });
   };
 
+  // Fly-through: steps through the saved viewpoints or the BCF issue viewpoints, one stop every few seconds.
+  const [tourSource, setTourSource] = useState<TourSource>('views');
+  const [tourIndex, setTourIndex] = useState(0);
+  const [tourPlaying, setTourPlaying] = useState(false);
+  const [tourSeconds, setTourSeconds] = useState(4);
+  const tourStops = useMemo(
+    () =>
+      tourSource === 'views'
+        ? viewpoints.map((v) => ({ label: v.name, go: () => restoreViewpoint(v.id) }))
+        : issues
+            .filter((i) => i.viewpoints[0])
+            .map((i) => ({ label: i.title, go: () => jumpToIssueViewpoint(i.viewpoints[0]) })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tourSource, viewpoints, issues],
+  );
+  const tourGo = (i: number) => {
+    if (tourStops.length === 0) return;
+    const n = ((i % tourStops.length) + tourStops.length) % tourStops.length;
+    setTourIndex(n);
+    tourStops[n].go();
+  };
+  const tourGoRef = useRef(tourGo);
+  tourGoRef.current = tourGo;
+  useEffect(() => {
+    if (!tourPlaying || tourStops.length === 0) return;
+    const id = window.setTimeout(() => tourGoRef.current(tourIndex + 1), tourSeconds * 1000);
+    return () => window.clearTimeout(id);
+  }, [tourPlaying, tourIndex, tourSeconds, tourStops.length]);
+
   const renameViewpoint = (id: string, name: string) => {
     setViewpoints((prev) => prev.map((v) => (v.id === id ? { ...v, name } : v)));
     const vp = viewpoints.find((v) => v.id === id);
@@ -1992,6 +2022,29 @@ export default function App() {
           onChangeCategoryColor={changeCategoryColor}
           onCommitCategoryColors={commitCategoryColors}
           issuesCount={issues.length}
+          tourContent={
+            <TourControls
+              source={tourSource}
+              onSource={(s) => {
+                setTourSource(s);
+                setTourIndex(0);
+                setTourPlaying(false);
+              }}
+              count={tourStops.length}
+              index={tourIndex}
+              label={tourStops[Math.min(tourIndex, Math.max(0, tourStops.length - 1))]?.label ?? ''}
+              playing={tourPlaying}
+              seconds={tourSeconds}
+              onSeconds={setTourSeconds}
+              onPlay={() => {
+                setTourPlaying(true);
+                tourGo(tourIndex);
+              }}
+              onPause={() => setTourPlaying(false)}
+              onPrev={() => tourGo(tourIndex - 1)}
+              onNext={() => tourGo(tourIndex + 1)}
+            />
+          }
           treeContent={
             <TreePanel
               models={models}

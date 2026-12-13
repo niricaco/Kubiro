@@ -84,6 +84,7 @@ interface InspectorPanelProps {
   issuesContent?: React.ReactNode;
   searchContent?: React.ReactNode;
   treeContent?: React.ReactNode;
+  tourContent?: React.ReactNode;
   issuesCount?: number;
 
   // Saved viewpoints
@@ -252,6 +253,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     issuesContent,
     searchContent,
     treeContent,
+    tourContent,
     issuesCount = 0,
     onSaveViewpoint,
     onRestoreViewpoint,
@@ -983,6 +985,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
         {/* 3. CLASH DETECTION TAB */}
         {activeTab === 'views' && (
           <div className="space-y-3">
+            {tourContent}
             <h3 className="text-xs font-semibold text-slate-200">{t.inspector.viewsTitle}</h3>
             <form
               className="flex items-center gap-2"

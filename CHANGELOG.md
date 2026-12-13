@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.36.0] - 2026-12-13
+
+### Added
+- Fly-through: in the Views tab, play / previous / next fly the camera through the saved viewpoints or the BCF issues that have a viewpoint, with an adjustable pause per stop. Works for every format.
+
 ## [1.35.0] - 2026-12-13
 
 ### Added

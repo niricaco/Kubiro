@@ -224,6 +224,37 @@ test("box select with Shift+drag, hide, isolate and show all", async ({ page }) 
   await expect(bar).toHaveCount(0);
 });
 
+test("fly-through steps through saved viewpoints", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(1500);
+  await page.getByRole("complementary").getByRole("button", { name: /^Views/ }).click();
+  const save = async (name: string) => {
+    await page.getByPlaceholder("Viewpoint name").fill(name);
+    await page.getByRole("button", { name: "Save current view", exact: true }).click();
+  };
+  await expect(page.getByTestId("tour-controls")).toContainText("Save at least one viewpoint");
+  await save("First");
+  const b = await canvasBox(page);
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.wheel(0, -600);
+  await page.waitForTimeout(500);
+  await save("Second");
+  await expect(page.getByTestId("tour-position")).toHaveText("1 / 2");
+  await page.getByTestId("tour-next").click();
+  await expect(page.getByTestId("tour-position")).toHaveText("2 / 2");
+  await page.getByTestId("tour-next").click();
+  await expect(page.getByTestId("tour-position")).toHaveText("1 / 2");
+  await page.getByTestId("tour-seconds").fill("1");
+  await page.getByTestId("tour-play").click();
+  await expect(page.getByTestId("tour-position")).toHaveText("2 / 2", { timeout: 5000 });
+  await page.getByTestId("tour-play").click(); // pause
+  const frozen = await page.getByTestId("tour-position").textContent();
+  await page.waitForTimeout(1800);
+  expect(await page.getByTestId("tour-position").textContent()).toBe(frozen);
+});
+
 test("section plane clips the model so it can no longer be picked", async ({
   page,
 }) => {
