@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.30.4] - 2026-12-13
+
+- **Support link on by default.** Help > About shows "Support Kubiro" linking to Ko-fi without any build setting; `VITE_SUPPORT_URL` still overrides it.
+
 ## [1.30.3] - 2026-12-13
 
 - **Ko-fi link.** Added `ko_fi` to `.github/FUNDING.yml` and a Ko-fi link next to the Sponsors link in the README (EN/HU).

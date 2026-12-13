@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseSupportUrl } from '../../src/config';
+import { DEFAULT_SUPPORT_URL, parseSupportUrl } from '../../src/config';
 
 describe('parseSupportUrl', () => {
   it('is off when unset or empty', () => {
@@ -12,5 +12,12 @@ describe('parseSupportUrl', () => {
     expect(parseSupportUrl('http://example.com')).toBeNull();
     expect(parseSupportUrl('javascript:alert(1)')).toBeNull();
     expect(parseSupportUrl('not a url')).toBeNull();
+  });
+});
+
+describe('default support link', () => {
+  it('points to the Ko-fi page and is a valid https link', () => {
+    expect(DEFAULT_SUPPORT_URL).toBe('https://ko-fi.com/niricaco');
+    expect(parseSupportUrl(DEFAULT_SUPPORT_URL)).toBe(DEFAULT_SUPPORT_URL);
   });
 });
