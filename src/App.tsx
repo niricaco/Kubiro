@@ -1,6 +1,7 @@
 import { readMeasureLabelSize, writeMeasureLabelSize } from './utils/measureLabelSetting';
 import { CategoryColorMap, loadCategoryColors, saveCategoryColors } from './utils/categoryColors';
 import { SearchPanel } from './components/SearchPanel';
+import { TreePanel } from './components/TreePanel';
 import { searchElements } from './utils/elementSearch';
 import { viewerToFile } from './utils/coords';
 import { decodeSharedView, encodeSharedView, type SharedView } from './utils/viewLink';
@@ -1988,6 +1989,21 @@ export default function App() {
           onChangeCategoryColor={changeCategoryColor}
           onCommitCategoryColors={commitCategoryColors}
           issuesCount={issues.length}
+          treeContent={
+            <TreePanel
+              models={models}
+              hiddenTypes={hiddenTypes}
+              hiddenStoreys={hiddenStoreys}
+              selectedId={selectedElement?.id ?? null}
+              onSelect={(el) => {
+                handleSelectElement(el);
+                if (!el.worldBox.isEmpty()) issueCameraCommand({ type: 'focus-box', box: el.worldBox });
+              }}
+              onToggleModel={toggleModelVisibility}
+              onToggleStorey={toggleStoreyVisibility}
+              onToggleType={toggleTypeVisibility}
+            />
+          }
           searchContent={
             <SearchPanel
               query={searchQuery}

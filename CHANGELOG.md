@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.34.0] - 2026-12-13
+
+### Added
+- Tree tab: file > level (storey, top-level group or layer, depending on the format) > category > element. Clicking an element selects it and flies to it; the eye buttons hide files, levels and categories. Large categories load 300 rows at a time.
+
 ## [1.33.0] - 2026-12-13
 
 ### Added

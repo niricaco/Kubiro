@@ -83,6 +83,7 @@ interface InspectorPanelProps {
   /** BCF issues tab (built by the app) and its count. */
   issuesContent?: React.ReactNode;
   searchContent?: React.ReactNode;
+  treeContent?: React.ReactNode;
   issuesCount?: number;
 
   // Saved viewpoints
@@ -250,6 +251,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     viewpoints,
     issuesContent,
     searchContent,
+    treeContent,
     issuesCount = 0,
     onSaveViewpoint,
     onRestoreViewpoint,
@@ -362,6 +364,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     { id: 'models', label: t.inspector.modelsTab, count: models.length },
     { id: 'layers', label: t.inspector.layersTab, count: aggregatedTypes.length },
     { id: 'search', label: t.search.tab },
+    { id: 'tree', label: t.tree.tab },
     { id: 'views', label: t.inspector.viewsTab, count: viewpoints.length },
     { id: 'issues', label: t.issues.tab, count: issuesCount },
     { id: 'clash', label: t.inspector.clashTab, count: clashes.length },
@@ -975,6 +978,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
 
         {activeTab === 'issues' && issuesContent}
         {activeTab === 'search' && searchContent}
+        {activeTab === 'tree' && treeContent}
 
         {/* 3. CLASH DETECTION TAB */}
         {activeTab === 'views' && (

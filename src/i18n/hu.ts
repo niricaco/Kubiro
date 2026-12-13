@@ -1,5 +1,14 @@
 export const hu = {
   appName: 'Kubiro',
+  tree: {
+    tab: 'Fa',
+    empty: 'Tölts be egy modellt a szerkezet megjelenítéséhez.',
+    noLevel: '(nincs szint)',
+    toggleFile: 'Fájl megjelenítése / elrejtése',
+    toggleLevel: 'Szint megjelenítése / elrejtése',
+    toggleCategory: 'Kategória megjelenítése / elrejtése',
+    more: '{n} további megjelenítése…',
+  },
   search: {
     tab: 'Keresés',
     placeholder: 'Keresés: fal, tuz=REI60, "teherhordó"…',

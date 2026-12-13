@@ -185,6 +185,22 @@ test("exploded view lifts the upper level and returns to normal", async ({ page 
   expect(await shot()).toBe(before);
 });
 
+test("tree tab lists file > level > category > element, selects and toggles", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/storeys.ifc");
+  await expect(page.getByText("storeys.ifc").first()).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("complementary").getByRole("button", { name: /^Tree/ }).click();
+  await page.getByTestId("tree-model").click();
+  await expect(page.getByTestId("tree-level")).toHaveCount(2);
+  await page.getByTestId("tree-level").filter({ hasText: "Level 2" }).click();
+  await page.getByTestId("tree-category").click();
+  await page.getByTestId("tree-element").filter({ hasText: "Wall B" }).click();
+  await expect(page.getByText("Bounding Box").first()).toBeVisible({ timeout: 10_000 });
+  await page.getByTestId("tree-level").filter({ hasText: "Level 2" }).getByRole("button").click();
+  await page.getByRole("complementary").getByRole("button", { name: /^Layers \d/ }).click();
+  await expect(page.getByRole("complementary").getByText("Level 2").first()).toBeVisible();
+});
+
 test("section plane clips the model so it can no longer be picked", async ({
   page,
 }) => {

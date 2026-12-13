@@ -1,5 +1,14 @@
 export const en = {
   appName: 'Kubiro',
+  tree: {
+    tab: 'Tree',
+    empty: 'Load a model to see its structure.',
+    noLevel: '(no level)',
+    toggleFile: 'Show / hide file',
+    toggleLevel: 'Show / hide level',
+    toggleCategory: 'Show / hide category',
+    more: 'Show {n} more…',
+  },
   search: {
     tab: 'Search',
     placeholder: 'Search: wall, fire=REI60, "load bearing"…',

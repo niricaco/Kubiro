@@ -1,0 +1,166 @@
+import { useMemo, useState } from 'react';
+import { ChevronDown, ChevronRight, Eye, EyeOff } from 'lucide-react';
+import type { IfcElementRecord, LoadedIfcModel } from '../types/bim';
+import { useTranslation } from '../i18n/useTranslation';
+
+interface TreePanelProps {
+  models: LoadedIfcModel[];
+  hiddenTypes: Set<string>;
+  hiddenStoreys: Set<string>;
+  selectedId: string | null;
+  onSelect: (el: IfcElementRecord) => void;
+  onToggleModel: (modelId: string) => void;
+  onToggleStorey: (name: string) => void;
+  onToggleType: (ifcType: string) => void;
+}
+
+const MAX_ROWS = 300;
+
+interface LevelNode {
+  name: string;
+  count: number;
+  categories: Map<string, IfcElementRecord[]>;
+}
+
+/** File > level (storey / top-level group / layer) > category > element, the same for every format. */
+export function TreePanel({
+  models,
+  hiddenTypes,
+  hiddenStoreys,
+  selectedId,
+  onSelect,
+  onToggleModel,
+  onToggleStorey,
+  onToggleType,
+}: TreePanelProps) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const [shown, setShown] = useState<Record<string, number>>({});
+  const toggle = (key: string) =>
+    setOpen((prev) => {
+      const n = new Set(prev);
+      if (n.has(key)) n.delete(key);
+      else n.add(key);
+      return n;
+    });
+
+  const trees = useMemo(
+    () =>
+      models.map((m) => {
+        const levels = new Map<string, LevelNode>();
+        for (const el of m.elements.values()) {
+          let lv = levels.get(el.storeyName);
+          if (!lv) {
+            lv = { name: el.storeyName, count: 0, categories: new Map() };
+            levels.set(el.storeyName, lv);
+          }
+          lv.count += 1;
+          const arr = lv.categories.get(el.ifcType);
+          if (arr) arr.push(el);
+          else lv.categories.set(el.ifcType, [el]);
+        }
+        return { model: m, levels: [...levels.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })) };
+      }),
+    [models],
+  );
+
+  if (models.length === 0) return <p className="text-xs text-slate-500">{t.tree.empty}</p>;
+
+  const Chevron = ({ k }: { k: string }) => (open.has(k) ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />);
+  const Eyebtn = ({ visible, onClick, label }: { visible: boolean; onClick: () => void; label: string }) => (
+    <button
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+      aria-label={label}
+      title={label}
+      className="p-1 rounded text-slate-400 hover:text-slate-100 shrink-0"
+    >
+      {visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5 text-slate-600" />}
+    </button>
+  );
+
+  return (
+    <div className="space-y-0.5 text-xs" data-testid="tree-panel">
+      {trees.map(({ model, levels }) => {
+        const mk = `m:${model.id}`;
+        return (
+          <div key={model.id}>
+            <div
+              onClick={() => toggle(mk)}
+              data-testid="tree-model"
+              className="flex items-center gap-1 py-1 px-1 rounded hover:bg-white/[0.05] cursor-pointer text-slate-100 font-semibold"
+            >
+              <Chevron k={mk} />
+              <span className="truncate flex-1">{model.fileName}</span>
+              <span className="text-slate-500 font-normal tabular-nums">{model.elementCount}</span>
+              <Eyebtn visible={model.visible} onClick={() => onToggleModel(model.id)} label={t.tree.toggleFile} />
+            </div>
+            {open.has(mk) &&
+              levels.map((lv) => {
+                const lk = `${mk}|l:${lv.name}`;
+                return (
+                  <div key={lk} className="pl-3">
+                    <div
+                      onClick={() => toggle(lk)}
+                      data-testid="tree-level"
+                      className="flex items-center gap-1 py-1 px-1 rounded hover:bg-white/[0.05] cursor-pointer text-slate-200"
+                    >
+                      <Chevron k={lk} />
+                      <span className="truncate flex-1">{lv.name || t.tree.noLevel}</span>
+                      <span className="text-slate-500 tabular-nums">{lv.count}</span>
+                      <Eyebtn visible={!hiddenStoreys.has(lv.name)} onClick={() => onToggleStorey(lv.name)} label={t.tree.toggleLevel} />
+                    </div>
+                    {open.has(lk) &&
+                      [...lv.categories.entries()].map(([cat, els]) => {
+                        const ck = `${lk}|c:${cat}`;
+                        const limit = shown[ck] ?? MAX_ROWS;
+                        return (
+                          <div key={ck} className="pl-3">
+                            <div
+                              onClick={() => toggle(ck)}
+                              data-testid="tree-category"
+                              className="flex items-center gap-1 py-1 px-1 rounded hover:bg-white/[0.05] cursor-pointer text-slate-300"
+                            >
+                              <Chevron k={ck} />
+                              <span className="truncate flex-1">{cat}</span>
+                              <span className="text-slate-500 tabular-nums">{els.length}</span>
+                              <Eyebtn visible={!hiddenTypes.has(cat)} onClick={() => onToggleType(cat)} label={t.tree.toggleCategory} />
+                            </div>
+                            {open.has(ck) && (
+                              <div className="pl-5">
+                                {els.slice(0, limit).map((el) => (
+                                  <div
+                                    key={el.id}
+                                    data-testid="tree-element"
+                                    onClick={() => onSelect(el)}
+                                    className={`py-1 px-1.5 rounded cursor-pointer truncate ${
+                                      selectedId === el.id ? 'bg-sky-500/20 text-sky-100' : 'text-slate-400 hover:bg-white/[0.05] hover:text-slate-100'
+                                    }`}
+                                  >
+                                    {el.name || `#${el.expressID}`}
+                                  </div>
+                                ))}
+                                {els.length > limit && (
+                                  <button
+                                    onClick={() => setShown((p) => ({ ...p, [ck]: limit + MAX_ROWS }))}
+                                    className="text-sky-400 hover:text-sky-300 px-1.5 py-1"
+                                  >
+                                    {t.tree.more.replace('{n}', String(els.length - limit))}
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                  </div>
+                );
+              })}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
