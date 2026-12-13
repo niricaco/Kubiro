@@ -1334,7 +1334,11 @@ export default function App() {
     setModels((prev) => prev.map((m) => ({ ...m, visible: !sv.hm.includes(m.fileName) })));
     issueCameraCommand({ type: 'viewpoint', position: sv.cam.p, target: sv.cam.t });
   };
-  const copyViewLink = async () => {
+  const pendingLinkMessage = (sv: SharedView): string =>
+    sv.files.length > 0
+      ? t.inspector.viewLinkPending.replace('{files}', sv.files.join(', '))
+      : t.inspector.viewLinkPendingNoNames;
+  const copyViewLink = async (includeFileNames = false) => {
     const cam = cameraStateGetterRef.current?.();
     if (!cam) return;
     const sv: SharedView = {
@@ -1343,8 +1347,10 @@ export default function App() {
       sec: { on: sectionEnabled, planes: structuredClone(sectionPlanes), box: sectionBox.enabled ? structuredClone(sectionBox) : undefined },
       ht: Array.from(hiddenTypes),
       hs: Array.from(hiddenStoreys),
-      hm: models.filter((m) => !m.visible).map((m) => m.fileName),
-      files: models.map((m) => m.fileName),
+      // File names are optional: they can reveal client or project names. Without them the link still
+      // restores the camera, sections, and type/storey visibility; the receiver loads the same files.
+      hm: includeFileNames ? models.filter((m) => !m.visible).map((m) => m.fileName) : [],
+      files: includeFileNames ? models.map((m) => m.fileName) : [],
       xray: xrayMode,
     };
     const url = `${window.location.origin}${window.location.pathname}#${encodeSharedView(sv)}`;
@@ -1357,7 +1363,7 @@ export default function App() {
   };
   useEffect(() => {
     const sv = pendingSharedViewRef.current;
-    if (sv) setInfoMsg(t.inspector.viewLinkPending.replace('{files}', sv.files.join(', ')));
+    if (sv) setInfoMsg(pendingLinkMessage(sv));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
@@ -1385,7 +1391,7 @@ export default function App() {
         setInfoMsg(t.inspector.viewLinkApplied);
       } else {
         pendingSharedViewRef.current = sv;
-        setInfoMsg(t.inspector.viewLinkPending.replace('{files}', sv.files.join(', ')));
+        setInfoMsg(pendingLinkMessage(sv));
       }
     };
     window.addEventListener('hashchange', onHash);

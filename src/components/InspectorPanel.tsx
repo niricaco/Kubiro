@@ -86,7 +86,7 @@ interface InspectorPanelProps {
   viewpoints: SavedViewpoint[];
   onSaveViewpoint: (name: string) => void;
   onRestoreViewpoint: (id: string) => void;
-  onCopyViewLink?: () => void;
+  onCopyViewLink?: (includeFileNames: boolean) => void;
   onRenameViewpoint: (id: string, name: string) => void;
   onDeleteViewpoint: (id: string) => void;
   onExportViewpoints: () => void;
@@ -209,6 +209,7 @@ export const clampSidebarWidth = (w: number) =>
 
 export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
   const { lang, t } = useTranslation();
+  const [viewLinkNames, setViewLinkNames] = useState(false);
   const {
     open,
     activeTab,
@@ -982,14 +983,26 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
               </button>
             </form>
             {onCopyViewLink && (
-              <button
-                onClick={onCopyViewLink}
-                data-testid="view-link-copy"
-                title={t.inspector.viewLinkHint}
-                className="w-full px-2.5 py-1.5 rounded-md bg-white/[0.06] hover:bg-white/[0.1] text-slate-200 text-xs font-medium"
-              >
-                {t.inspector.viewLinkCopy}
-              </button>
+              <div className="space-y-1.5">
+                <label className="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer" title={t.inspector.viewLinkNamesHint}>
+                  <input
+                    type="checkbox"
+                    checked={viewLinkNames}
+                    onChange={(e) => setViewLinkNames(e.target.checked)}
+                    data-testid="view-link-names"
+                    className="accent-sky-500 w-3.5 h-3.5"
+                  />
+                  <span>{t.inspector.viewLinkIncludeNames}</span>
+                </label>
+                <button
+                  onClick={() => onCopyViewLink(viewLinkNames)}
+                  data-testid="view-link-copy"
+                  title={t.inspector.viewLinkHint}
+                  className="w-full px-2.5 py-1.5 rounded-md bg-white/[0.06] hover:bg-white/[0.1] text-slate-200 text-xs font-medium"
+                >
+                  {t.inspector.viewLinkCopy}
+                </button>
+              </div>
             )}
             <div className="flex items-center gap-3 text-[11px]">
               <button
