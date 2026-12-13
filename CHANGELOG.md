@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.21.1] - 2026-12-13
+
+### Fixed
+- VRML: a Background node no longer wraps the model in a large sky sphere that hid it.
+- SVG: overlapping shapes keep their paint order instead of flickering into each other, and 1 SVG unit is always read as 1 mm (small drawings were shown 1000 times too big).
+
 ## [1.21.0] - 2026-12-13
 
 ### Added

@@ -249,10 +249,19 @@ export async function parseMeshFile(
     const { VRMLLoader } = await import('three/addons/loaders/VRMLLoader.js');
     const text = new TextDecoder().decode(buffer);
     loadedObject = new VRMLLoader().parse(text, '');
+    // a VRML Background node becomes a huge sky/ground sphere around the scene: not part of the model
+    const sky: THREE.Object3D[] = [];
+    loadedObject.traverse((o) => {
+      const mat = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if ((o as THREE.Mesh).isMesh && mat && !Array.isArray(mat) && mat.side === THREE.BackSide && mat.depthTest === false) sky.push(o);
+    });
+    for (const o of sky) o.removeFromParent();
   } else if (ext === 'svg') {
     const { SVGLoader } = await import('three/addons/loaders/SVGLoader.js');
     const data = new SVGLoader().parse(new TextDecoder().decode(buffer));
     const group2d = new THREE.Group();
+    // paint order: later paths sit a hair above earlier ones, so overlapping shapes don't z-fight
+    const painted: THREE.Mesh[] = [];
     // SVG y points down: flip it so the drawing is not mirrored; lay it flat (XZ plane, like a plan)
     for (const path of data.paths) {
       const color = new THREE.Color(path.color);
@@ -262,6 +271,7 @@ export async function parseMeshFile(
         const mesh = new THREE.Mesh(g, mat);
         mesh.name = (path.userData as { node?: { id?: string } } | undefined)?.node?.id || 'svg-shape';
         group2d.add(mesh);
+        painted.push(mesh);
       }
       const style = (path.userData as { style?: Record<string, unknown> } | undefined)?.style;
       const stroke = style?.stroke as string | undefined;
@@ -269,13 +279,21 @@ export async function parseMeshFile(
         const smat = new THREE.MeshBasicMaterial({ color: new THREE.Color(stroke), side: THREE.DoubleSide });
         for (const sub of path.subPaths) {
           const g = SVGLoader.pointsToStroke(sub.getPoints(), style as unknown as Parameters<typeof SVGLoader.pointsToStroke>[1], 12, 0.001);
-          if (g && g.getAttribute('position')?.count) group2d.add(new THREE.Mesh(g, smat));
+          if (g && g.getAttribute('position')?.count) {
+            const sm = new THREE.Mesh(g, smat);
+            group2d.add(sm);
+            painted.push(sm);
+          }
         }
       }
     }
-    group2d.scale.set(1, -1, 1);
+    const box2d = new THREE.Box3().setFromObject(group2d);
+    const diag = box2d.isEmpty() ? 1 : box2d.getSize(new THREE.Vector3()).length() || 1;
+    const step = (diag * 0.01) / Math.max(1, painted.length);
+    painted.forEach((m, i) => (m.position.z = i * step));
+    // 1 SVG user unit = 1 mm (the real unit is not known); y flipped so the drawing is not mirrored, laid flat
+    group2d.scale.set(0.001, -0.001, 0.001);
     group2d.rotation.x = -Math.PI / 2;
-    // 1 SVG user unit = 1 mm (the unit is not known); the mm -> m rule below then applies for big drawings
     loadedObject = group2d;
   } else if (ext === 'dae') {
     const text = new TextDecoder().decode(buffer);
