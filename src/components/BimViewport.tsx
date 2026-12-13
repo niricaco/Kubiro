@@ -82,6 +82,8 @@ interface BimViewportProps {
   /** Parallel projection (a very narrow field of view from far away: every tool keeps working). */
   orthoMode?: boolean;
   measureKind?: MeasureKind;
+  /** 0 = normal, up to 1 = levels pulled fully apart vertically. */
+  explode?: number;
   onCursorCoords?: (c: { x: number; y: number; z: number; modelId: string | null } | null) => void;
   onChangeSectionBox?: (box: SectionBoxState) => void;
   /** Element ids (`modelId:expressID`) found by the property search: highlighted, or isolated when focusIsolate is set. */
@@ -317,6 +319,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   showCoords,
   orthoMode,
   measureKind,
+  explode,
   onCursorCoords,
   focusIds,
   focusIsolate,
@@ -3269,6 +3272,67 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [edgeKey, hiddenTypes, hiddenStoreys, showEdges, isolateClashes, clashes, focusIds, focusIsolate]);
+
+  // Exploded view: every level (storey / top-level group, whatever the format provides) is lifted by its rank
+  // times a step. Done by moving the BatchedMesh instances, so picking, layers and sections keep working.
+  const origMatrices = useRef(new WeakMap<THREE.BatchedMesh, Map<number, THREE.Matrix4>>());
+  const explodeOffsets = useRef(new Map<string, number>());
+  useEffect(() => {
+    const ref = sceneRefs.current;
+    if (!ref) return;
+    const t = Math.max(0, Math.min(1, explode ?? 0));
+    const sums = new Map<string, { sum: number; n: number }>();
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const m of models) {
+      if (!m.visible) continue;
+      for (const el of m.elements.values()) {
+        if (el.worldBox.isEmpty() || el.renderInstances.length === 0) continue;
+        const acc = sums.get(el.storeyName) ?? { sum: 0, n: 0 };
+        acc.sum += el.worldBox.min.y;
+        acc.n += 1;
+        sums.set(el.storeyName, acc);
+        minY = Math.min(minY, el.worldBox.min.y);
+        maxY = Math.max(maxY, el.worldBox.max.y);
+      }
+    }
+    const ranked = [...sums.entries()].map(([k, v]) => [k, v.sum / v.n] as const).sort((a, b) => a[1] - b[1]);
+    const step = ranked.length > 1 && isFinite(maxY - minY) ? (t * (maxY - minY) * 0.5) / (ranked.length - 1) : 0;
+    const offsets = new Map<string, number>();
+    ranked.forEach(([k], i) => offsets.set(k, i * step));
+    explodeOffsets.current = offsets;
+    const tmp = new THREE.Matrix4();
+    const shift = new THREE.Matrix4();
+    const touched = new Set<THREE.BatchedMesh>();
+    for (const m of models) {
+      for (const el of m.elements.values()) {
+        const off = offsets.get(el.storeyName) ?? 0;
+        for (const inst of el.renderInstances) {
+          let store = origMatrices.current.get(inst.batch);
+          if (!store) {
+            store = new Map();
+            origMatrices.current.set(inst.batch, store);
+          }
+          let orig = store.get(inst.instanceId);
+          if (!orig) {
+            if (off === 0 && t === 0) continue; // nothing moved yet, nothing to restore
+            orig = inst.batch.getMatrixAt(inst.instanceId, new THREE.Matrix4());
+            store.set(inst.instanceId, orig.clone());
+          }
+          inst.batch.setMatrixAt(inst.instanceId, off === 0 ? orig : tmp.multiplyMatrices(shift.makeTranslation(0, off, 0), orig));
+          touched.add(inst.batch);
+        }
+      }
+    }
+    for (const b of touched) {
+      b.boundingBox = null;
+      b.boundingSphere = null;
+    }
+    ref.edgeGroup.visible = t === 0;
+    const sel = selectedElementId ? models.flatMap((m) => [...m.elements.values()]).find((e) => e.id === selectedElementId) : null;
+    ref.selectionGroup.position.y = sel ? (offsets.get(sel.storeyName) ?? 0) : 0;
+    ref.requestRender();
+  }, [explode, models, selectedElementId]);
 
   // Switching the measure kind or leaving the measure tool drops a half-finished measurement.
   useEffect(() => {

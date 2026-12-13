@@ -67,6 +67,8 @@ interface InspectorPanelProps {
   // Layers & Storeys
   hiddenTypes: Set<string>;
   hiddenStoreys: Set<string>;
+  explode: number;
+  onChangeExplode: (v: number) => void;
   onToggleTypeVisibility: (ifcType: string) => void;
   onIsolateType: (ifcType: string, additive?: boolean) => void;
   colorByCategory: boolean;
@@ -233,6 +235,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     onFocusBox,
     hiddenTypes,
     hiddenStoreys,
+    explode,
+    onChangeExplode,
     onToggleTypeVisibility,
     onIsolateType,
     colorByCategory,
@@ -910,6 +914,21 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                     {t.inspector.showAll}
                   </button>
                 </div>
+                {aggregatedStoreys.length > 1 && (
+                  <label className="flex items-center gap-2 mb-2 text-[11px] text-slate-300" title={t.inspector.explodeHint}>
+                    <span className="shrink-0">{t.inspector.explode}</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.01}
+                      value={explode}
+                      onChange={(e) => onChangeExplode(parseFloat(e.target.value))}
+                      data-testid="explode-slider"
+                      className="accent-sky-500 w-full"
+                    />
+                  </label>
+                )}
                 <div className="divide-y divide-white/[0.05]">
                   {aggregatedStoreys.map((st) => {
                     const visible = !hiddenStoreys.has(st.name);

@@ -230,6 +230,8 @@ export const hu = {
     hideAll: 'Mind rejt',
     noLayers: 'Nincs megjeleníthető réteg.',
     storeys: 'Szintek',
+    explode: 'Robbantott nézet',
+    explodeHint: 'Függőlegesen széthúzza a szinteket (közben az élek rejtve vannak).',
     allStoreys: 'Összes szint',
     clashTitle: 'Geometriai Ütközésvizsgálat',
     targetA: 'A Célpont',

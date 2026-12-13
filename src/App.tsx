@@ -144,6 +144,7 @@ export default function App() {
   const [walkSpeed, setWalkSpeed] = useState(initialStateRef.current?.walkSpeed ?? 6);
   const [pointerLocked, setPointerLocked] = useState(false);
   const [activeTool, setActiveTool] = useState<ActiveTool>('select');
+  const [explode, setExplode] = useState(0);
   const [measureKind, setMeasureKind] = useState<MeasureKind>('distance');
   const [axisAligned, setAxisAligned] = useState(false);
   // Document panel (text PDFs next to the 3D view)
@@ -1971,6 +1972,8 @@ export default function App() {
           onFocusBox={(box) => issueCameraCommand({ type: 'focus-box', box })}
           hiddenTypes={hiddenTypes}
           hiddenStoreys={hiddenStoreys}
+          explode={explode}
+          onChangeExplode={setExplode}
           onToggleTypeVisibility={toggleTypeVisibility}
           onIsolateType={isolateType}
           colorByCategory={colorByCategory}
@@ -2114,6 +2117,7 @@ export default function App() {
             onFocusBox={(box) => issueCameraCommand({ type: 'focus-box', box })}
             hiddenTypes={hiddenTypes}
             hiddenStoreys={hiddenStoreys}
+            explode={explode}
             navMode={navMode}
             activeTool={activeTool}
             measureKind={measureKind}

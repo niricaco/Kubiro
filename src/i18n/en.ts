@@ -230,6 +230,8 @@ export const en = {
     hideAll: 'Hide all',
     noLayers: 'No layers available.',
     storeys: 'Storeys',
+    explode: 'Exploded view',
+    explodeHint: 'Pulls the levels apart vertically (edges are hidden while exploded).',
     allStoreys: 'All storeys',
     clashTitle: 'Geometric Clash Detection',
     targetA: 'Target A',

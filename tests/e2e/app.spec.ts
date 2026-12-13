@@ -166,6 +166,25 @@ test("quantity export downloads a CSV with geometry quantities", async ({ page }
   expect(text.split("\n").length).toBeGreaterThan(1);
 });
 
+test("exploded view lifts the upper level and returns to normal", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/storeys.ifc");
+  await expect(page.getByText("storeys.ifc").first()).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("complementary").getByRole("button", { name: /^Layers \d/ }).click();
+  const slider = page.getByTestId("explode-slider");
+  await expect(slider).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(1500);
+  const shot = async () => (await page.locator("canvas").first().screenshot()).toString("base64");
+  const before = await shot();
+  await slider.fill("1");
+  await page.waitForTimeout(800);
+  const exploded = await shot();
+  expect(exploded).not.toBe(before);
+  await slider.fill("0");
+  await page.waitForTimeout(800);
+  expect(await shot()).toBe(before);
+});
+
 test("section plane clips the model so it can no longer be picked", async ({
   page,
 }) => {
