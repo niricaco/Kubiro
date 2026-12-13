@@ -257,10 +257,36 @@ test("fly-through steps through saved viewpoints", async ({ page }) => {
   await page.getByTestId("tour-seconds").fill("1");
   await page.getByTestId("tour-play").click();
   await expect(page.getByTestId("tour-position")).toHaveText("2 / 2", { timeout: 5000 });
+  // dragging in the 3D view ends the playback
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(page.getByTestId("tour-play")).toHaveAttribute("aria-label", "Play");
+  await page.getByTestId("tour-play").click(); // play again
   await page.getByTestId("tour-play").click(); // pause
   const frozen = await page.getByTestId("tour-position").textContent();
   await page.waitForTimeout(1800);
   expect(await page.getByTestId("tour-position").textContent()).toBe(frozen);
+});
+
+test("individually hidden elements are saved in a viewpoint and restored", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/storeys.ifc");
+  await expect(page.getByText("storeys.ifc").first()).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("complementary").getByRole("button", { name: /^Tree/ }).click();
+  await page.getByTestId("tree-model").click();
+  for (const id of ["tree-project", "tree-site", "tree-building"]) await page.getByTestId(id).click();
+  await page.getByTestId("tree-level").filter({ hasText: "Level 2" }).click();
+  await page.getByTestId("tree-category").click();
+  await page.getByTestId("tree-element").filter({ hasText: "Wall B" }).getByRole("button").click();
+  await expect(page.getByTestId("box-select-bar")).toContainText("Show all");
+  await page.getByRole("complementary").getByRole("button", { name: /^Views/ }).click();
+  await page.getByPlaceholder("Viewpoint name").fill("Hidden wall");
+  await page.getByRole("button", { name: "Save current view", exact: true }).click();
+  await page.getByTestId("box-show-all").click();
+  await expect(page.getByTestId("box-select-bar")).toHaveCount(0);
+  await page.getByTestId("tour-next").click(); // restores the saved viewpoint
+  await expect(page.getByTestId("box-select-bar")).toContainText("Show all");
 });
 
 test("section plane clips the model so it can no longer be picked", async ({

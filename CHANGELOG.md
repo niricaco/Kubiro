@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [1.38.0] - 2026-12-13
+
+### Added
+- Individually hidden elements are now saved in saved views, in view links (IFC by GlobalId, other formats by position in the file list, so no file names) and in BCF issues (as visibility exceptions; BCF files from other tools that hide components are shown the same way).
+
+### Changed
+- Dragging, scrolling or touching the 3D view, or pressing a key outside the side panel, stops the fly-through.
+
 ## [1.37.0] - 2026-12-13
 
 ### Added

@@ -213,6 +213,8 @@ export interface SavedViewpoint {
   section: { enabled: boolean; planes: SectionPlanesState; box?: SectionBoxState };
   hiddenTypes: string[];
   hiddenStoreys: string[];
+  /** Individually hidden elements (see utils/hiddenElements). */
+  hiddenElements?: string[];
   /** File names of models that were hidden (ids change between sessions). */
   hiddenModels: string[];
   /** File names of all models loaded when the viewpoint was saved. */

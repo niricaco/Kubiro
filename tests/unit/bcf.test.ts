@@ -85,4 +85,14 @@ describe('BCF', () => {
     expect(strFromU8(files['extensions.xml'])).toContain('<TopicStatus>Open</TopicStatus>');
     expect(parseBcfZip(buildBcfZip([t], '3.0'))[0].viewpoints[0].aspect).toBe(1.5);
   });
+  it('round trips hidden components as visibility exceptions', () => {
+    const t = topic();
+    t.viewpoints[0].hidden = [{ ifcGuid: '3ABC', originatingSystem: 'Kubiro' }, { authoringToolId: 'a.step|7', originatingSystem: 'Kubiro' }];
+    const files = unzipSync(buildBcfZip([t], '2.1'));
+    const xml = strFromU8(files[`${t.guid}/${t.viewpoints[0].guid}.bcfv`]);
+    expect(xml).toContain('<Visibility DefaultVisibility="true"><Exceptions>');
+    const back = parseBcfZip(buildBcfZip([t], '2.1'))[0].viewpoints[0];
+    expect(back.hidden?.map((c) => c.ifcGuid ?? c.authoringToolId)).toEqual(['3ABC', 'a.step|7']);
+    expect(parseBcfZip(buildBcfZip([topic()], '2.1'))[0].viewpoints[0].hidden).toBeUndefined();
+  });
 });

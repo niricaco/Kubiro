@@ -29,6 +29,11 @@ describe('shared view link', () => {
     expect(back.ht).toEqual(view.ht);
     expect(back.sec.box).toEqual(view.sec.box);
   });
+  it('carries individually hidden elements and rejects a malformed list', () => {
+    const he = ['g:2O2Fr$t4X7Zf8NOew3FLOH', 'i:0|42'];
+    expect(decodeSharedView(encodeSharedView({ ...view, he }))?.he).toEqual(he);
+    expect(decodeSharedView(encodeSharedView({ ...view, he: [1] as unknown as string[] }))).toBeNull();
+  });
   it('rejects garbage and malformed values', () => {
     expect(decodeSharedView('')).toBeNull();
     expect(decodeSharedView('#v=%%%')).toBeNull();

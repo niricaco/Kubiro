@@ -2,6 +2,7 @@ import { readMeasureLabelSize, writeMeasureLabelSize } from './utils/measureLabe
 import { CategoryColorMap, loadCategoryColors, saveCategoryColors } from './utils/categoryColors';
 import { SearchPanel } from './components/SearchPanel';
 import { TreePanel } from './components/TreePanel';
+import { hiddenKeys, resolveHiddenKeys } from './utils/hiddenElements';
 import { TourControls, type TourSource } from './components/TourControls';
 import { searchElements } from './utils/elementSearch';
 import { viewerToFile } from './utils/coords';
@@ -1227,6 +1228,18 @@ export default function App() {
     return { authoringToolId: `${model?.fileName ?? ''}|${el.expressID}`, originatingSystem: 'Kubiro' };
   };
 
+  const hiddenElementsAsComponents = (): BcfComponent[] | undefined => {
+    if (hiddenElementIds.size === 0) return undefined;
+    const out: BcfComponent[] = [];
+    for (const id of hiddenElementIds) {
+      const cut = id.lastIndexOf(':');
+      const el = models.find((m) => m.id === id.slice(0, cut))?.elements.get(Number(id.slice(cut + 1)));
+      if (el) out.push(elementComponent(el));
+      if (out.length >= 5000) break;
+    }
+    return out.length > 0 ? out : undefined;
+  };
+
   const captureIssueViewpoint = (): BcfViewpointData | null => {
     const cam = cameraStateGetterRef.current?.();
     if (!cam) return null;
@@ -1248,6 +1261,7 @@ export default function App() {
             .map((a) => ({ axis: a, position: sectionPlanes[a].position - off[a === 'x' ? 0 : a === 'y' ? 1 : 2], flip: sectionPlanes[a].flip }))
         : [],
       components: selectedElement ? [elementComponent(selectedElement)] : [],
+      hidden: hiddenElementsAsComponents(),
       snapshot: snapshotGetterRef.current?.() ?? undefined,
     };
   };
@@ -1307,6 +1321,13 @@ export default function App() {
       if (found) break;
     }
     setSelectedElement(found);
+    // components the viewpoint hides (BCF visibility exceptions); a viewpoint without any shows everything
+    setHiddenElementIds(
+      resolveHiddenKeys(
+        models,
+        (vp.hidden ?? []).map((c) => (c.ifcGuid ? `g:${c.ifcGuid}` : c.authoringToolId ? `f:${c.authoringToolId}` : '')).filter(Boolean),
+      ),
+    );
   };
 
   const exportIssues = (version: BcfVersion) => {
@@ -1347,6 +1368,7 @@ export default function App() {
     setSectionBox(sv.sec.box ? structuredClone(sv.sec.box) : (prev) => ({ ...prev, enabled: false }));
     setHiddenTypes(new Set(sv.ht));
     setHiddenStoreys(new Set(sv.hs));
+    setHiddenElementIds(resolveHiddenKeys(models, sv.he ?? []));
     if (typeof sv.xray === 'boolean') setXrayMode(sv.xray);
     setModels((prev) => prev.map((m) => ({ ...m, visible: !sv.hm.includes(m.fileName) })));
     issueCameraCommand({ type: 'viewpoint', position: sv.cam.p, target: sv.cam.t });
@@ -1364,6 +1386,7 @@ export default function App() {
       sec: { on: sectionEnabled, planes: structuredClone(sectionPlanes), box: sectionBox.enabled ? structuredClone(sectionBox) : undefined },
       ht: Array.from(hiddenTypes),
       hs: Array.from(hiddenStoreys),
+      he: hiddenElementIds.size > 0 ? hiddenKeys(models, hiddenElementIds, includeFileNames ? 'file' : 'index').slice(0, 3000) : undefined,
       // File names are optional: they can reveal client or project names. Without them the link still
       // restores the camera, sections, and type/storey visibility; the receiver loads the same files.
       hm: includeFileNames ? models.filter((m) => !m.visible).map((m) => m.fileName) : [],
@@ -1431,6 +1454,7 @@ export default function App() {
       },
       hiddenTypes: Array.from(hiddenTypes),
       hiddenStoreys: Array.from(hiddenStoreys),
+      hiddenElements: hiddenKeys(models, hiddenElementIds, 'file'),
       hiddenModels: models.filter((m) => !m.visible).map((m) => m.fileName),
       modelFiles: models.map((m) => m.fileName),
     };
@@ -1446,6 +1470,7 @@ export default function App() {
     setSectionBox(vp.section.box ? structuredClone(vp.section.box) : (prev) => ({ ...prev, enabled: false }));
     setHiddenTypes(new Set(vp.hiddenTypes));
     setHiddenStoreys(new Set(vp.hiddenStoreys));
+    setHiddenElementIds(resolveHiddenKeys(models, vp.hiddenElements ?? []));
     setModels((prev) =>
       prev.map((m) => ({
         ...m,
@@ -1487,6 +1512,28 @@ export default function App() {
     const id = window.setTimeout(() => tourGoRef.current(tourIndex + 1), tourSeconds * 1000);
     return () => window.clearTimeout(id);
   }, [tourPlaying, tourIndex, tourSeconds, tourStops.length]);
+
+  // Touching the 3D view (drag, wheel, touch) or pressing a key outside the side panel ends the fly-through.
+  useEffect(() => {
+    if (!tourPlaying) return;
+    const stop = () => setTourPlaying(false);
+    const canvas = document.querySelector('main canvas');
+    const onKey = (e: KeyboardEvent) => {
+      const tgt = e.target as HTMLElement | null;
+      if (tgt && /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(tgt.tagName)) return;
+      stop();
+    };
+    canvas?.addEventListener('pointerdown', stop);
+    canvas?.addEventListener('wheel', stop, { passive: true });
+    canvas?.addEventListener('touchstart', stop, { passive: true });
+    window.addEventListener('keydown', onKey);
+    return () => {
+      canvas?.removeEventListener('pointerdown', stop);
+      canvas?.removeEventListener('wheel', stop);
+      canvas?.removeEventListener('touchstart', stop);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [tourPlaying]);
 
   const renameViewpoint = (id: string, name: string) => {
     setViewpoints((prev) => prev.map((v) => (v.id === id ? { ...v, name } : v)));

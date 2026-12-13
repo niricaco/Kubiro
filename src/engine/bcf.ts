@@ -33,6 +33,8 @@ export interface BcfViewpointData {
   aspect?: number;
   clips: BcfClip[];
   components: BcfComponent[];
+  /** Components hidden in the view (BCF Visibility exceptions with DefaultVisibility=true). */
+  hidden?: BcfComponent[];
   /** JPEG/PNG data URL */
   snapshot?: string;
 }
@@ -103,6 +105,14 @@ function viewpointXml(vp: BcfViewpointData, version: BcfVersion): string {
       return `<Component${a}>${sys}${tool}</Component>`;
     })
     .join('');
+  const hiddenXml = (vp.hidden ?? [])
+    .map((c) => {
+      const a = c.ifcGuid ? ` IfcGuid="${escapeXml(c.ifcGuid)}"` : '';
+      const sys = `<OriginatingSystem>${escapeXml(c.originatingSystem ?? 'Kubiro')}</OriginatingSystem>`;
+      const tool = c.authoringToolId ? `<AuthoringToolId>${escapeXml(c.authoringToolId)}</AuthoringToolId>` : '';
+      return `<Component${a}>${sys}${tool}</Component>`;
+    })
+    .join('');
   const clips = vp.clips
     .map((c) => {
       const loc: V3 = [0, 0, 0];
@@ -117,7 +127,7 @@ function viewpointXml(vp: BcfViewpointData, version: BcfVersion): string {
   const root = version === '3.0' ? `<VisualizationInfo Guid="${vp.guid}">` : `<VisualizationInfo Guid="${vp.guid}">`;
   return (
     `<?xml version="1.0" encoding="UTF-8"?>\n${root}` +
-    `<Components><Selection>${comps}</Selection><Visibility DefaultVisibility="true"/></Components>` +
+    `<Components><Selection>${comps}</Selection>${hiddenXml ? `<Visibility DefaultVisibility="true"><Exceptions>${hiddenXml}</Exceptions></Visibility>` : '<Visibility DefaultVisibility="true"/>'}</Components>` +
     `<PerspectiveCamera>${vec('CameraViewPoint', toBcf(vp.camera.position))}${vec('CameraDirection', dir)}${vec('CameraUpVector', up)}<FieldOfView>${num(vp.fov)}</FieldOfView>${version === '3.0' ? `<AspectRatio>${num(vp.aspect && Number.isFinite(vp.aspect) && vp.aspect > 0 ? vp.aspect : 16 / 9)}</AspectRatio>` : ''}</PerspectiveCamera>` +
     (clips ? `<ClippingPlanes>${clips}</ClippingPlanes>` : '') +
     `</VisualizationInfo>`
@@ -237,6 +247,18 @@ function parseViewpoint(xml: string, guid: string, fallbackDist: number, snapsho
       originatingSystem: textOf(c, 'OriginatingSystem') || undefined,
     });
   }
+  // Visibility exceptions are the hidden components when everything else is visible (DefaultVisibility true / absent).
+  const hidden: BcfComponent[] = [];
+  const vis = child(child(root, 'Components'), 'Visibility');
+  if (vis && (vis.attrs.DefaultVisibility ?? 'true').toLowerCase() !== 'false') {
+    for (const c of childrenOf(child(vis, 'Exceptions'), 'Component')) {
+      hidden.push({
+        ifcGuid: c.attrs.IfcGuid || undefined,
+        authoringToolId: textOf(c, 'AuthoringToolId') || undefined,
+        originatingSystem: textOf(c, 'OriginatingSystem') || undefined,
+      });
+    }
+  }
   const clips: BcfClip[] = [];
   for (const cp of childrenOf(child(root, 'ClippingPlanes'), 'ClippingPlane')) {
     const loc = readVec(child(cp, 'Location'));
@@ -257,6 +279,7 @@ function parseViewpoint(xml: string, guid: string, fallbackDist: number, snapsho
     aspect: parseFloat(textOf(cam, 'AspectRatio')) || undefined,
     clips,
     components,
+    hidden: hidden.length > 0 ? hidden : undefined,
     snapshot,
   };
 }

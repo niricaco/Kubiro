@@ -9,6 +9,8 @@ export interface SharedView {
   hs: string[];
   /** File names of hidden models. */
   hm: string[];
+  /** Individually hidden elements (keys from utils/hiddenElements, index style: no file names). */
+  he?: string[];
   /** File names loaded when the link was made (to tell the receiver which files to open). */
   files: string[];
   xray?: boolean;
@@ -55,6 +57,7 @@ export function decodeSharedView(input: string): SharedView | null {
     const d = JSON.parse(fromB64Url(raw)) as SharedView;
     if (d?.v !== 1 || !isVec3(d.cam?.p) || !isVec3(d.cam?.t)) return null;
     if (!isStrList(d.ht) || !isStrList(d.hs) || !isStrList(d.hm) || !isStrList(d.files, 200)) return null;
+    if (d.he !== undefined && !isStrList(d.he, 3000)) return null;
     const planes = d.sec?.planes;
     for (const a of ['x', 'y', 'z'] as const) {
       const p = planes?.[a];
