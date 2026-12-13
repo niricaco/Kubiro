@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.20.0] - 2026-12-13
+
+### Added
+- Revit files (.rvt, **beta**): decoded locally with rvt-rs (Apache-2.0, WebAssembly in a worker, loaded only when you open an .rvt file) and loaded through the IFC pipeline, so selection, properties, layers by category, measuring and BCF work as for IFC. Revit 2023–2025 geometry is supported where it can be decoded; the model is labelled "RVT beta" in the Files tab.
+- If a Revit file has no decodable geometry or is not a readable Revit file, a clear message explains it and recommends exporting IFC from Revit.
+
 ## [1.19.1] - 2026-12-13
 
 ### Fixed

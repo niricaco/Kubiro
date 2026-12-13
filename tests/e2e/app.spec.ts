@@ -1081,3 +1081,33 @@ test("BCF: create an issue on a drawing, export, delete, import and jump back (s
     timeout: 10_000,
   });
 });
+
+// Revit (.rvt) beta: the rvt-rs WASM runs in a worker. The fixture is a synthetic file (Apache-2.0, from
+// rvt-rs' own generator) with no geometry, so the viewer must explain it instead of failing silently.
+test("rvt file without geometry shows a clear beta message", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles(
+    "input[type=file]",
+    "tests/fixtures/synthetic-2024.rvt",
+  );
+  await expect(page.getByText(/no 3D geometry could be decoded/)).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(page.getByText(/export IFC from Revit/).first()).toBeVisible();
+});
+
+test("a non-Revit file named .rvt is reported as unreadable", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", {
+    name: "fake.rvt",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from("this is not a revit file at all, just text"),
+  });
+  await expect(page.getByText(/not a readable Revit project file/)).toBeVisible(
+    { timeout: 60_000 },
+  );
+});

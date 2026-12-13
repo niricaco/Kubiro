@@ -50,7 +50,7 @@ Ready-to-run builds are available on the **[GitHub Releases](https://github.com/
 
 ## Features
 
-- **Multi-format 3D & BIM loading**: open `.ifc`, `.gltf`/`.glb`, `.obj`, `.stl`, `.fbx`, `.3mf`, `.dae`, `.step`/`.stp`, `.iges`/`.igs`, `.brep`, `.pdf` (vector drawings and scans), SketchUp (`.skp`) and 2D/3D line drawings (`.dwg`, `.dxf`) via drag & drop, aligned in a shared coordinate system (with advisory notices for proprietary formats like `.nwd`, `.rvt`). Drawings are read locally in a Web Worker; CAD layers appear in the Layers panel. Text, point, hatch outlines, dimensions and block attributes are drawn; ACIS solids, wipeouts, multileaders and custom (proxy) objects of third-party add-ons are not rendered yet.
+- **Multi-format 3D & BIM loading**: open `.ifc`, `.gltf`/`.glb`, `.obj`, `.stl`, `.fbx`, `.3mf`, `.dae`, `.step`/`.stp`, `.iges`/`.igs`, `.brep`, `.pdf` (vector drawings and scans), SketchUp (`.skp`), Revit (`.rvt`, beta: Revit 2023–2025 geometry where it can be decoded; IFC export from Revit stays the better path) and 2D/3D line drawings (`.dwg`, `.dxf`) via drag & drop, aligned in a shared coordinate system (with advisory notices for proprietary formats like `.nwd`). Drawings are read locally in a Web Worker; CAD layers appear in the Layers panel. Text, point, hatch outlines, dimensions and block attributes are drawn; ACIS solids, wipeouts, multileaders and custom (proxy) objects of third-party add-ons are not rendered yet.
 - **Model management**: toggle, isolate, set opacity (`10–100%`) and discipline colour per file.
 - **WASD & Orbit navigation**:
   - **Orbit mode**: free mouse rotation + **WASD / arrows** and **Q/E** (up/down), `Shift` to speed up.
@@ -106,6 +106,7 @@ On GitHub, **Actions → Build & Release Desktop Installers → Run workflow** b
 - **Frontend**: React 19, TypeScript, Tailwind CSS v4, Lucide Icons
 - **3D rendering**: Three.js (PBR `RoomEnvironment`, shadow maps, clipping planes, raycasting)
 - **IFC / BIM engine**: `web-ifc` (WebAssembly STEP / IFC2X3 / IFC4 / IFC4X3 parser)
+- **Revit reading (beta)**: [rvt-rs](https://github.com/DrunkOnJava/rvt-rs) (Apache-2.0, clean-room reader compiled to WebAssembly, runs locally in a worker, loaded on first use); see [NOTICE](./NOTICE)
 - **SketchUp reading**: [OpenSKP](https://github.com/iamahsanmehmood/openskp) (MIT, reverse-engineered parser, runs locally)
 - **PDF reading**: [PDF.js](https://github.com/mozilla/pdf.js) (Apache-2.0, runs locally); see [NOTICE](./NOTICE)
 - **STEP / IGES / BREP reading**: [occt-import-js](https://github.com/kovacsv/occt-import-js) (Open CASCADE compiled to WebAssembly, LGPL-2.1, loaded on first use); licence texts in [LICENSES](./LICENSES), see [NOTICE](./NOTICE)

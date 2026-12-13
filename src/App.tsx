@@ -24,6 +24,7 @@ import { loadAuthor, loadIssues, saveAuthor, saveIssues } from './utils/issueSto
 import { DocPanel, DocItem, DOC_DEFAULT_WIDTH, clampDocWidth } from './components/DocPanel';
 import { cadSolidsToObject } from './engine/occtConverter';
 import { skpToGlb } from './engine/skpConverter';
+import { rvtToIfc, RvtNoGeometryError, RvtUnreadableError, type RvtInfo } from './engine/rvtConverter';
 import { buildSampleIfcModels } from './engine/sampleIfcModels';
 import {
   ActiveTool,
@@ -390,6 +391,43 @@ export default function App() {
               lang,
             );
             model = res.model;
+            modelOffset = res.modelOffset;
+          } else if (lowerName.endsWith('.rvt')) {
+            setLoadingState({ title, stage: t.loading.rvtDecoding, percent: 15 });
+            await waitForPaint();
+            let converted: { ifc: Uint8Array; info: RvtInfo };
+            try {
+              converted = await rvtToIfc(buf);
+            } catch (e) {
+              if (e instanceof RvtNoGeometryError) {
+                const i = e.info;
+                throw new Error(
+                  t.error.rvtNoGeometry
+                    .replace('{file}', entry.fileName)
+                    .replace('{release}', i.release ? String(i.release) : '?')
+                    .replace('{title}', i.title || '-'),
+                );
+              }
+              if (e instanceof RvtUnreadableError && e.notRevit) {
+                throw new Error(t.error.rvtNotRevit.replace('{file}', entry.fileName));
+              }
+              throw new Error(t.error.rvtFailed.replace('{file}', entry.fileName));
+            }
+            const res = await parseIfcFile(
+              converted.ifc,
+              entry.fileName,
+              baseIndex + i,
+              sharedOffsetRef.current,
+              alignToSharedOrigin,
+              (p: ParseProgressInfo) => {
+                setLoadingState({ title, stage: p.stage, detail: p.detail, percent: p.percent });
+              },
+              lang,
+            );
+            model = res.model;
+            model.schema = `${model.schema} · RVT beta`;
+            model.fileSize = buf.byteLength;
+            model.rawBuffer = buf.byteLength <= 64 * 1024 * 1024 ? buf : undefined;
             modelOffset = res.modelOffset;
           } else if (lowerName.endsWith('.dwg') || lowerName.endsWith('.dxf')) {
             setLoadingState({
@@ -858,7 +896,7 @@ export default function App() {
       if (!fileList || fileList.length === 0) return;
       const filesArray = Array.from(fileList);
 
-      const proprietaryExts = ['.nwd', '.nwc', '.rvt'];
+      const proprietaryExts = ['.nwd', '.nwc'];
       const hasProprietary = filesArray.some((f) => proprietaryExts.some((ext) => f.name.toLowerCase().endsWith(ext)));
 
       const supportedFiles = filesArray.filter((f) => {
@@ -876,7 +914,8 @@ export default function App() {
           lower.endsWith('.pdf') ||
           /\.(stp|step|igs|iges|brep|brp)$/.test(lower) ||
           lower.endsWith('.dwg') ||
-          lower.endsWith('.dxf')
+          lower.endsWith('.dxf') ||
+          lower.endsWith('.rvt')
         );
       });
 
@@ -2228,6 +2267,17 @@ export default function App() {
                 OpenSKP (MIT) — .skp import ·{' '}
                 <a
                   href="https://github.com/iamahsanmehmood/openskp"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sky-400 hover:underline"
+                >
+                  {t.help.sourceCode} ↗
+                </a>
+              </p>
+              <p>
+                rvt-rs (Apache-2.0) — .rvt import (beta) ·{' '}
+                <a
+                  href="https://github.com/DrunkOnJava/rvt-rs"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-sky-400 hover:underline"

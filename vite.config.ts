@@ -74,7 +74,7 @@ export default defineConfig(() => {
           maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,wasm,woff,woff2}'],
           // The 8 MB LibreDWG WASM (DWG/DXF import) is cached on first use instead of at install time.
-          globIgnores: ['**/libredwg-web-*.wasm', '**/occt-import-js-*.wasm'],
+          globIgnores: ['**/libredwg-web-*.wasm', '**/occt-import-js-*.wasm', '**/rvt_wasm_bg-*.wasm'],
           // New builds take over at once and old caches are removed, so a reload always gets the latest version.
           skipWaiting: true,
           clientsClaim: true,
@@ -100,6 +100,11 @@ export default defineConfig(() => {
               urlPattern: /occt-import-js-.*\.wasm$/i,
               handler: 'CacheFirst',
               options: { cacheName: 'occt-wasm', expiration: { maxEntries: 2 } },
+            },
+            {
+              urlPattern: /rvt_wasm_bg-.*\.wasm$/i,
+              handler: 'CacheFirst',
+              options: { cacheName: 'rvt-wasm', expiration: { maxEntries: 2 } },
             },
             {
               urlPattern: /libredwg-web-.*\.wasm$/i,

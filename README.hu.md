@@ -50,7 +50,7 @@ A kész indítófájlok a **[GitHub Releases](https://github.com/niricaco/Kubiro
 
 ## Főbb funkciók
 
-- **Többformátumú 3D és BIM betöltés**: `.ifc`, `.gltf`/`.glb`, `.obj`, `.stl`, `.fbx`, `.3mf`, `.dae`, `.step`/`.stp`, `.iges`/`.igs`, `.brep`, `.pdf` (vektoros rajzok és szkennek) modellek, SketchUp (`.skp`) és 2D/3D vonalas rajzok (`.dwg`, `.dxf`) megnyitása Drag & Drop módszerrel, közös koordináta-rendszerbe igazítva (zárt formátumok, pl. `.nwd`, `.rvt` esetén exportálási javaslattal). A rajzokat helyben, Web Workerben olvassa be; a CAD rétegek a Rétegek panelen jelennek meg. A szöveg, pont, sraffozás-körvonal, méretvonal és blokk-attribútum megjelenik; az ACIS testek, wipeoutok, multileaderek és harmadik fél bővítményeinek egyedi (proxy) objektumai egyelőre nem.
+- **Többformátumú 3D és BIM betöltés**: `.ifc`, `.gltf`/`.glb`, `.obj`, `.stl`, `.fbx`, `.3mf`, `.dae`, `.step`/`.stp`, `.iges`/`.igs`, `.brep`, `.pdf` (vektoros rajzok és szkennek) modellek, SketchUp (`.skp`), Revit (`.rvt`, béta: Revit 2023–2025 geometria, ahol dekódolható; a Revitből exportált IFC továbbra is a jobb út) és 2D/3D vonalas rajzok (`.dwg`, `.dxf`) megnyitása Drag & Drop módszerrel, közös koordináta-rendszerbe igazítva (zárt formátumok, pl. `.nwd` esetén exportálási javaslattal). A rajzokat helyben, Web Workerben olvassa be; a CAD rétegek a Rétegek panelen jelennek meg. A szöveg, pont, sraffozás-körvonal, méretvonal és blokk-attribútum megjelenik; az ACIS testek, wipeoutok, multileaderek és harmadik fél bővítményeinek egyedi (proxy) objektumai egyelőre nem.
 - **Modellkezelés**: Egyes fájlok külön ki/bekapcsolása, izolálása, átlátszóságának állítása (`10–100%`) és szakági színezése.
 - **WASD & Orbit navigáció**:
   - **Orbit mód**: Szabad körbeforgatás egérrel + **WASD / nyilak** és **Q/E** (fel-le), `Shift` gyorsítással.
@@ -106,6 +106,7 @@ A GitHubon az **Actions → Build & Release Desktop Installers → Run workflow*
 - **Frontend**: React 19, TypeScript, Tailwind CSS v4, Lucide Icons
 - **3D Renderelés**: Three.js (PBR `RoomEnvironment`, Shadow Map, Clipping Plane, Raycasting)
 - **IFC / BIM motor**: `web-ifc` (WebAssembly STEP/IFC2X3/IFC4/IFC4X3 parser)
+- **Revit olvasás (béta)**: [rvt-rs](https://github.com/DrunkOnJava/rvt-rs) (Apache-2.0, clean-room olvasó WebAssemblyre fordítva, helyben, workerben fut, első használatkor töltődik be); lásd [NOTICE](./NOTICE)
 - **SketchUp olvasás**: [OpenSKP](https://github.com/iamahsanmehmood/openskp) (MIT, visszafejtett olvasó, helyben fut)
 - **DWG / DXF olvasás**: [LibreDWG](https://github.com/LibreDWG/libredwg) WebAssembly-re fordítva (GPL-3.0-or-later, `@mlightcad/libredwg-web` csomaggal); licenc: [LICENSES/GPL-3.0.txt](./LICENSES/GPL-3.0.txt), lásd [NOTICE](./NOTICE)
 - **Asztali és Offline réteg**: Electron + `electron-builder` + `vite-plugin-pwa` (Workbox)
