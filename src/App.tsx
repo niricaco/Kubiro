@@ -2100,6 +2100,7 @@ export default function App() {
                 }}
                 sectionPlanes={sectionPlanes}
                 sectionBoundsByAxis={sectionBoundsByAxis}
+                unitSystem={unitSystem}
                 onToggleSectionAxis={(axis) => {
                   setSectionPlanes((prev) => {
                     const nextEnabled = !prev[axis].enabled;

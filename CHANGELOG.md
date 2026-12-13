@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.26.2] - 2026-12-13
+
+- **Section box and plane labels follow the unit setting.** The sliders show values in the chosen unit (m, cm, mm, ft or in) instead of always metres.
+
 ## [1.26.1] - 2026-12-13
 
 ### Fixed
