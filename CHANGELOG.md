@@ -7,6 +7,11 @@
 ### Added
 - Box selection: Shift + drag in the select tool draws a rectangle. Left-to-right selects what lies fully inside, right-to-left everything the rectangle touches; Ctrl adds to the selection. A bar offers Hide, Isolate, hide/keep only the selected elements' layers, Clear and Show all. Works for every format.
 
+## [1.34.1] - 2026-12-13
+
+### Fixed
+- Exploded view: selecting an element no longer rewrites every instance of every model (it only moves the selection outline), so clicking stays fast on large models.
+
 ## [1.34.0] - 2026-12-13
 
 ### Added

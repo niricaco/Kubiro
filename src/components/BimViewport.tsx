@@ -3421,9 +3421,26 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       b.boundingSphere = null;
     }
     ref.edgeGroup.visible = t === 0;
-    const sel = selectedElementId ? models.flatMap((m) => [...m.elements.values()]).find((e) => e.id === selectedElementId) : null;
-    ref.selectionGroup.position.y = sel ? (offsets.get(sel.storeyName) ?? 0) : 0;
     ref.requestRender();
+  }, [explode, models]);
+
+  // The selection outline follows its level in the exploded view (kept apart so a click does not rewrite every instance).
+  useEffect(() => {
+    const ref = sceneRefs.current;
+    if (!ref) return;
+    let y = 0;
+    if (selectedElementId && (explode ?? 0) > 0) {
+      const cut = selectedElementId.lastIndexOf(':');
+      const model = models.find((m) => m.id === selectedElementId.slice(0, cut));
+      const el =
+        model?.elements.get(Number(selectedElementId.slice(cut + 1))) ??
+        (model ? [...model.elements.values()].find((e) => e.id === selectedElementId) : undefined);
+      y = el ? (explodeOffsets.current.get(el.storeyName) ?? 0) : 0;
+    }
+    if (ref.selectionGroup.position.y !== y) {
+      ref.selectionGroup.position.y = y;
+      ref.requestRender();
+    }
   }, [explode, models, selectedElementId]);
 
   // Switching the measure kind or leaving the measure tool drops a half-finished measurement.
