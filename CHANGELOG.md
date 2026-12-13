@@ -7,6 +7,11 @@
 ### Added
 - Fly-through: in the Views tab, play / previous / next fly the camera through the saved viewpoints or the BCF issues that have a viewpoint, with an adjustable pause per stop. Works for every format.
 
+## [1.35.1] - 2026-12-13
+
+### Fixed
+- Tree panel: expanded rows stay open when you switch sidebar tabs, and levels are sorted bottom-up by storey elevation (falling back to the lowest element height), not by name.
+
 ## [1.35.0] - 2026-12-13
 
 ### Added

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { ChevronDown, ChevronRight, Eye, EyeOff } from 'lucide-react';
 import type { IfcElementRecord, LoadedIfcModel } from '../types/bim';
 import { useTranslation } from '../i18n/useTranslation';
@@ -12,6 +12,9 @@ interface TreePanelProps {
   onToggleModel: (modelId: string) => void;
   onToggleStorey: (name: string) => void;
   onToggleType: (ifcType: string) => void;
+  /** Expanded rows, owned by the parent so they survive switching sidebar tabs. */
+  openKeys?: Set<string>;
+  onOpenKeysChange?: Dispatch<SetStateAction<Set<string>>>;
 }
 
 const MAX_ROWS = 300;
@@ -19,6 +22,8 @@ const MAX_ROWS = 300;
 interface LevelNode {
   name: string;
   count: number;
+  /** Lowest world Z of the level's elements; used when the model has no storey elevation. */
+  minZ: number;
   categories: Map<string, IfcElementRecord[]>;
 }
 
@@ -32,9 +37,13 @@ export function TreePanel({
   onToggleModel,
   onToggleStorey,
   onToggleType,
+  openKeys,
+  onOpenKeysChange,
 }: TreePanelProps) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState<Set<string>>(new Set());
+  const [localOpen, setLocalOpen] = useState<Set<string>>(new Set());
+  const open = openKeys ?? localOpen;
+  const setOpen = onOpenKeysChange ?? setLocalOpen;
   const [shown, setShown] = useState<Record<string, number>>({});
   const toggle = (key: string) =>
     setOpen((prev) => {
@@ -51,15 +60,22 @@ export function TreePanel({
         for (const el of m.elements.values()) {
           let lv = levels.get(el.storeyName);
           if (!lv) {
-            lv = { name: el.storeyName, count: 0, categories: new Map() };
+            lv = { name: el.storeyName, count: 0, minZ: Infinity, categories: new Map() };
             levels.set(el.storeyName, lv);
           }
           lv.count += 1;
+          if (!el.worldBox.isEmpty()) lv.minZ = Math.min(lv.minZ, el.worldBox.min.z);
           const arr = lv.categories.get(el.ifcType);
           if (arr) arr.push(el);
           else lv.categories.set(el.ifcType, [el]);
         }
-        return { model: m, levels: [...levels.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })) };
+        // Levels go bottom-up: IFC storey elevation first, otherwise the lowest element height.
+        const elevByName = new Map((m.storeys ?? []).map((s) => [s.name, s.elevation]));
+        const heightOf = (lv: LevelNode) => elevByName.get(lv.name) ?? lv.minZ;
+        const sorted = [...levels.values()].sort(
+          (a, b) => heightOf(a) - heightOf(b) || a.name.localeCompare(b.name, undefined, { numeric: true }),
+        );
+        return { model: m, levels: sorted };
       }),
     [models],
   );
