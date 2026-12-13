@@ -158,7 +158,16 @@ export interface MeasurementRecord {
   dy: number;
   dz: number;
   label: string;
+  /** Absent = classic two-point distance. */
+  kind?: MeasureKind;
+  /** All picked points for 'angle' (A, vertex, C) and 'area' (polygon corners). */
+  points?: [number, number, number][];
+  angleDeg?: number;
+  /** Square metres. */
+  area?: number;
 }
+
+export type MeasureKind = 'distance' | 'angle' | 'area';
 
 export type ClashSeverity = 'hard' | 'clearance';
 export type ClashStatus = 'open' | 'approved' | 'fix';

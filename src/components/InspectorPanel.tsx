@@ -37,6 +37,7 @@ import {
 import { ClashTargetFilter } from '../engine/clashDetection';
 import { getIfcCategoryLabel } from '../utils/ifcCategories';
 import { formatDistance } from './BimViewport';
+import { formatAngle, formatArea, polygonPerimeter } from '../utils/measureMath';
 import { IMPERIAL_UNITS, METRIC_UNITS, isImperial } from '../utils/units';
 import { useTranslation } from '../i18n/useTranslation';
 
@@ -536,7 +537,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                     {m.drawingScale && onRescaleModel && (
                       <ScaleControl
                         ratio={m.drawingScale.ratio}
-                        lastMeasured={measurements.length > 0 ? measurements[measurements.length - 1].distance : null}
+                        lastMeasured={(() => { const d = measurements.filter((x) => !x.kind || x.kind === 'distance'); return d.length > 0 ? d[d.length - 1].distance : null; })()}
                         unit={unitSystem}
                         onApply={(r) => onRescaleModel(m.id, r)}
                         onOpenAsDocument={onOpenModelAsDocument ? () => onOpenModelAsDocument(m.id) : undefined}
@@ -1395,12 +1396,26 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                     >
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-sky-300 font-mono tabular-nums">
-                          M-{i + 1} · {formatDistance(m.distance, unitSystem)}
+                          M-{i + 1} ·{' '}
+                          {m.kind === 'angle'
+                            ? formatAngle(m.angleDeg ?? 0)
+                            : m.kind === 'area'
+                              ? formatArea(m.area ?? 0, unitSystem)
+                              : formatDistance(m.distance, unitSystem)}
                         </div>
                         <div className="text-[11px] text-slate-400 font-mono tabular-nums mt-0.5">
-                          ΔX {formatDistance(m.dx, unitSystem)} · ΔY{' '}
-                          {formatDistance(m.dy, unitSystem)} · ΔZ{' '}
-                          {formatDistance(m.dz, unitSystem)}
+                          {m.kind === 'angle' ? (
+                            <>{t.viewport.measureAngle}</>
+                          ) : m.kind === 'area' ? (
+                            <>
+                              {t.viewport.measureArea} · {m.points?.length ?? 0} pts · ⌀ {formatDistance(m.points ? polygonPerimeter(m.points) : 0, unitSystem)}
+                            </>
+                          ) : (
+                            <>
+                              ΔX {formatDistance(m.dx, unitSystem)} · ΔY {formatDistance(m.dy, unitSystem)} · ΔZ{' '}
+                              {formatDistance(m.dz, unitSystem)}
+                            </>
+                          )}
                         </div>
                       </div>
                       <button

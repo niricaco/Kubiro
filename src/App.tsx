@@ -22,6 +22,7 @@ import { parseIfcFile, ParseProgressInfo } from './engine/ifcParser';
 import { parseMeshFile } from './engine/meshParser';
 import { parseCadFile } from './engine/cadParser';
 import { isImperial, readUnitSystem, writeUnitSystem } from './utils/units';
+import { formatAngle, formatArea } from './utils/measureMath';
 import { classifyPdf, parsePdfFile } from './engine/pdfParser';
 import { IssuesPanel, type IssueForm } from './components/IssuesPanel';
 import { buildBcfZip, newGuid, parseBcfZip, type BcfComponent, type BcfTopic, type BcfVersion, type BcfViewpointData, type V3 } from './engine/bcf';
@@ -34,6 +35,7 @@ import { rvtToIfc, RvtNoGeometryError, RvtUnreadableError, type RvtInfo } from '
 import { buildSampleIfcModels } from './engine/sampleIfcModels';
 import {
   ActiveTool,
+  MeasureKind,
   CameraPreset,
   ClashRecord,
   ClashStatus,
@@ -141,6 +143,7 @@ export default function App() {
   const [walkSpeed, setWalkSpeed] = useState(initialStateRef.current?.walkSpeed ?? 6);
   const [pointerLocked, setPointerLocked] = useState(false);
   const [activeTool, setActiveTool] = useState<ActiveTool>('select');
+  const [measureKind, setMeasureKind] = useState<MeasureKind>('distance');
   const [axisAligned, setAxisAligned] = useState(false);
   // Document panel (text PDFs next to the 3D view)
   const [docs, setDocs] = useState<DocItem[]>([]);
@@ -1594,7 +1597,12 @@ export default function App() {
         {
           ...m,
           id,
-          label: formatDistance(m.distance, unitSystem),
+          label:
+            m.kind === 'angle'
+              ? formatAngle(m.angleDeg ?? 0)
+              : m.kind === 'area'
+                ? formatArea(m.area ?? 0, unitSystem)
+                : formatDistance(m.distance, unitSystem),
         },
       ]);
       // one measurement per activation: back to selection (M starts the next one)
@@ -1605,7 +1613,9 @@ export default function App() {
 
   const handleFocusMeasurement = (m: MeasurementRecord) => {
     // fly to the measurement without turning the camera, and flash it in the viewport
-    const box = new THREE.Box3().setFromPoints([new THREE.Vector3(...m.p1), new THREE.Vector3(...m.p2)]);
+    const box = new THREE.Box3().setFromPoints(
+      (m.points && m.points.length >= 3 ? m.points : [m.p1, m.p2]).map((q) => new THREE.Vector3(q[0], q[1], q[2])),
+    );
     issueCameraCommand({ type: 'focus-measurement', box });
     setFlashMeasure({ id: m.id, n: Date.now() });
     window.setTimeout(() => setFlashMeasure((f) => (f && f.id === m.id ? null : f)), 2200);
@@ -2081,6 +2091,7 @@ export default function App() {
             hiddenStoreys={hiddenStoreys}
             navMode={navMode}
             activeTool={activeTool}
+            measureKind={measureKind}
             walkSpeed={walkSpeed}
             unitSystem={unitSystem}
             bgColor={bgColor}
@@ -2217,6 +2228,8 @@ export default function App() {
                 onChangeWalkSpeed={setWalkSpeed}
                 activeTool={activeTool}
                 onChangeTool={setActiveTool}
+                measureKind={measureKind}
+                onChangeMeasureKind={setMeasureKind}
                 bgColor={bgColor}
                 onChangeBgColor={handleChangeBgColor}
                 showEdges={showEdges}

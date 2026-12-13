@@ -18,7 +18,7 @@ import {
   Ruler,
   Scissors,
 } from 'lucide-react';
-import { ActiveTool, CameraPreset, NavMode, SectionAxis, SectionBoxState, SectionPlanesState, UnitSystem } from '../types/bim';
+import { ActiveTool, MeasureKind, CameraPreset, NavMode, SectionAxis, SectionBoxState, SectionPlanesState, UnitSystem } from '../types/bim';
 import { useTranslation } from '../i18n/useTranslation';
 import { formatDistance } from '../utils/units';
 
@@ -31,6 +31,8 @@ export interface BottomDockProps {
   onChangeWalkSpeed: (speed: number) => void;
   activeTool: ActiveTool;
   onChangeTool: (tool: ActiveTool) => void;
+  measureKind: MeasureKind;
+  onChangeMeasureKind: (k: MeasureKind) => void;
   bgColor: string;
   onChangeBgColor: (hex: string) => void;
   showEdges: boolean;
@@ -70,6 +72,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   walkSpeed,
   onChangeWalkSpeed,
   activeTool,
+  measureKind,
+  onChangeMeasureKind,
   onChangeTool,
   bgColor,
   onChangeBgColor,
@@ -381,6 +385,21 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 <Ruler className="w-3.5 h-3.5" />
                 <span>{t.viewport.measure}</span>
               </button>
+              {activeTool === 'measure' &&
+                (['distance', 'angle', 'area'] as const).map((k) => (
+                  <button
+                    key={k}
+                    data-testid={`measure-kind-${k}`}
+                    aria-pressed={measureKind === k}
+                    onClick={() => onChangeMeasureKind(k)}
+                    title={k === 'angle' ? t.viewport.measureAngleHint : k === 'area' ? t.viewport.measureAreaHint : undefined}
+                    className={`px-2 py-1.5 pointer-coarse:px-3 pointer-coarse:py-3 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
+                      measureKind === k ? 'bg-sky-500/25 text-sky-200' : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {k === 'distance' ? t.viewport.measureDistance : k === 'angle' ? t.viewport.measureAngle : t.viewport.measureArea}
+                  </button>
+                ))}
             </div>
 
             {/* Display Modes */}

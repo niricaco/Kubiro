@@ -115,6 +115,40 @@ test("measure tool records a measurement", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("measure tool records an angle and an area", async ({ page }) => {
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({
+    timeout: 20_000,
+  });
+  await page.waitForTimeout(1500);
+  const b = await canvasBox(page);
+  const click = async (fx: number, fy: number) => {
+    const x = b.x + b.width * fx;
+    const y = b.y + b.height * fy;
+    await page.mouse.move(x, y);
+    await page.waitForTimeout(250);
+    await page.mouse.click(x, y);
+    await page.waitForTimeout(250);
+  };
+  // angle: three clicks
+  await main(page).getByRole("button", { name: "Measure", exact: true }).click();
+  await page.getByTestId("measure-kind-angle").click();
+  await click(0.42, 0.5);
+  await click(0.5, 0.45);
+  await click(0.58, 0.52);
+  await page.getByRole("button", { name: "Measurements", exact: true }).click();
+  await expect(page.getByText(/M-1 · \d+\.\d°/)).toBeVisible();
+  // area: four corners, Enter closes
+  await main(page).getByRole("button", { name: "Measure", exact: true }).click();
+  await page.getByTestId("measure-kind-area").click();
+  await click(0.42, 0.45);
+  await click(0.58, 0.45);
+  await click(0.58, 0.56);
+  await click(0.42, 0.56);
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/M-2 · [\d.,]+ (m²|cm²|mm²)/)).toBeVisible();
+});
+
 test("section plane clips the model so it can no longer be picked", async ({
   page,
 }) => {

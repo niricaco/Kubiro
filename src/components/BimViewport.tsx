@@ -4,6 +4,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { formatDistance } from '../utils/units';
+import { angleAt, polygonArea, polygonCentroid, polygonPerimeter } from '../utils/measureMath';
 import { buildClipPlane } from '../utils/clipping';
 import { EdgeBudget, edgeCaps, shouldBuildMeshEdges, sortLargestFirst } from '../utils/edgePlan';
 import { resolveInstanceColor } from '../utils/colorDecision';
@@ -23,6 +24,7 @@ import {
   IfcElementRecord,
   LoadedIfcModel,
   MeasurementRecord,
+  MeasureKind,
   ModelBatchEntry,
   NavMode,
   SectionBoxState,
@@ -79,6 +81,7 @@ interface BimViewportProps {
   showCoords?: boolean;
   /** Parallel projection (a very narrow field of view from far away: every tool keeps working). */
   orthoMode?: boolean;
+  measureKind?: MeasureKind;
   onCursorCoords?: (c: { x: number; y: number; z: number; modelId: string | null } | null) => void;
   onChangeSectionBox?: (box: SectionBoxState) => void;
   /** Element ids (`modelId:expressID`) found by the property search: highlighted, or isolated when focusIsolate is set. */
@@ -313,6 +316,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   onChangeSectionBox,
   showCoords,
   orthoMode,
+  measureKind,
   onCursorCoords,
   focusIds,
   focusIsolate,
@@ -384,6 +388,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     onChangeSectionBox,
     showCoords,
     orthoMode,
+  measureKind,
     onCursorCoords,
     focusIds,
     focusIsolate,
@@ -418,6 +423,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     onChangeSectionBox,
     showCoords,
     orthoMode,
+  measureKind,
     onCursorCoords,
     focusIds,
     focusIsolate,
@@ -453,6 +459,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     pendingMarker: THREE.Group;
     previewLine: THREE.Line;
     pendingPoint: THREE.Vector3 | null;
+    multiPts: THREE.Vector3[];
+    multiLine: THREE.Line;
     hoverPoint: THREE.Vector3 | null;
     transition: {
       active: boolean;
@@ -770,6 +778,16 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     previewLine.visible = false;
     scene.add(previewLine);
 
+    // Multi-point measurements (angle / area): the polyline of the points placed so far (+ closing edge for area).
+    const multiLine = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+      new THREE.LineBasicMaterial({ color: 0x38bdf8, depthTest: false, transparent: true }),
+    );
+    multiLine.renderOrder = 997;
+    multiLine.visible = false;
+    multiLine.frustumCulled = false;
+    scene.add(multiLine);
+
     const edgeMat = new THREE.LineBasicMaterial({
       color: 0x1a1a1a,
       transparent: false,
@@ -1017,6 +1035,21 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         camDist: number; hovered: boolean; w: number; h: number; world: THREE.Vector3;
       }[] = [];
       for (const m of s.measurements) {
+        if (m.points && m.points.length >= 3 && (m.kind === 'angle' || m.kind === 'area')) {
+          const anchorArr = m.kind === 'angle' ? m.points[1] : polygonCentroid(m.points);
+          const anchor = new THREE.Vector3(anchorArr[0], anchorArr[1], anchorArr[2]);
+          const ap = projectPoint(anchor);
+          if (!ap) continue;
+          const hov = !!ptr && Math.hypot(ptr.x - ap.x, ptr.y - ap.y) < 40;
+          const hovered2 = hov || flashRef.current?.id === m.id;
+          if (!shouldShowLabel({ hovered: hovered2, showLabels: s.showMeasureLabels, lineLengthPx: 999 })) continue;
+          cands.push({
+            id: m.id, x: ap.x, y: ap.y, text: m.label,
+            camDist: anchor.distanceTo(camera.position), hovered: hovered2, world: anchor,
+            w: m.label.length * 7.5 + 22, h: 24,
+          });
+          continue;
+        }
         const a = projectPoint(new THREE.Vector3(m.p1[0], m.p1[1], m.p1[2]));
         const b = projectPoint(new THREE.Vector3(m.p2[0], m.p2[1], m.p2[2]));
         if (!a || !b) continue;
@@ -1610,6 +1643,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       pendingMarker,
       previewLine,
       pendingPoint: null,
+      multiPts: [],
+      multiLine,
       hoverPoint: null,
       transition,
       walkYaw: euler.y,
@@ -1650,14 +1685,17 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Alt') altDown = true;
       if (isTextInputFocused()) return;
+      if ((e.code === 'Enter' || e.code === 'NumpadEnter') && stateRef.current.activeTool === 'measure' && s_kind() === 'area' && (sceneRefs.current?.multiPts.length ?? 0) >= 3) {
+        e.preventDefault();
+        finishMulti();
+        return;
+      }
       if (e.code === 'Escape') {
         // CAD-style: first Esc cancels a pending measurement / FPS lock, next Esc deselects.
         const ref = sceneRefs.current;
         let cancelled = false;
         if (ref && ref.pendingPoint) {
-          ref.pendingPoint = null;
-          ref.pendingMarker.visible = false;
-          ref.previewLine.visible = false;
+          resetMeasureInput();
           requestRender();
           updateProjectedLabels();
           cancelled = true;
@@ -2162,6 +2200,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             arr.needsUpdate = true;
             ref.previewLine.computeLineDistances();
             ref.previewLine.visible = true;
+            if (ref.multiPts.length > 0) syncMultiLine(res.point);
           }
         } else {
           ref.hoverPoint = null;
@@ -2177,6 +2216,51 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         setSnapKind('none');
         requestRender();
       }
+    };
+
+    const resetMeasureInput = () => {
+      const r = sceneRefs.current;
+      if (!r) return;
+      r.pendingPoint = null;
+      r.multiPts = [];
+      r.multiLine.visible = false;
+      r.pendingMarker.visible = false;
+      r.previewLine.visible = false;
+    };
+    const syncMultiLine = (hover?: THREE.Vector3 | null) => {
+      const r = sceneRefs.current;
+      if (!r) return;
+      const pts = r.multiPts.slice();
+      if (hover && pts.length > 0) pts.push(hover);
+      if (s_kind() === 'area' && pts.length >= 3) pts.push(pts[0]);
+      if (pts.length < 2) {
+        r.multiLine.visible = false;
+        return;
+      }
+      r.multiLine.geometry.dispose();
+      r.multiLine.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+      r.multiLine.visible = true;
+    };
+    const s_kind = () => stateRef.current.measureKind ?? 'distance';
+    const finishMulti = () => {
+      const r = sceneRefs.current;
+      if (!r) return;
+      const kind = s_kind();
+      const pts = r.multiPts.map((v) => [v.x, v.y, v.z] as [number, number, number]);
+      if (kind === 'angle' && pts.length === 3) {
+        stateRef.current.onAddMeasurement({
+          kind: 'angle', points: pts, p1: pts[0], p2: pts[1], angleDeg: angleAt(pts[0], pts[1], pts[2]),
+          distance: 0, dx: 0, dy: 0, dz: 0,
+        });
+      } else if (kind === 'area' && pts.length >= 3) {
+        stateRef.current.onAddMeasurement({
+          kind: 'area', points: pts, p1: pts[0], p2: pts[1], area: polygonArea(pts),
+          distance: polygonPerimeter(pts), dx: 0, dy: 0, dz: 0,
+        });
+      }
+      resetMeasureInput();
+      r.requestRender();
+      updateProjectedLabels();
     };
 
     const onPointerUp = (e: PointerEvent) => {
@@ -2218,9 +2302,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       }
 
       if (e.button === 2 && s.activeTool === 'measure' && ref.pendingPoint) {
-        ref.pendingPoint = null;
-        ref.pendingMarker.visible = false;
-        ref.previewLine.visible = false;
+        resetMeasureInput();
         requestRender();
         updateProjectedLabels();
         return;
@@ -2253,16 +2335,20 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         let bestId: string | null = null;
         let bestD = 9;
         for (const m of s.measurements) {
-          const a = toPx(m.p1);
-          const b = toPx(m.p2);
-          if (!a || !b) continue;
-          const abx = b.x - a.x, aby = b.y - a.y;
-          const l2 = abx * abx + aby * aby;
-          const tt = l2 > 0 ? Math.max(0, Math.min(1, ((e.clientX - a.x) * abx + (e.clientY - a.y) * aby) / l2)) : 0;
-          const d = Math.hypot(e.clientX - (a.x + abx * tt), e.clientY - (a.y + aby * tt));
-          if (d < bestD) {
-            bestD = d;
-            bestId = m.id;
+          const pts = m.points && m.points.length >= 3 ? m.points : [m.p1, m.p2];
+          const nSeg = m.kind === 'area' ? pts.length : pts.length - 1;
+          for (let i = 0; i < nSeg; i++) {
+            const a = toPx(pts[i]);
+            const b = toPx(pts[(i + 1) % pts.length]);
+            if (!a || !b) continue;
+            const abx = b.x - a.x, aby = b.y - a.y;
+            const l2 = abx * abx + aby * aby;
+            const tt = l2 > 0 ? Math.max(0, Math.min(1, ((e.clientX - a.x) * abx + (e.clientY - a.y) * aby) / l2)) : 0;
+            const d = Math.hypot(e.clientX - (a.x + abx * tt), e.clientY - (a.y + aby * tt));
+            if (d < bestD) {
+              bestD = d;
+              bestId = m.id;
+            }
           }
         }
         if (bestId) {
@@ -2274,6 +2360,41 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       if (s.activeTool === 'measure') {
         const res = measureSnap(e.clientX, e.clientY);
         if (!res) return;
+
+        const mk = s_kind();
+        if (mk !== 'distance') {
+          const pt = res.point.clone();
+          const first = ref.multiPts[0];
+          if (mk === 'area' && ref.multiPts.length >= 3 && first) {
+            // closing: click on (or very near on screen) the first point
+            const rect = renderer.domElement.getBoundingClientRect();
+            const f = first.clone().project(camera);
+            const fx = rect.left + ((f.x + 1) / 2) * rect.width;
+            const fy = rect.top + ((1 - f.y) / 2) * rect.height;
+            if (Math.hypot(e.clientX - fx, e.clientY - fy) < 12) {
+              finishMulti();
+              return;
+            }
+          }
+          const last = ref.multiPts[ref.multiPts.length - 1];
+          if (last && last.distanceTo(pt) < 1e-4) {
+            // a double-click adds the same point twice: treat the repeat as "finish" for areas
+            if (mk === 'area' && ref.multiPts.length >= 3) finishMulti();
+            return;
+          }
+          ref.multiPts.push(pt);
+          ref.pendingPoint = pt.clone();
+          ref.pendingMarker.position.copy(pt);
+          ref.pendingMarker.visible = true;
+          syncMultiLine(null);
+          if (mk === 'angle' && ref.multiPts.length === 3) {
+            finishMulti();
+            return;
+          }
+          requestRender();
+          updateProjectedLabels();
+          return;
+        }
 
         if (!ref.pendingPoint) {
           ref.pendingPoint = res.point.clone();
@@ -3149,6 +3270,18 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [edgeKey, hiddenTypes, hiddenStoreys, showEdges, isolateClashes, clashes, focusIds, focusIsolate]);
 
+  // Switching the measure kind or leaving the measure tool drops a half-finished measurement.
+  useEffect(() => {
+    const r = sceneRefs.current;
+    if (!r) return;
+    r.pendingPoint = null;
+    r.multiPts = [];
+    r.multiLine.visible = false;
+    r.pendingMarker.visible = false;
+    r.previewLine.visible = false;
+    r.requestRender();
+  }, [measureKind, activeTool]);
+
   // Sync persistent 3D measurement lines & markers
   useEffect(() => {
     const ref = sceneRefs.current;
@@ -3181,6 +3314,26 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     };
 
     for (const m of measurements) {
+      if (m.points && m.points.length >= 3 && (m.kind === 'angle' || m.kind === 'area')) {
+        const vs = m.points.map((q) => new THREE.Vector3(q[0], q[1], q[2]));
+        const seg: number[] = [];
+        const n = m.kind === 'area' ? vs.length : vs.length - 1;
+        for (let i = 0; i < n; i++) {
+          const a = vs[i];
+          const b = vs[(i + 1) % vs.length];
+          seg.push(a.x, a.y, a.z, b.x, b.y, b.z);
+        }
+        addInverseLine(ref.measureGroup, new LineSegmentsGeometry().setPositions(seg), 980, 3);
+        const crossG = new LineSegmentsGeometry().setPositions([-1, 0, 0, 1, 0, 0, 0, -1, 0, 0, 1, 0]);
+        for (const pt of vs) {
+          const cross = new THREE.Group();
+          cross.position.copy(pt);
+          cross.userData.screenPx = 7;
+          addInverseLine(cross, crossG, 982, 3);
+          ref.measureGroup.add(cross);
+        }
+        continue;
+      }
       const v1 = new THREE.Vector3(...m.p1);
       const v2 = new THREE.Vector3(...m.p2);
 

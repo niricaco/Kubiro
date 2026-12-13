@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.30.0] - 2026-12-13
+
+### Added
+- Angle measurement (three clicks: point, vertex, point) and area measurement (polygon corners; close by clicking the first point, double-click or Enter) in the Measure tool, shown in 3D, in the labels and in the Measure tab. Works for every format; areas follow the unit setting.
+
 ## [1.29.0] - 2026-12-13
 
 ### Added
