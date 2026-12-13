@@ -298,6 +298,7 @@ export const hu = {
     rvtNotRevit: 'A(z) "{file}" nem olvasható Revit projektfájl. Kérlek exportálj helyette IFC-t a Revitből.',
     rvtFailed: 'A(z) "{file}" Revit fájlt nem sikerült dekódolni (az .rvt import béta). Kérlek exportálj helyette IFC-t a Revitből; a teljes Revit-támogatást később a Kubiro Cloud adja.',
     pointCloudEmpty: 'A(z) "{file}" pontfelhőben nincs megjeleníthető pont.',
+    pointCloudUnits: 'A(z) "{file}" hosszegysége: {unit}; méterre átváltva.',
     pointCloudThinned: 'A(z) "{file}" {shown} pontja látszik a(z) {total}-ból (egyenletesen ritkítva, hogy a megjelenítő gyors maradjon).',
     proprietaryFormat: 'Ez a zárt formátum nem nyitható meg helyben. Kérlek exportálj IFC-t (vagy FBX-et) a tervező szoftverből.',
     gltfExternal: 'Ez a .gltf fájl külső fájlokra (.bin vagy textúrák) hivatkozik, amelyek önálló módban nem érhetők el. Kérlek használj önálló .glb fájlt helyette.',

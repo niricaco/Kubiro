@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [1.22.2] - 2026-12-13
+
+### Changed
+- LAS/LAZ: length units declared in the file (feet, US survey feet) are read and converted to metres; the notice says so.
+- The Files tab counts point clouds in "points", not "elems".
+- Notices that are not errors (thinned-out point cloud, unit conversion, drawing remarks) show in a blue info box instead of the red error box.
+- README (EN/HU): new Supported formats table, refreshed feature list and a Demo section with a placeholder for screenshots.
+
 ## [1.22.1] - 2026-12-13
 
 ### Fixed

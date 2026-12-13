@@ -298,6 +298,7 @@ export const en = {
     rvtNotRevit: '"{file}" is not a readable Revit project file. Please export IFC from Revit instead.',
     rvtFailed: 'The Revit file "{file}" could not be decoded (the .rvt import is a beta). Please export IFC from Revit instead; Kubiro Cloud will offer full Revit support later.',
     pointCloudEmpty: 'Point cloud "{file}" has no points to show.',
+    pointCloudUnits: '"{file}" is in {unit}; converted to metres.',
     pointCloudThinned: 'Showing {shown} of {total} points of "{file}" (thinned out evenly to keep the viewer fast).',
     proprietaryFormat: 'This proprietary format can\'t be opened locally. Please export IFC (or FBX) from the authoring tool.',
     gltfExternal: 'This .gltf file references external files (.bin or textures) that cannot be resolved in standalone mode. Please open a self-contained .glb file instead.',

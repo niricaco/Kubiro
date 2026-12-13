@@ -48,9 +48,39 @@ A kész indítófájlok a **[GitHub Releases](https://github.com/niricaco/Kubiro
 
 ---
 
+## Demó
+
+<!-- A képernyőképeket és a rövid GIF-et kézzel kell ide beilleszteni (szándékosan nem generáljuk és nem commitoljuk automatikusan).
+     Javaslat: docs/images/overview.png, docs/images/point-cloud.png, docs/images/clash.gif -->
+
+*Ide kerülnek a képernyőképek és a demó GIF.* Addig próbáld ki az [élő változatot](https://niricaco.github.io/Kubiro/), és nyomd meg a **Minta projekt betöltése** gombot.
+
+---
+
+## Támogatott formátumok
+
+Minden **helyben, a böngészőben** fut (semmi sem töltődik fel). A nehéz értelmezők csak az adott fájl megnyitásakor töltődnek be.
+
+| Csoport | Formátumok | Megjegyzés |
+| :--- | :--- | :--- |
+| BIM | `.ifc` (IFC2X3, IFC4, IFC4X3) | Tulajdonságok, szintek, kategóriák. |
+| BIM | `.rvt` (**béta**) | Revit 2023–2025 geometria, ahol dekódolható ([rvt-rs](https://github.com/DrunkOnJava/rvt-rs)); különben érthető üzenet. A Revitből exportált IFC továbbra is a jobb út. |
+| CAD rajzok | `.dwg`, `.dxf` | Rétegek, szöveg, méretvonal, blokk-attribútumok (LibreDWG, GPL-3.0-or-later). |
+| CAD testek | `.step`/`.stp`, `.iges`/`.igs`, `.brep` | Open CASCADE (occt-import-js). |
+| Hálók | `.gltf`/`.glb`, `.obj`, `.stl`, `.fbx`, `.3mf`, `.dae`, `.ply`, `.3ds`, `.wrl`/`.vrml`, `.skp` | SketchUp: OpenSKP. |
+| 2D | `.pdf` (vektoros rajz, szken, szöveges dokumentum), `.svg` | PDF méretarány-kalibráció; a szöveges PDF jobb oldali dokumentum-panelben nyílik. |
+| Pontfelhők | `.las`, `.laz`, `.xyz`, `.pts`, `.pcd`, `.ply` (csak pontok) | Pontméret, színezés RGB / intenzitás / magasság / osztályozás szerint; a LAS osztályok rétegek; a nagy fájlok egyenletesen ritkítva (max. 6 millió pont); a láb méterre átváltva. |
+| Észrevételek | `.bcfzip` (BCF 2.1 / 3.0) | Import és export minden fenti formátumhoz. |
+
+Egyelőre nem támogatott: `.nwd`/`.nwc` és E57 pontfelhő. Képek referencialapként: tervezett.
+
+Minden nézegető-funkció (kijelölés, tulajdonságok, rétegek, mérés snappel, metszősíkok, zoom extents, BCF) minden formátumnál ugyanúgy működik.
+
+---
+
 ## Főbb funkciók
 
-- **Többformátumú 3D és BIM betöltés**: `.ifc`, `.gltf`/`.glb`, `.obj`, `.stl`, `.fbx`, `.3mf`, `.dae`, `.ply`, `.3ds`, `.wrl`, `.svg`, pontfelhők (`.las`, `.laz`, `.xyz`, `.pts`, `.pcd`, pontos `.ply`), `.step`/`.stp`, `.iges`/`.igs`, `.brep`, `.pdf` (vektoros rajzok és szkennek) modellek, SketchUp (`.skp`), Revit (`.rvt`, béta: Revit 2023–2025 geometria, ahol dekódolható; a Revitből exportált IFC továbbra is a jobb út) és 2D/3D vonalas rajzok (`.dwg`, `.dxf`) megnyitása Drag & Drop módszerrel, közös koordináta-rendszerbe igazítva (zárt formátumok, pl. `.nwd` esetén exportálási javaslattal). A rajzokat helyben, Web Workerben olvassa be; a CAD rétegek a Rétegek panelen jelennek meg. A szöveg, pont, sraffozás-körvonal, méretvonal és blokk-attribútum megjelenik; az ACIS testek, wipeoutok, multileaderek és harmadik fél bővítményeinek egyedi (proxy) objektumai egyelőre nem.
+- **Többformátumú 3D és BIM betöltés** húzással, közös koordináta-rendszerbe igazítva: lásd [Támogatott formátumok](#támogatott-formátumok). A rajzokat és a nehéz formátumokat helyben, Web Workerben olvassa be; a CAD rétegek a Rétegek panelen jelennek meg.
 - **Modellkezelés**: Egyes fájlok külön ki/bekapcsolása, izolálása, átlátszóságának állítása (`10–100%`) és szakági színezése.
 - **WASD & Orbit navigáció**:
   - **Orbit mód**: Szabad körbeforgatás egérrel + **WASD / nyilak** és **Q/E** (fel-le), `Shift` gyorsítással.
@@ -60,6 +90,11 @@ A kész indítófájlok a **[GitHub Releases](https://github.com/niricaco/Kubiro
 - **Mentett nézőpontok**: kamera, metszősíkok és láthatóság elmentése névvel, visszaállítása; JSON export/import.
 - **Valós 3D Ütközésvizsgálat**: Modellek vagy saját csoportok közötti geometriai átfedés- és védőtávolság-vizsgálat (párosítási mátrix, menthető szabályok, gyors „modellek 1-1 ben” mód) (háromszög-háromszög szintű szűréssel), 3D kiemeléssel, fókuszálással, státuszkezeléssel és **CSV exporttal**.
 - **BIM tulajdonságvizsgáló & metszősík**: Kattintással megtekinthető IFC PropertySet-ek, CAD kontúrélek, Röntgen (átlátszó) mód és valós idejű vízszintes metszősík.
+- **BCF észrevételek (ingyenes)**: észrevétel létrehozása az aktuális nézetből (kamera, metszősíkok, kijelölt objektum, pillanatkép), megjegyzések, státusz és prioritás, visszaugrás a nézetre, `.bcfzip` export/import (BCF 2.1 / 3.0).
+- **Pontfelhők**: LAS/LAZ/XYZ/PTS/PCD színmódokkal, pontméret-szabályzóval és pontra snappeléssel.
+- **PDF és dokumentumok**: vektoros PDF mérhető rajzként (méretarány-kalibráció), szöveges PDF oldalpanelben, kereséssel.
+- **Nézet-iránytű és nézetkocka**, forgatászár, merőleges „Felülnézet" igazítás, böngészőfülenként mentett nézetek.
+- **Angol és magyar felület**, offline PWA-ként vagy asztali appként telepíthető.
 - **Beépített 3 szakági minta projekt**: Azonnali kipróbálás 3 valós IFC2X3 modellel (szándékos gépészeti-szerkezeti ütközésekkel).
 
 ---

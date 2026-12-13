@@ -93,6 +93,7 @@ export default function App() {
     percent: 12,
   });
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
 
@@ -446,7 +447,7 @@ export default function App() {
             );
             model = res.model;
             modelOffset = res.modelOffset;
-            if (res.notice) setErrorMsg(res.notice);
+            if (res.notice) setInfoMsg(res.notice);
           } else if (lowerName.endsWith('.dwg') || lowerName.endsWith('.dxf')) {
             setLoadingState({
               title,
@@ -470,7 +471,7 @@ export default function App() {
             );
             model = res.model;
             modelOffset = res.modelOffset;
-            if (res.notice) setErrorMsg(res.notice);
+            if (res.notice) setInfoMsg(res.notice);
           } else if (/\.(stp|step|igs|iges|brep|brp)$/.test(lowerName)) {
             setLoadingState({
               title,
@@ -2165,6 +2166,19 @@ export default function App() {
         <div className="fixed bottom-4 left-4 z-40 px-3 py-1.5 rounded-lg bg-amber-950 border border-amber-500/40 text-xs text-amber-200 flex items-center gap-2 shadow-xl">
           <WifiOff className="w-3.5 h-3.5 text-amber-400" />
           <span>{t.offline}</span>
+        </div>
+      )}
+
+      {/* Info Toast (notices that are not errors, e.g. a thinned-out point cloud) */}
+      {infoMsg && (
+        <div
+          data-testid="info-toast"
+          className="fixed top-16 right-5 z-40 max-w-md px-4 py-2.5 rounded-lg bg-slate-900 border border-sky-500/40 text-xs text-sky-100 flex items-center gap-3 shadow-xl"
+        >
+          <span>{infoMsg}</span>
+          <button onClick={() => setInfoMsg(null)} className="text-sky-300 hover:text-white">
+            ✕
+          </button>
         </div>
       )}
 

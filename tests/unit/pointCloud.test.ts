@@ -40,3 +40,36 @@ describe('point cloud parsers', () => {
     expect(raw.count).toBe(20000);
   });
 });
+
+describe('LAS length units', () => {
+  const withGeoKey = (unitCode: number) => {
+    const src = Buffer.from(read('room.las'));
+    const vlrBody = Buffer.alloc(8 + 8);
+    vlrBody.writeUInt16LE(1, 0);
+    vlrBody.writeUInt16LE(1, 2);
+    vlrBody.writeUInt16LE(0, 4);
+    vlrBody.writeUInt16LE(1, 6); // one key
+    vlrBody.writeUInt16LE(3076, 8);
+    vlrBody.writeUInt16LE(0, 10);
+    vlrBody.writeUInt16LE(1, 12);
+    vlrBody.writeUInt16LE(unitCode, 14);
+    const vlrHead = Buffer.alloc(54);
+    vlrHead.write('LASF_Projection', 2, 'ascii');
+    vlrHead.writeUInt16LE(34735, 18);
+    vlrHead.writeUInt16LE(vlrBody.length, 20);
+    const head = Buffer.from(src.subarray(0, 227));
+    head.writeUInt32LE(1, 100);
+    head.writeUInt32LE(227 + 54 + vlrBody.length, 96);
+    return new Uint8Array(Buffer.concat([head, vlrHead, vlrBody, src.subarray(227)]));
+  };
+  it('converts feet to metres', async () => {
+    const m = await parseLas(read('room.las'));
+    const ft = await parseLas(withGeoKey(9002));
+    expect(ft.unitNote).toBe('ft');
+    expect(m.unitNote).toBeUndefined();
+    expect(ft.base[0]).toBeCloseTo(m.base[0] * 0.3048, 0);
+  });
+  it('knows US survey feet', async () => {
+    expect((await parseLas(withGeoKey(9003))).unitNote).toBe('US ft');
+  });
+});

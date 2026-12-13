@@ -21,6 +21,8 @@ export interface RawCloud {
   /** Points in the file (>= count when thinned). */
   total: number;
   base: [number, number, number];
+  /** Set when the file's length units were not metres and the points were converted. */
+  unitNote?: string;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -155,18 +157,75 @@ function readLasHeader(dv: DataView): LasHeader {
 const YIELD_EVERY = 250_000;
 const yieldToUi = () => new Promise<void>((r) => setTimeout(r, 0));
 
+/** Length units declared in the LAS variable length records (GeoTIFF keys or a WKT string): metres per unit. */
+export function lasUnits(dv: DataView): { h: number; v: number; note?: string } {
+  const FOOT = 0.3048;
+  const USFOOT = 1200 / 3937;
+  const byCode = (c: number) => (c === 9002 ? FOOT : c === 9003 ? USFOOT : 1);
+  const res = { h: 1, v: 1 } as { h: number; v: number; note?: string };
+  let vSet = false;
+  try {
+    const headerSize = dv.getUint16(94, true);
+    const nVlr = dv.getUint32(100, true);
+    const dataStart = dv.getUint32(96, true);
+    let o = headerSize;
+    for (let i = 0; i < nVlr && o + 54 <= dataStart; i++) {
+      const rid = dv.getUint16(o + 18, true);
+      const len = dv.getUint16(o + 20, true);
+      const body = o + 54;
+      if (body + len > dv.byteLength) break;
+      if (rid === 34735 && len >= 8) {
+        const nKeys = dv.getUint16(body + 6, true);
+        for (let k = 0; k < nKeys && 8 + 8 * (k + 1) <= len; k++) {
+          const ko = body + 8 + 8 * k;
+          const key = dv.getUint16(ko, true);
+          const val = dv.getUint16(ko + 6, true);
+          if (key === 3076) res.h = byCode(val); // ProjLinearUnitsGeoKey
+          if (key === 4099) {
+            res.v = byCode(val); // VerticalUnitsGeoKey
+            vSet = true;
+          }
+        }
+      } else if (rid === 2112) {
+        // OGC WKT: the LAST UNIT[...] of a vertical/projected CS names the linear unit
+        let wkt = '';
+        for (let k = 0; k < len; k++) wkt += String.fromCharCode(dv.getUint8(body + k));
+        const m = [...wkt.matchAll(/UNIT\["([^"]+)"/gi)].map((x) => x[1].toLowerCase());
+        const lin = m.filter((u) => !/degree|radian/.test(u));
+        const u = lin[0] ?? '';
+        const f = /survey/.test(u) ? USFOOT : /foot|feet|ft/.test(u) ? FOOT : 1;
+        if (f !== 1) {
+          res.h = f;
+          res.v = lin[lin.length - 1] && /survey/.test(lin[lin.length - 1]) ? USFOOT : /foot|feet|ft/.test(lin[lin.length - 1] ?? '') ? FOOT : f;
+        }
+      }
+      o = body + len;
+    }
+  } catch {
+    /* unreadable records: assume metres */
+  }
+  // no vertical unit declared: heights use the horizontal one
+  if (!vSet && res.v === 1) res.v = res.h;
+  if (res.h !== 1 || res.v !== 1) {
+    const name = (f: number) => (f === 1 ? 'm' : Math.abs(f - FOOT) < 1e-9 ? 'ft' : 'US ft');
+    res.note = `${name(res.h)}${res.v !== res.h ? ` / ${name(res.v)}` : ''}`;
+  }
+  return res;
+}
+
 export async function parseLas(buffer: Uint8Array): Promise<RawCloud> {
   const dv = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
   const h = readLasHeader(dv);
+  const units = lasUnits(dv);
   const rgbAt = LAS_RGB_OFFSET[h.format];
   const store = new PointStore(MAX_POINTS, rgbAt !== undefined, true, true);
   const stride = Math.max(1, Math.ceil(h.count / MAX_POINTS));
   // the loops below already skip by `stride`: the store itself keeps every point it is given (stride 1)
   const isNew = h.format >= 6;
   const emit = (rec: DataView, o: number) => {
-    const x = rec.getInt32(o, true) * h.scale[0] + h.offset[0];
-    const y = rec.getInt32(o + 4, true) * h.scale[1] + h.offset[1];
-    const z = rec.getInt32(o + 8, true) * h.scale[2] + h.offset[2];
+    const x = (rec.getInt32(o, true) * h.scale[0] + h.offset[0]) * units.h;
+    const y = (rec.getInt32(o + 4, true) * h.scale[1] + h.offset[1]) * units.h;
+    const z = (rec.getInt32(o + 8, true) * h.scale[2] + h.offset[2]) * units.v;
     const inten = rec.getUint16(o + 12, true);
     const cls = isNew ? rec.getUint8(o + 16) : rec.getUint8(o + 15) & 0x1f;
     let r = 0;
@@ -225,7 +284,9 @@ export async function parseLas(buffer: Uint8Array): Promise<RawCloud> {
       laz._free(filePtr);
     }
   }
-  return store.finish();
+  const out = store.finish();
+  if (units.note) out.unitNote = units.note;
+  return out;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -733,14 +794,17 @@ export async function buildPointCloudModel(
     storeys: [{ name: storeyName, elevation: 0, count: elements.size }],
     rawBuffer,
   };
-  const notice =
-    raw.total > raw.count
-      ? t.error.pointCloudThinned
-          .replace('{file}', fileName)
-          .replace('{shown}', raw.count.toLocaleString())
-          .replace('{total}', raw.total.toLocaleString())
-      : undefined;
-  return { model, modelOffset: appliedOffset, notice };
+  const parts: string[] = [];
+  if (raw.total > raw.count) {
+    parts.push(
+      t.error.pointCloudThinned
+        .replace('{file}', fileName)
+        .replace('{shown}', raw.count.toLocaleString())
+        .replace('{total}', raw.total.toLocaleString())
+    );
+  }
+  if (raw.unitNote) parts.push(t.error.pointCloudUnits.replace('{file}', fileName).replace('{unit}', raw.unitNote));
+  return { model, modelOffset: appliedOffset, notice: parts.length ? parts.join(' ') : undefined };
 }
 
 export async function parsePointCloudFile(

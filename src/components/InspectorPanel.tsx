@@ -496,7 +496,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                           {m.fileName}
                         </div>
                         <div className="text-[11px] text-slate-400 font-mono tabular-nums mt-0.5">
-                          {m.schema} · {m.elementCount} {lang === 'hu' ? 'elem' : 'elems'} · {(m.fileSize / 1024).toFixed(0)} KB
+                          {m.schema} · {m.elementCount.toLocaleString()} {m.pointCloud ? (lang === 'hu' ? 'pont' : 'points') : lang === 'hu' ? 'elem' : 'elems'} · {(m.fileSize / 1024).toFixed(0)} KB
                         </div>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">

@@ -48,9 +48,39 @@ Ready-to-run builds are available on the **[GitHub Releases](https://github.com/
 
 ---
 
+## Demo
+
+<!-- Screenshots and a short GIF are added here by hand (they are deliberately not generated or committed automatically).
+     Suggested: docs/images/overview.png, docs/images/point-cloud.png, docs/images/clash.gif -->
+
+*Screenshots and a demo GIF will be added here.* In the meantime, try the [live version](https://niricaco.github.io/Kubiro/) and press **Load Sample Project**.
+
+---
+
+## Supported formats
+
+Everything is read **locally in your browser** (nothing is uploaded). Heavy parsers are loaded only when such a file is opened.
+
+| Group | Formats | Notes |
+| :--- | :--- | :--- |
+| BIM | `.ifc` (IFC2X3, IFC4, IFC4X3) | Properties, storeys and categories. |
+| BIM | `.rvt` (**beta**) | Revit 2023–2025 geometry where it can be decoded ([rvt-rs](https://github.com/DrunkOnJava/rvt-rs)); a clear message otherwise. Exporting IFC from Revit stays the better path. |
+| CAD drawings | `.dwg`, `.dxf` | Layers, text, dimensions, block attributes (LibreDWG, GPL-3.0-or-later). |
+| CAD solids | `.step`/`.stp`, `.iges`/`.igs`, `.brep` | Open CASCADE (occt-import-js). |
+| Meshes | `.gltf`/`.glb`, `.obj`, `.stl`, `.fbx`, `.3mf`, `.dae`, `.ply`, `.3ds`, `.wrl`/`.vrml`, `.skp` | SketchUp via OpenSKP. |
+| 2D | `.pdf` (vector drawings, scans, text documents), `.svg` | PDF scale calibration; text PDFs open in a side document panel. |
+| Point clouds | `.las`, `.laz`, `.xyz`, `.pts`, `.pcd`, `.ply` (points only) | Point size, colour by RGB / intensity / elevation / classification; LAS classes become layers; long files are thinned out evenly (up to 6 million points); feet are converted to metres. |
+| Issues | `.bcfzip` (BCF 2.1 / 3.0) | Import and export for every format above. |
+
+Not supported (yet): `.nwd`/`.nwc` and E57 point clouds. Images as reference sheets are planned.
+
+All viewer features (selection, properties, layers, measuring with snapping, section planes, zoom extents, BCF) work the same for every format.
+
+---
+
 ## Features
 
-- **Multi-format 3D & BIM loading**: open `.ifc`, `.gltf`/`.glb`, `.obj`, `.stl`, `.fbx`, `.3mf`, `.dae`, `.ply`, `.3ds`, `.wrl`, `.svg`, point clouds (`.las`, `.laz`, `.xyz`, `.pts`, `.pcd`, `.ply` points), `.step`/`.stp`, `.iges`/`.igs`, `.brep`, `.pdf` (vector drawings and scans), SketchUp (`.skp`), Revit (`.rvt`, beta: Revit 2023–2025 geometry where it can be decoded; IFC export from Revit stays the better path) and 2D/3D line drawings (`.dwg`, `.dxf`) via drag & drop, aligned in a shared coordinate system (with advisory notices for proprietary formats like `.nwd`). Drawings are read locally in a Web Worker; CAD layers appear in the Layers panel. Text, point, hatch outlines, dimensions and block attributes are drawn; ACIS solids, wipeouts, multileaders and custom (proxy) objects of third-party add-ons are not rendered yet.
+- **Multi-format 3D & BIM loading** by drag & drop, aligned in a shared coordinate system: see [Supported formats](#supported-formats). Drawings and heavy formats are read locally in a Web Worker; CAD layers appear in the Layers panel.
 - **Model management**: toggle, isolate, set opacity (`10–100%`) and discipline colour per file.
 - **WASD & Orbit navigation**:
   - **Orbit mode**: free mouse rotation + **WASD / arrows** and **Q/E** (up/down), `Shift` to speed up.
@@ -60,6 +90,11 @@ Ready-to-run builds are available on the **[GitHub Releases](https://github.com/
 - **Saved viewpoints**: save and restore camera, section planes and visibility under a name; export/import as JSON.
 - **Real 3D clash detection**: hard-clash and clearance checks between models or user-defined groups with a pair matrix, saved rule sets and a quick "models 1-to-1" mode (triangle-level), with 3D highlighting, focus, status tracking and **CSV export**.
 - **BIM property inspector & section planes**: IFC PropertySets on click, CAD edges, X-ray mode and stackable X / Y / Z section planes.
+- **BCF issues (free)**: create issues from the current view (camera, section planes, selected object, snapshot), comment, set status and priority, fly back to a view, export/import `.bcfzip` (BCF 2.1 / 3.0).
+- **Point clouds**: LAS/LAZ/XYZ/PTS/PCD with colour modes, point-size control and snapping to points.
+- **PDF & documents**: vector PDFs as measurable drawings (scale calibration), text PDFs in a side panel with search.
+- **View compass & view cube**, rotation lock, orthogonal "Top" alignment, saved views per browser tab.
+- **English and Hungarian interface**, installable as an offline PWA or desktop app.
 - **Built-in sample project**: try it instantly with 3 IFC2X3 discipline models (with intentional MEP–structure clashes).
 
 ---
