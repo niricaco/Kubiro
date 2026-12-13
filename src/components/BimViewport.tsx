@@ -25,6 +25,7 @@ import {
   MeasurementRecord,
   ModelBatchEntry,
   NavMode,
+  SectionBoxState,
   SectionPlanesState,
   UnitSystem,
 } from '../types/bim';
@@ -72,6 +73,9 @@ interface BimViewportProps {
   clashes: ClashRecord[];
   activeClashId: string | null;
   isolateClashes: boolean;
+  /** Section box (drawn with draggable face handles while enabled). */
+  sectionBox?: SectionBoxState | null;
+  onChangeSectionBox?: (box: SectionBoxState) => void;
   /** Element ids (`modelId:expressID`) found by the property search: highlighted, or isolated when focusIsolate is set. */
   focusIds?: Set<string> | null;
   focusIsolate?: boolean;
@@ -300,6 +304,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   clashes,
   activeClashId,
   isolateClashes,
+  sectionBox,
+  onChangeSectionBox,
   focusIds,
   focusIsolate,
   cameraCommand,
@@ -366,6 +372,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     clashes,
     activeClashId,
     isolateClashes,
+    sectionBox,
+    onChangeSectionBox,
     focusIds,
     focusIsolate,
     measurements,
@@ -395,6 +403,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     clashes,
     activeClashId,
     isolateClashes,
+    sectionBox,
+    onChangeSectionBox,
     focusIds,
     focusIsolate,
     measurements,
@@ -423,6 +433,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     grid: THREE.Mesh;
     clipPlanes: { y: THREE.Plane; x: THREE.Plane; z: THREE.Plane };
     activeClipPlanes: THREE.Plane[];
+    boxPlanes: THREE.Plane[];
     snapMarker: THREE.Sprite;
     snapTex: { vertex: THREE.CanvasTexture; surface: THREE.CanvasTexture };
     pendingMarker: THREE.Group;
@@ -619,6 +630,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     const _zero = new THREE.Vector2(0, 0);
     function renderFrame() {
       updateGrid();
+      updateBoxVisual();
       renderer.render(scene, camera);
       if (measureGroup.children.length === 0 && !pendingMarker.visible) return; // nothing to draw: no extra pass, no copy
       renderer.getDrawingBufferSize(_dbSize);
@@ -642,6 +654,45 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       x: new THREE.Plane(new THREE.Vector3(-1, 0, 0), 10),
       z: new THREE.Plane(new THREE.Vector3(0, 0, -1), 10),
     };
+
+    // Section box: 6 clip planes plus a wireframe with a handle on every face (dragged along its axis)
+    const boxPlanes = Array.from({ length: 6 }, () => new THREE.Plane(new THREE.Vector3(1, 0, 0), 0));
+    const boxGroup = new THREE.Group();
+    boxGroup.visible = false;
+    const boxLineMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, depthTest: false, transparent: true, opacity: 0.9 });
+    const boxLines = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), boxLineMat);
+    boxLines.renderOrder = 998;
+    boxGroup.add(boxLines);
+    const boxHandles: THREE.Mesh[] = [];
+    const handleGeo = new THREE.SphereGeometry(1, 14, 10);
+    for (let axis = 0; axis < 3; axis++) {
+      for (const sign of [0, 1]) {
+        const h = new THREE.Mesh(handleGeo, new THREE.MeshBasicMaterial({ color: 0x38bdf8, depthTest: false, transparent: true, opacity: 0.95 }));
+        h.renderOrder = 999;
+        h.userData.boxHandle = { axis, sign };
+        boxGroup.add(h);
+        boxHandles.push(h);
+      }
+    }
+    scene.add(boxGroup);
+    const _boxCenter = new THREE.Vector3();
+    function updateBoxVisual() {
+      const s = stateRef.current;
+      const b = s.sectionBox;
+      const on = !!b && b.enabled && s.sectionEnabled;
+      boxGroup.visible = on;
+      if (!on || !b) return;
+      _boxCenter.set((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2);
+      boxLines.position.copy(_boxCenter);
+      boxLines.scale.set(Math.max(1e-4, b.max[0] - b.min[0]), Math.max(1e-4, b.max[1] - b.min[1]), Math.max(1e-4, b.max[2] - b.min[2]));
+      for (const h of boxHandles) {
+        const { axis, sign } = h.userData.boxHandle as { axis: number; sign: number };
+        const p = _boxCenter.clone();
+        p.setComponent(axis, sign ? b.max[axis] : b.min[axis]);
+        h.position.copy(p);
+        h.scale.setScalar(Math.max(0.01, camera.position.distanceTo(p) * 0.014));
+      }
+    }
 
     // Measurement interactive helpers
     // CAD-style hover markers drawn as fixed-size screen sprites (never grow with distance)
@@ -724,6 +775,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     let pointerDownPos = { x: 0, y: 0 };
+    let suppressNextUp = false; // a section-box handle drag must not count as a click
     let pointerDownTime = 0;
     let isLooking = false;
     let lastLookPos = { x: 0, y: 0 };
@@ -1478,6 +1530,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       adaptive,
       grid,
       clipPlanes,
+      boxPlanes,
       activeClipPlanes: [],
       snapMarker,
       snapTex,
@@ -2046,6 +2099,10 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           suppressTouchSelect = false;
         }
       }
+      if (suppressNextUp) {
+        suppressNextUp = false;
+        return;
+      }
       if (skipTouchAction) return;
       if (e.target !== renderer.domElement) return;
       const distMoved = Math.hypot(
@@ -2348,6 +2405,60 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       controls.target.addScaledVector(fwd, step);
     };
     renderer.domElement.addEventListener('wheel', onWheelThrough, { passive: true });
+    // Section box handles: dragging a handle moves that face along its axis (orbit is suspended while dragging)
+    let boxDrag: { axis: number; sign: number; pointerId: number } | null = null;
+    const boxRay = new THREE.Raycaster();
+    const boxNdc = new THREE.Vector2();
+    const setBoxRay = (clientX: number, clientY: number) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      boxNdc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+      boxRay.setFromCamera(boxNdc, camera);
+    };
+    const onBoxDown = (e: PointerEvent) => {
+      const st = stateRef.current;
+      if (e.button !== 0 || !st.sectionEnabled || !st.sectionBox?.enabled || st.navMode === 'walk') return;
+      setBoxRay(e.clientX, e.clientY);
+      const hit = boxRay.intersectObjects(boxHandles, false)[0];
+      if (!hit) return;
+      const hd = hit.object.userData.boxHandle as { axis: number; sign: number };
+      boxDrag = { axis: hd.axis, sign: hd.sign, pointerId: e.pointerId };
+      controls.enabled = false;
+      suppressNextUp = true;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+    };
+    const onBoxMove = (e: PointerEvent) => {
+      if (!boxDrag) return;
+      const st = stateRef.current;
+      const b = st.sectionBox;
+      if (!b) return;
+      setBoxRay(e.clientX, e.clientY);
+      const a = new THREE.Vector3().setComponent(boxDrag.axis, 1);
+      const cur = boxDrag.sign ? b.max[boxDrag.axis] : b.min[boxDrag.axis];
+      const p0 = new THREE.Vector3((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2).setComponent(boxDrag.axis, cur);
+      const d = boxRay.ray.direction;
+      const w0 = p0.clone().sub(boxRay.ray.origin);
+      const bb = a.dot(d);
+      const denom = 1 - bb * bb;
+      if (denom < 1e-4) return; // looking along the axis: no stable drag
+      const s0 = (bb * d.dot(w0) - a.dot(w0)) / denom;
+      let v = cur + s0;
+      const gap = 0.05;
+      if (boxDrag.sign) v = Math.max(v, b.min[boxDrag.axis] + gap);
+      else v = Math.min(v, b.max[boxDrag.axis] - gap);
+      const next: SectionBoxState = { enabled: true, min: [...b.min], max: [...b.max] };
+      (boxDrag.sign ? next.max : next.min)[boxDrag.axis] = v;
+      st.onChangeSectionBox?.(next);
+    };
+    const onBoxUp = () => {
+      if (!boxDrag) return;
+      boxDrag = null;
+      controls.enabled = true;
+    };
+    renderer.domElement.addEventListener('pointerdown', onBoxDown, { capture: true });
+    window.addEventListener('pointermove', onBoxMove);
+    window.addEventListener('pointerup', onBoxUp);
+    window.addEventListener('pointercancel', onBoxUp);
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
@@ -2384,6 +2495,10 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       renderer.domElement.removeEventListener('wheel', onWheelThrough);
       renderer.domElement.removeEventListener('wheel', retargetToContent, { capture: true });
       renderer.domElement.removeEventListener('pointerdown', retargetToContent, { capture: true });
+      renderer.domElement.removeEventListener('pointerdown', onBoxDown, { capture: true });
+      window.removeEventListener('pointermove', onBoxMove);
+      window.removeEventListener('pointerup', onBoxUp);
+      window.removeEventListener('pointercancel', onBoxUp);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
@@ -2455,6 +2570,17 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     ref.grid.visible = showGrid;
 
     const nextActive: THREE.Plane[] = [];
+    if (sectionEnabled && sectionBox?.enabled) {
+      for (let a = 0; a < 3; a++) {
+        const lo = ref.boxPlanes[a * 2];
+        const hi = ref.boxPlanes[a * 2 + 1];
+        lo.normal.set(0, 0, 0).setComponent(a, 1);
+        lo.constant = -sectionBox.min[a];
+        hi.normal.set(0, 0, 0).setComponent(a, -1);
+        hi.constant = sectionBox.max[a];
+        nextActive.push(lo, hi);
+      }
+    }
     if (sectionEnabled) {
       for (const axis of ['y', 'x', 'z'] as const) {
         if (!sectionPlanes[axis].enabled) continue;
@@ -2512,7 +2638,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     if (sheetClip) ref.renderer.localClippingEnabled = true;
 
     ref.requestRender();
-  }, [showGrid, sectionEnabled, sectionPlanes, models, activeSheets]);
+  }, [showGrid, sectionEnabled, sectionPlanes, sectionBox, models, activeSheets]);
 
   // Sync BatchedMesh visibility, instance colors, X-Ray, tint, opacity, edges, selection & clashes
   useEffect(() => {

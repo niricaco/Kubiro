@@ -42,6 +42,7 @@ import {
   MeasurementRecord,
   NavMode,
   SectionAxis,
+  SectionBoxState,
   SectionPlanesState,
   UnitSystem,
 } from './types/bim';
@@ -201,6 +202,7 @@ export default function App() {
   const categoryColorsRef = useRef<CategoryColorMap>({});
   categoryColorsRef.current = categoryColors;
   const [sectionEnabled, setSectionEnabled] = useState(false);
+  const [sectionBox, setSectionBox] = useState<SectionBoxState>({ enabled: false, min: [0, 0, 0], max: [0, 0, 0] });
   const [sectionPlanes, setSectionPlanes] = useState<SectionPlanesState>({
     y: { enabled: true, position: 4.2, flip: false },
     x: { enabled: false, position: 0, flip: false },
@@ -1320,6 +1322,7 @@ export default function App() {
       section: {
         enabled: sectionEnabled,
         planes: structuredClone(sectionPlanes),
+        box: sectionBox.enabled ? structuredClone(sectionBox) : undefined,
       },
       hiddenTypes: Array.from(hiddenTypes),
       hiddenStoreys: Array.from(hiddenStoreys),
@@ -1335,6 +1338,7 @@ export default function App() {
     if (!vp) return;
     setSectionEnabled(vp.section.enabled);
     setSectionPlanes(structuredClone(vp.section.planes));
+    setSectionBox(vp.section.box ? structuredClone(vp.section.box) : (prev) => ({ ...prev, enabled: false }));
     setHiddenTypes(new Set(vp.hiddenTypes));
     setHiddenStoreys(new Set(vp.hiddenStoreys));
     setModels((prev) =>
@@ -1951,6 +1955,8 @@ export default function App() {
             categoryColors={categoryColors}
             sectionEnabled={sectionEnabled}
             sectionPlanes={sectionPlanes}
+            sectionBox={sectionBox}
+            onChangeSectionBox={setSectionBox}
             selectedElementId={selectedElement?.id ?? null}
             selectedElement={selectedElement}
             clashes={clashes}
@@ -2124,7 +2130,21 @@ export default function App() {
                     [axis]: { ...prev[axis], flip: !prev[axis].flip },
                   }));
                 }}
+                sectionBox={sectionBox}
+                onChangeSectionBox={setSectionBox}
+                onToggleSectionBox={() =>
+                  setSectionBox((prev) =>
+                    prev.enabled
+                      ? { ...prev, enabled: false }
+                      : {
+                          enabled: true,
+                          min: [sectionBoundsByAxis.x[0], sectionBoundsByAxis.y[0], sectionBoundsByAxis.z[0]],
+                          max: [sectionBoundsByAxis.x[1], sectionBoundsByAxis.y[1], sectionBoundsByAxis.z[1]],
+                        },
+                  )
+                }
                 onResetSections={() => {
+                  setSectionBox((prev) => ({ ...prev, enabled: false }));
                   setSectionPlanes({
                     y: {
                       enabled: true,

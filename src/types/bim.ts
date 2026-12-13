@@ -15,6 +15,13 @@ export interface SectionPlaneState {
 
 export type SectionPlanesState = Record<SectionAxis, SectionPlaneState>;
 
+/** Six-sided section box: everything outside [min, max] (world metres, [x, y, z]) is clipped. */
+export interface SectionBoxState {
+  enabled: boolean;
+  min: [number, number, number];
+  max: [number, number, number];
+}
+
 export interface IfcPropertyItem {
   name: string;
   value: string;
@@ -172,7 +179,7 @@ export interface SavedViewpoint {
   name: string;
   createdAt: number;
   camera: { position: [number, number, number]; target: [number, number, number] };
-  section: { enabled: boolean; planes: SectionPlanesState };
+  section: { enabled: boolean; planes: SectionPlanesState; box?: SectionBoxState };
   hiddenTypes: string[];
   hiddenStoreys: string[];
   /** File names of models that were hidden (ids change between sessions). */

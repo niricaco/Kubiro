@@ -1210,3 +1210,24 @@ test("property search finds elements, lists them, selects one and can isolate th
   await page.getByTestId("search-input").fill("nothing-like-this");
   await expect(page.getByTestId("search-count")).toContainText("No element");
 });
+
+test("section box: toggles, sliders move the faces and the model is clipped", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/assembly.step");
+  await expect(page.getByText("assembly.step").first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.getByRole("button", { name: "Section", exact: true }).click();
+  await page.getByTestId("section-box-toggle").click();
+  const controls = page.getByTestId("section-box-controls");
+  await expect(controls).toBeVisible();
+  const before = await controls.innerText();
+  const sliders = controls.locator("input[type=range]");
+  // X "from" slider far to the right: the box shrinks from that side
+  await sliders.nth(0).fill(String(await sliders.nth(0).getAttribute("max")));
+  await expect.poll(async () => controls.innerText()).not.toBe(before);
+  await page.getByTestId("section-box-toggle").click();
+  await expect(controls).toHaveCount(0);
+});

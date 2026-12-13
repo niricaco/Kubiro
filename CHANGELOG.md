@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.26.0] - 2026-12-13
+
+### Added
+- Section box: in the Section bar a new "Box" button clips the model with six faces. Drag the blue handles in the 3D view or use the range sliders per axis. It works with the existing section planes, for every format, and is saved with views.
+
 ## [1.25.0] - 2026-12-13
 
 ### Added

@@ -18,7 +18,7 @@ import {
   Ruler,
   Scissors,
 } from 'lucide-react';
-import { ActiveTool, CameraPreset, NavMode, SectionAxis, SectionPlanesState } from '../types/bim';
+import { ActiveTool, CameraPreset, NavMode, SectionAxis, SectionBoxState, SectionPlanesState } from '../types/bim';
 import { useTranslation } from '../i18n/useTranslation';
 
 export interface BottomDockProps {
@@ -49,6 +49,9 @@ export interface BottomDockProps {
   onChangeSectionPosition: (axis: SectionAxis, pos: number) => void;
   onToggleSectionFlip: (axis: SectionAxis) => void;
   onResetSections: () => void;
+  sectionBox: SectionBoxState;
+  onToggleSectionBox: () => void;
+  onChangeSectionBox: (box: SectionBoxState) => void;
   onCameraPreset: (preset: CameraPreset) => void;
   /** Rotation lock toggle; shown only in axis-aligned (non-3D) views. */
   axisAligned?: boolean;
@@ -84,6 +87,9 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   onChangeSectionPosition,
   onToggleSectionFlip,
   onResetSections,
+  sectionBox,
+  onToggleSectionBox,
+  onChangeSectionBox,
   onCameraPreset,
   axisAligned = false,
   rotateLock = false,
@@ -199,12 +205,58 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 </div>
 
                 <button
+                  onClick={onToggleSectionBox}
+                  aria-pressed={sectionBox.enabled}
+                  data-testid="section-box-toggle"
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-medium border transition-colors whitespace-nowrap ${
+                    sectionBox.enabled
+                      ? 'bg-sky-500 border-sky-400 text-slate-950 font-semibold'
+                      : 'bg-[#0E1116] border-white/10 text-slate-300 hover:text-white hover:border-white/25'
+                  }`}
+                >
+                  {sectionBox.enabled ? '✓ ' : '+ '}
+                  {t.viewport.sectionBox}
+                </button>
+                <button
                   onClick={onResetSections}
                   className="text-[11px] text-slate-400 hover:text-white transition-colors whitespace-nowrap px-1.5"
                 >
                   {t.viewport.sectionReset}
                 </button>
               </div>
+
+              {sectionBox.enabled && (
+                <div className="space-y-1.5" data-testid="section-box-controls">
+                  {(
+                    [
+                      { axis: 'x' as SectionAxis, i: 0, label: 'X' },
+                      { axis: 'y' as SectionAxis, i: 1, label: 'Y' },
+                      { axis: 'z' as SectionAxis, i: 2, label: 'Z' },
+                    ]
+                  ).map(({ axis, i, label }) => {
+                    const [lo, hi] = sectionBoundsByAxis[axis];
+                    const step = Math.max(0.1, Number(((hi - lo) / 200).toFixed(2)));
+                    const setVal = (which: 'min' | 'max', v: number) => {
+                      const next: SectionBoxState = { enabled: true, min: [...sectionBox.min], max: [...sectionBox.max] };
+                      next[which][i] = v;
+                      if (which === 'min') next.min[i] = Math.min(v, next.max[i] - 0.05);
+                      else next.max[i] = Math.max(v, next.min[i] + 0.05);
+                      onChangeSectionBox(next);
+                    };
+                    return (
+                      <div key={axis} className="flex items-center gap-2">
+                        <span className="text-[11px] font-medium text-sky-300 w-4 shrink-0">{label}</span>
+                        <input type="range" min={lo} max={hi} step={step} value={Math.min(hi, Math.max(lo, sectionBox.min[i]))} onChange={(e) => setVal('min', parseFloat(e.target.value))} aria-label={`${label} ${t.viewport.sectionBoxFrom}`} className="flex-1 min-w-[90px] accent-sky-500 cursor-pointer" />
+                        <input type="range" min={lo} max={hi} step={step} value={Math.min(hi, Math.max(lo, sectionBox.max[i]))} onChange={(e) => setVal('max', parseFloat(e.target.value))} aria-label={`${label} ${t.viewport.sectionBoxTo}`} className="flex-1 min-w-[90px] accent-sky-500 cursor-pointer" />
+                        <span className="text-[11px] font-mono tabular-nums text-slate-300 w-28 text-right shrink-0">
+                          {sectionBox.min[i].toFixed(1)} … {sectionBox.max[i].toFixed(1)} m
+                        </span>
+                      </div>
+                    );
+                  })}
+                  <div className="text-[10px] text-slate-500">{t.viewport.sectionBoxHint}</div>
+                </div>
+              )}
 
               {(['y', 'x', 'z'] as SectionAxis[])
                 .filter((axis) => sectionPlanes[axis].enabled)
