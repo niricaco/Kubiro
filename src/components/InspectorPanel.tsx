@@ -1408,7 +1408,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                             <>{t.viewport.measureAngle}</>
                           ) : m.kind === 'area' ? (
                             <>
-                              {t.viewport.measureArea} · {m.points?.length ?? 0} pts · ⌀ {formatDistance(m.points ? polygonPerimeter(m.points) : 0, unitSystem)}
+                              {t.viewport.measureArea} · {t.viewport.measurePoints.replace('{n}', String(m.points?.length ?? 0))} · {t.viewport.measurePerimeter} {formatDistance(m.points ? polygonPerimeter(m.points) : 0, unitSystem)}
                             </>
                           ) : (
                             <>

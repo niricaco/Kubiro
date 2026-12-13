@@ -33,6 +33,8 @@ export const hu = {
     measureArea: 'Terület',
     measureAngleHint: 'Szög: kattints az A pontra, a csúcsra, majd a C pontra.',
     measureAreaHint: 'Terület: kattints a sarkokra; zárás: első pontra kattintva, dupla kattintással vagy Enterrel.',
+    measurePerimeter: 'Kerület',
+    measurePoints: '{n} pont',
     edges: 'Élek',
     edgesBuilding: 'Élek építése…',
     colorByCategory: 'Színek',

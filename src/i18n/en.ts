@@ -33,6 +33,8 @@ export const en = {
     measureArea: 'Area',
     measureAngleHint: 'Angle: click point A, the vertex, then point C.',
     measureAreaHint: 'Area: click the corners; close by clicking the first point, double-click or Enter.',
+    measurePerimeter: 'Perimeter',
+    measurePoints: '{n} points',
     edges: 'Edges',
     edgesBuilding: 'Building edges…',
     colorByCategory: 'Colours',

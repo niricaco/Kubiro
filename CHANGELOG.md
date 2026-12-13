@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.30.1] - 2026-12-13
+
+### Fixed
+- Measure tab: area entries show "4 points · Perimeter …" from the translations (was a hard-coded "pts" and a diameter sign).
+
 ## [1.30.0] - 2026-12-13
 
 ### Added
