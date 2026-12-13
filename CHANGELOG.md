@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [1.36.1] - 2026-12-13
+
+### Fixed
+- Box selection works in the exploded view (it uses the lifted level positions).
+- The box-selection bar no longer scans every element of every model on each render (large models stay responsive).
+- Tree: levels without a storey elevation are ordered by their lowest point on the vertical axis (was a horizontal one).
+
 ## [1.36.0] - 2026-12-13
 
 ### Added

@@ -151,6 +151,12 @@ export default function App() {
   const [boxSel, setBoxSel] = useState<Set<string>>(() => new Set());
   const [boxIsolate, setBoxIsolate] = useState(false);
   const [hiddenElementIds, setHiddenElementIds] = useState<Set<string>>(() => new Set());
+  // categories of the box-selected elements, looked up only when a button needs them (not on every render)
+  const boxSelTypes = () => {
+    const types = new Set<string>();
+    for (const m of models) for (const e of m.elements.values()) if (boxSel.has(e.id)) types.add(e.ifcType);
+    return types;
+  };
   const [measureKind, setMeasureKind] = useState<MeasureKind>('distance');
   const [axisAligned, setAxisAligned] = useState(false);
   // Document panel (text PDFs next to the 3D view)
@@ -2248,7 +2254,6 @@ export default function App() {
           />
 
           {(boxSel.size > 0 || hiddenElementIds.size > 0) && (() => {
-            const selElements = models.flatMap((m) => [...m.elements.values()]).filter((e) => boxSel.has(e.id));
             const btn = 'px-2 py-1 rounded-md bg-white/[0.08] hover:bg-white/[0.16] text-[11px] font-medium text-slate-100 whitespace-nowrap';
             return (
               <div
@@ -2281,7 +2286,7 @@ export default function App() {
                     <button
                       className={btn}
                       onClick={() => {
-                        const types = new Set(selElements.map((e) => e.ifcType));
+                        const types = boxSelTypes();
                         setHiddenTypes((prev) => new Set([...prev, ...types]));
                         setBoxSel(new Set());
                       }}
@@ -2291,7 +2296,7 @@ export default function App() {
                     <button
                       className={btn}
                       onClick={() => {
-                        const keep = new Set(selElements.map((e) => e.ifcType));
+                        const keep = boxSelTypes();
                         const all = new Set<string>();
                         for (const m of models) for (const e of m.elements.values()) if (!keep.has(e.ifcType)) all.add(e.ifcType);
                         setHiddenTypes(all);

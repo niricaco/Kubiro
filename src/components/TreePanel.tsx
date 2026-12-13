@@ -22,7 +22,7 @@ const MAX_ROWS = 300;
 interface LevelNode {
   name: string;
   count: number;
-  /** Lowest world Z of the level's elements; used when the model has no storey elevation. */
+  /** Lowest height (world Y, the viewer is Y-up) of the level's elements; used when the model has no storey elevation. */
   minZ: number;
   categories: Map<string, IfcElementRecord[]>;
 }
@@ -64,14 +64,14 @@ export function TreePanel({
             levels.set(el.storeyName, lv);
           }
           lv.count += 1;
-          if (!el.worldBox.isEmpty()) lv.minZ = Math.min(lv.minZ, el.worldBox.min.z);
+          if (!el.worldBox.isEmpty()) lv.minZ = Math.min(lv.minZ, el.worldBox.min.y); // viewer space is Y-up
           const arr = lv.categories.get(el.ifcType);
           if (arr) arr.push(el);
           else lv.categories.set(el.ifcType, [el]);
         }
         // Levels go bottom-up: IFC storey elevation first, otherwise the lowest element height.
         const elevByName = new Map((m.storeys ?? []).map((s) => [s.name, s.elevation]));
-        const heightOf = (lv: LevelNode) => elevByName.get(lv.name) ?? lv.minZ;
+        const heightOf = (lv: LevelNode) => elevByName.get(lv.name) ?? (Number.isFinite(lv.minZ) ? lv.minZ : 0);
         const sorted = [...levels.values()].sort(
           (a, b) => heightOf(a) - heightOf(b) || a.name.localeCompare(b.name, undefined, { numeric: true }),
         );
