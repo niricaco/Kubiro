@@ -692,6 +692,9 @@ for (const fixture of [
   "two-boxes.dae",
   "two-boxes.3mf",
   "box.step",
+  "box.ply",
+  "box.wrl",
+  "plan.svg",
 ]) {
   test(`mesh format works end to end (select, properties, layers, measure): ${fixture}`, async ({
     page,

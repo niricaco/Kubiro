@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.21.0] - 2026-12-13
+
+### Added
+- More open formats, all through the shared mesh pipeline (selection, properties, layers, measuring, sections, BCF): PLY (with vertex colours), 3DS, VRML/WRL and SVG (2D drawing laid flat, 1 unit = 1 mm). The parsers are loaded only when such a file is opened.
+- A PLY with no faces (a point cloud) gets a clear "point clouds are not supported yet" message.
+
 ## [1.20.0] - 2026-12-13
 
 ### Added

@@ -226,6 +226,57 @@ export async function parseMeshFile(
     const loader = new ThreeMFLoader();
     const threeMime = loader.parse(arrayBuffer);
     loadedObject = threeMime;
+  } else if (ext === 'ply') {
+    const { PLYLoader } = await import('three/addons/loaders/PLYLoader.js');
+    const geom = new PLYLoader().parse(arrayBuffer);
+    if (!geom.index) throw new Error(t.error.pointCloud.replace('{file}', fileName));
+    if (!geom.getAttribute('normal') && geom.index) geom.computeVertexNormals();
+    const hasColors = !!geom.getAttribute('color');
+    loadedObject = new THREE.Mesh(
+      geom,
+      new THREE.MeshStandardMaterial({
+        color: hasColors ? 0xffffff : 0x94a3b8,
+        vertexColors: hasColors,
+        roughness: 0.5,
+        metalness: 0.1,
+        side: THREE.DoubleSide,
+      })
+    );
+  } else if (ext === '3ds') {
+    const { TDSLoader } = await import('three/addons/loaders/TDSLoader.js');
+    loadedObject = new TDSLoader().parse(arrayBuffer, '');
+  } else if (ext === 'wrl' || ext === 'vrml') {
+    const { VRMLLoader } = await import('three/addons/loaders/VRMLLoader.js');
+    const text = new TextDecoder().decode(buffer);
+    loadedObject = new VRMLLoader().parse(text, '');
+  } else if (ext === 'svg') {
+    const { SVGLoader } = await import('three/addons/loaders/SVGLoader.js');
+    const data = new SVGLoader().parse(new TextDecoder().decode(buffer));
+    const group2d = new THREE.Group();
+    // SVG y points down: flip it so the drawing is not mirrored; lay it flat (XZ plane, like a plan)
+    for (const path of data.paths) {
+      const color = new THREE.Color(path.color);
+      const mat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
+      for (const shape of SVGLoader.createShapes(path)) {
+        const g = new THREE.ShapeGeometry(shape);
+        const mesh = new THREE.Mesh(g, mat);
+        mesh.name = (path.userData as { node?: { id?: string } } | undefined)?.node?.id || 'svg-shape';
+        group2d.add(mesh);
+      }
+      const style = (path.userData as { style?: Record<string, unknown> } | undefined)?.style;
+      const stroke = style?.stroke as string | undefined;
+      if (stroke && stroke !== 'none') {
+        const smat = new THREE.MeshBasicMaterial({ color: new THREE.Color(stroke), side: THREE.DoubleSide });
+        for (const sub of path.subPaths) {
+          const g = SVGLoader.pointsToStroke(sub.getPoints(), style as unknown as Parameters<typeof SVGLoader.pointsToStroke>[1], 12, 0.001);
+          if (g && g.getAttribute('position')?.count) group2d.add(new THREE.Mesh(g, smat));
+        }
+      }
+    }
+    group2d.scale.set(1, -1, 1);
+    group2d.rotation.x = -Math.PI / 2;
+    // 1 SVG user unit = 1 mm (the unit is not known); the mm -> m rule below then applies for big drawings
+    loadedObject = group2d;
   } else if (ext === 'dae') {
     const text = new TextDecoder().decode(buffer);
     const loader = new ColladaLoader();

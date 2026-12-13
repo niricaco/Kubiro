@@ -257,3 +257,13 @@ console.log('wrote mesh fixtures (obj, stl, dae, 3mf)');
   fs.writeFileSync('tests/fixtures/spec.pdf', out, 'latin1');
   console.log('wrote tests/fixtures/spec.pdf');
 }
+
+// tests/fixtures/box.ply / box.wrl / plan.svg: own-generated minimal files (2 x 1 x 1 m box, 2D plan sketch)
+{
+  const v = [[0,0,0],[2,0,0],[2,1,0],[0,1,0],[0,0,1],[2,0,1],[2,1,1],[0,1,1]];
+  const f = [[0,2,1],[0,3,2],[4,5,6],[4,6,7],[0,1,5],[0,5,4],[1,2,6],[1,6,5],[2,3,7],[2,7,6],[3,0,4],[3,4,7]];
+  fs.writeFileSync('tests/fixtures/box.ply', `ply\nformat ascii 1.0\nelement vertex 8\nproperty float x\nproperty float y\nproperty float z\nelement face 12\nproperty list uchar int vertex_indices\nend_header\n${v.map((p) => p.join(' ')).join('\n')}\n${f.map((q) => `3 ${q.join(' ')}`).join('\n')}\n`);
+  fs.writeFileSync('tests/fixtures/box.wrl', `#VRML V2.0 utf8\nShape {\n  appearance Appearance { material Material { diffuseColor 0.8 0.2 0.2 } }\n  geometry IndexedFaceSet {\n    coord Coordinate { point [ ${v.map((p) => p.join(' ')).join(', ')} ] }\n    coordIndex [ ${f.map((q) => `${q.join(',')},-1`).join(', ')} ]\n  }\n}\n`);
+  fs.writeFileSync('tests/fixtures/plan.svg', `<svg xmlns="http://www.w3.org/2000/svg" width="4000" height="3000" viewBox="0 0 4000 3000"><rect x="200" y="200" width="3000" height="2000" fill="#cbd5e1" stroke="#0f172a" stroke-width="40"/><rect x="800" y="600" width="1200" height="800" fill="#f59e0b"/></svg>\n`);
+  console.log('wrote box.ply, box.wrl, plan.svg');
+}

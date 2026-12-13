@@ -910,6 +910,7 @@ export default function App() {
           lower.endsWith('.fbx') ||
           lower.endsWith('.3mf') ||
           lower.endsWith('.dae') ||
+          /\.(ply|3ds|wrl|vrml|svg)$/.test(lower) ||
           lower.endsWith('.skp') ||
           lower.endsWith('.pdf') ||
           /\.(stp|step|igs|iges|brep|brp)$/.test(lower) ||
@@ -1606,7 +1607,7 @@ export default function App() {
       <input
         ref={fileInputRef}
         type="file"
-        accept=".ifc,.gltf,.glb,.obj,.stl,.fbx,.3mf,.dae,.skp,.pdf,.stp,.step,.igs,.iges,.brep,.dwg,.dxf,.nwd,.nwc,.rvt"
+        accept=".ifc,.gltf,.glb,.obj,.stl,.fbx,.3mf,.dae,.ply,.3ds,.wrl,.vrml,.svg,.skp,.pdf,.stp,.step,.igs,.iges,.brep,.dwg,.dxf,.nwd,.nwc,.rvt"
         multiple
         className="hidden"
         onChange={(e) => {
