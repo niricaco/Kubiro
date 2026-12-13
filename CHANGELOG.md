@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.28.0] - 2026-12-13
+
+### Added
+- Shareable view link: Views tab > "Copy link to this view". The link (#v=...) carries the camera, section planes/box, X-ray and layer/level/file visibility. Files are never uploaded: whoever opens the link loads the same files and the view applies automatically. Opening the link before loading files shows which files to open.
+
 ## [1.27.0] - 2026-12-13
 
 ### Added

@@ -86,6 +86,7 @@ interface InspectorPanelProps {
   viewpoints: SavedViewpoint[];
   onSaveViewpoint: (name: string) => void;
   onRestoreViewpoint: (id: string) => void;
+  onCopyViewLink?: () => void;
   onRenameViewpoint: (id: string, name: string) => void;
   onDeleteViewpoint: (id: string) => void;
   onExportViewpoints: () => void;
@@ -246,6 +247,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     issuesCount = 0,
     onSaveViewpoint,
     onRestoreViewpoint,
+    onCopyViewLink,
     onRenameViewpoint,
     onDeleteViewpoint,
     onExportViewpoints,
@@ -979,6 +981,16 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                 {t.inspector.saveViewpoint}
               </button>
             </form>
+            {onCopyViewLink && (
+              <button
+                onClick={onCopyViewLink}
+                data-testid="view-link-copy"
+                title={t.inspector.viewLinkHint}
+                className="w-full px-2.5 py-1.5 rounded-md bg-white/[0.06] hover:bg-white/[0.1] text-slate-200 text-xs font-medium"
+              >
+                {t.inspector.viewLinkCopy}
+              </button>
+            )}
             <div className="flex items-center gap-3 text-[11px]">
               <button
                 onClick={onExportViewpoints}

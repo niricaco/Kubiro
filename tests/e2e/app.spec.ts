@@ -1257,3 +1257,36 @@ test("IFC4 map conversion is shown, and the coordinate readout follows the curso
   expect(found).toBe(true);
   await expect(page.getByTestId("coords-readout")).toContainText(/E 6[45]\d{4}\./);
 });
+
+test("shared view link: copy it, open it in a new tab, load the file and the view is applied", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    viewport: { width: 1400, height: 800 },
+    permissions: ["clipboard-read", "clipboard-write"],
+  });
+  const page = await context.newPage();
+  await page.goto("/");
+  await page.setInputFiles("input[type=file]", "tests/fixtures/assembly.step");
+  await expect(page.getByText("assembly.step").first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.waitForTimeout(1500);
+  await page
+    .getByRole("complementary")
+    .getByRole("button", { name: /^Views/ })
+    .click();
+  await page.getByTestId("view-link-copy").click();
+  await expect(page.getByTestId("info-toast")).toContainText("View link copied");
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  expect(link).toContain("#v=");
+
+  const page2 = await context.newPage();
+  await page2.goto(link);
+  await expect(page2.getByTestId("info-toast")).toContainText("assembly.step");
+  await page2.setInputFiles("input[type=file]", "tests/fixtures/assembly.step");
+  await expect(page2.getByTestId("info-toast")).toContainText("Shared view applied", {
+    timeout: 20_000,
+  });
+  await context.close();
+});

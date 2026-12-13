@@ -3,6 +3,7 @@ import { CategoryColorMap, loadCategoryColors, saveCategoryColors } from './util
 import { SearchPanel } from './components/SearchPanel';
 import { searchElements } from './utils/elementSearch';
 import { viewerToFile } from './utils/coords';
+import { decodeSharedView, encodeSharedView, type SharedView } from './utils/viewLink';
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Box, Camera, MapPin, FilePlus2, Grid3x3, Keyboard, PanelLeftOpen, Square, WifiOff, X } from 'lucide-react';
@@ -1318,6 +1319,79 @@ export default function App() {
     }
   };
 
+  // Shared view link (#v=...): camera, section and visibility travel in the URL, the files stay on each computer.
+  const pendingSharedViewRef = useRef<SharedView | null>(
+    typeof window !== 'undefined' ? decodeSharedView(window.location.hash) : null,
+  );
+  const applySharedView = (sv: SharedView) => {
+    setSectionEnabled(sv.sec.on);
+    setSectionPlanes(structuredClone(sv.sec.planes));
+    setSectionBox(sv.sec.box ? structuredClone(sv.sec.box) : (prev) => ({ ...prev, enabled: false }));
+    setHiddenTypes(new Set(sv.ht));
+    setHiddenStoreys(new Set(sv.hs));
+    if (typeof sv.xray === 'boolean') setXrayMode(sv.xray);
+    setModels((prev) => prev.map((m) => ({ ...m, visible: !sv.hm.includes(m.fileName) })));
+    issueCameraCommand({ type: 'viewpoint', position: sv.cam.p, target: sv.cam.t });
+  };
+  const copyViewLink = async () => {
+    const cam = cameraStateGetterRef.current?.();
+    if (!cam) return;
+    const sv: SharedView = {
+      v: 1,
+      cam: { p: cam.position as [number, number, number], t: cam.target as [number, number, number] },
+      sec: { on: sectionEnabled, planes: structuredClone(sectionPlanes), box: sectionBox.enabled ? structuredClone(sectionBox) : undefined },
+      ht: Array.from(hiddenTypes),
+      hs: Array.from(hiddenStoreys),
+      hm: models.filter((m) => !m.visible).map((m) => m.fileName),
+      files: models.map((m) => m.fileName),
+      xray: xrayMode,
+    };
+    const url = `${window.location.origin}${window.location.pathname}#${encodeSharedView(sv)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setInfoMsg(t.inspector.viewLinkCopied);
+    } catch {
+      setErrorMsg(url);
+    }
+  };
+  useEffect(() => {
+    const sv = pendingSharedViewRef.current;
+    if (sv) setInfoMsg(t.inspector.viewLinkPending.replace('{files}', sv.files.join(', ')));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    const sv = pendingSharedViewRef.current;
+    if (!sv) return;
+    if (models.length === 0) return;
+    pendingSharedViewRef.current = null;
+    // let the load finish framing the model first, then jump to the shared view
+    const timer = window.setTimeout(() => {
+      applySharedView(sv);
+      setInfoMsg(t.inspector.viewLinkApplied);
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+    }, 1500);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [models.length]);
+  useEffect(() => {
+    // a link pasted into an already open app
+    const onHash = () => {
+      const sv = decodeSharedView(window.location.hash);
+      if (!sv) return;
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+      if (models.length > 0) {
+        applySharedView(sv);
+        setInfoMsg(t.inspector.viewLinkApplied);
+      } else {
+        pendingSharedViewRef.current = sv;
+        setInfoMsg(t.inspector.viewLinkPending.replace('{files}', sv.files.join(', ')));
+      }
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [models.length]);
+
   const saveViewpoint = (name: string) => {
     const cam = cameraStateGetterRef.current?.();
     if (!cam) return;
@@ -1888,6 +1962,7 @@ export default function App() {
           }
           viewpoints={viewpoints}
           onSaveViewpoint={saveViewpoint}
+          onCopyViewLink={copyViewLink}
           onRestoreViewpoint={restoreViewpoint}
           onRenameViewpoint={renameViewpoint}
           onDeleteViewpoint={removeViewpoint}
