@@ -1117,6 +1117,48 @@ test("removing the model also removes its measurements", async ({ page }) => {
   await expect(page.getByText(/\d+\.\d{3} m|\d+ mm|\d+\.\d cm/)).toHaveCount(0);
 });
 
+test("a measurement leaves with its own file even when another file overlaps it", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(1500);
+  await main(page).getByRole("button", { name: "Measure", exact: true }).click();
+  const b = await canvasBox(page);
+  for (const [fx, fy] of [[0.45, 0.5], [0.55, 0.52]]) {
+    await page.mouse.move(b.x + b.width * fx, b.y + b.height * fy);
+    await page.waitForTimeout(250);
+    await page.mouse.click(b.x + b.width * fx, b.y + b.height * fy);
+    await page.waitForTimeout(250);
+  }
+  await page.setInputFiles("input[type=file]", "tests/fixtures/box.stl");
+  await expect(page.getByText("box.stl").first()).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("button", { name: /^Files/ }).first().click();
+  await page.getByTitle("Remove model").first().click(); // red-box.glb (first in the list)
+  await page.getByRole("button", { name: "Measurements", exact: true }).click();
+  await expect(page.getByText(/\d+\.\d{3} m|\d+ mm|\d+\.\d cm/)).toHaveCount(0);
+});
+
+test("switching between orbit and walk and dragging causes no errors", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(1500);
+  const b = await canvasBox(page);
+  const drag = async () => {
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2 + 120, b.y + b.height / 2 + 40, { steps: 5 });
+    await page.mouse.up();
+  };
+  await page.getByRole("button", { name: /WASD Walk/ }).click();
+  await drag();
+  await page.getByRole("button", { name: /Orbit/ }).first().click();
+  await drag();
+  expect(errors).toEqual([]);
+});
+
 test("measuring still finds drawing lines after zooming in a lot (pick radius follows the drawing depth)", async ({
   page,
 }) => {

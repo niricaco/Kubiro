@@ -173,6 +173,8 @@ export interface MeasurementRecord {
   angleDeg?: number;
   /** Square metres. */
   area?: number;
+  /** Models the points were picked on; the measurement goes away with them and hides with them. */
+  modelIds?: string[];
 }
 
 export type MeasureKind = 'distance' | 'angle' | 'area';

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.38.3] - 2026-12-13
+
+### Fixed
+- Measurements belong to the files they were made on: they leave with those files (also when another file overlaps them) and are hidden while those files are hidden.
+- Switching between Orbit and WASD Walk: dragging turns the view by the same angle per pixel in both modes, and returning to Orbit keeps the previous rotation-centre distance instead of pulling the pivot close to the camera.
+
 ## [1.38.2] - 2026-12-13
 
 ### Fixed

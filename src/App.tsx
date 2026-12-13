@@ -1101,7 +1101,11 @@ export default function App() {
         return b.expandByScalar(pad);
       });
       const onRest = (p: [number, number, number]) => boxes.some((b) => b.containsPoint(new THREE.Vector3(...p)));
-      setMeasurements((prev) => (rest.length === 0 ? [] : prev.filter((m) => onRest(m.p1) && onRest(m.p2))));
+      setMeasurements((prev) =>
+        rest.length === 0
+          ? []
+          : prev.filter((m) => (m.modelIds && m.modelIds.length > 0 ? !m.modelIds.includes(modelId) : onRest(m.p1) && onRest(m.p2))),
+      );
     }
     setClashes((prev) => prev.filter((c) => c.modelAId !== modelId && c.modelBId !== modelId));
   };
@@ -1701,13 +1705,42 @@ export default function App() {
     URL.revokeObjectURL(url);
   };
 
+  // Measurements belong to the files they were made on: they follow those files' visibility and leave with them.
+  const visibleMeasurements = useMemo(
+    () =>
+      measurements.filter((m) => {
+        if (!m.modelIds || m.modelIds.length === 0) return true;
+        return m.modelIds.some((id) => models.find((mm) => mm.id === id)?.visible);
+      }),
+    [measurements, models],
+  );
+  useEffect(() => {
+    // safety net for any way a model can disappear (removal, workspace swap, reload)
+    setMeasurements((prev) => {
+      const alive = new Set(models.map((mm) => mm.id));
+      const next = prev.filter((m) => !m.modelIds || m.modelIds.length === 0 || m.modelIds.some((id) => alive.has(id)));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [models]);
+
   const handleAddMeasurement = useCallback(
     (m: Omit<MeasurementRecord, 'id' | 'label'>) => {
       const id = `m_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      // which loaded files the points lie on (tight box around each visible model's geometry)
+      const pts = (m.points && m.points.length > 0 ? m.points : [m.p1, m.p2]).map((q) => new THREE.Vector3(q[0], q[1], q[2]));
+      const modelIds = models
+        .filter((mm) => {
+          if (!mm.visible) return false;
+          const b = new THREE.Box3().setFromObject(mm.group);
+          b.expandByScalar(Math.max(0.05, b.getSize(new THREE.Vector3()).length() * 0.002));
+          return pts.some((p) => b.containsPoint(p));
+        })
+        .map((mm) => mm.id);
       setMeasurements((prev) => [
         ...prev,
         {
           ...m,
+          modelIds,
           id,
           label:
             m.kind === 'angle'
@@ -1720,7 +1753,7 @@ export default function App() {
       // one measurement per activation: back to selection (M starts the next one)
       setActiveTool('select');
     },
-    [unitSystem],
+    [unitSystem, models],
   );
 
   const handleFocusMeasurement = (m: MeasurementRecord) => {
@@ -2304,7 +2337,7 @@ export default function App() {
             cameraCommand={cameraCommand}
             cameraStateGetterRef={cameraStateGetterRef}
             onToggleMeasure={() => setActiveTool((tool) => (tool === 'measure' ? 'select' : 'measure'))}
-            measurements={measurements}
+            measurements={visibleMeasurements}
             showMeasureLabels={showMeasureLabels}
             measureLabelSize={measureLabelSize}
             flashMeasureId={flashMeasure}

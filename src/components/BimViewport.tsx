@@ -2156,7 +2156,11 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           lastLookPos = { x: e.clientX, y: e.clientY };
         }
         if (dx !== 0 || dy !== 0) {
-          const sens = 0.0026;
+          // dragging turns the view by the same angle per pixel as the orbit drag (one full turn per viewport height at
+          // rotateSpeed 1); pointer-lock mouse look keeps the finer game-style sensitivity
+          const sens = document.pointerLockElement === renderer.domElement
+            ? 0.0026
+            : (2 * Math.PI * controls.rotateSpeed) / Math.max(1, renderer.domElement.clientHeight);
           ref.walkYaw -= dx * sens;
           ref.walkPitch = THREE.MathUtils.clamp(
             ref.walkPitch - dy * sens,
@@ -2850,11 +2854,14 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     ref.requestRender();
   }, [bgColor, displayMode]);
 
+  const orbitDistRef = useRef<number | null>(null);
   // Sync navigation mode transitions cleanly
   useEffect(() => {
     const ref = sceneRefs.current;
     if (!ref) return;
     if (navMode === 'walk') {
+      // remember how far the pivot was so that going back to orbit keeps the same rotation centre distance
+      orbitDistRef.current = Math.max(1, ref.camera.position.distanceTo(ref.controls.target));
       ref.controls.enabled = false;
       const e = new THREE.Euler().setFromQuaternion(ref.camera.quaternion, 'YXZ');
       ref.walkYaw = e.y;
@@ -2864,10 +2871,11 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         document.exitPointerLock?.();
       }
       ref.controls.enabled = true;
-      ref.camera.getWorldDirection(_vecA);
-      const dist = Math.max(10, ref.camera.position.distanceTo(ref.controls.target));
-      ref.controls.target.copy(ref.camera.position).add(_vecA.multiplyScalar(dist * 0.25));
-      ref.controls.update();
+      if (orbitDistRef.current !== null) {
+        ref.camera.getWorldDirection(_vecA);
+        ref.controls.target.copy(ref.camera.position).add(_vecA.multiplyScalar(orbitDistRef.current));
+        ref.controls.update();
+      }
     }
     ref.requestRender();
   }, [navMode]);
