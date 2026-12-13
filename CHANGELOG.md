@@ -7,6 +7,12 @@
 ### Added
 - Orthographic (parallel) projection: a header button switches between perspective and parallel projection. Selection, measuring, sections, zoom, fit, views, BCF and links work as before in both; walk mode always uses perspective.
 
+## [1.28.1] - 2026-12-13
+
+### Fixed
+- IFC map conversion in millimetre (or feet) projects: Eastings / Northings / height are read in the map unit (the CRS MapUnit, or the project length unit when it is not given) and Scale is applied between project and map units, so the georeference and the E/N/H readout are in metres for every file (a mm file showed values 1000 times too large).
+- Test file: resolved a merge leftover in the end-to-end tests from the previous commit.
+
 ## [1.28.0] - 2026-12-13
 
 ### Added

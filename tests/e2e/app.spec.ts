@@ -1331,3 +1331,13 @@ test("orthographic projection: parallel view keeps selection, zoom and the model
   await page.waitForTimeout(800);
   expect(await dist()).toBeLessThan(inOrtho / 5);
 });
+
+test("map conversion of a millimetre IFC is shown in metres", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  // project unit mm, no MapUnit on the CRS: Eastings etc. are in mm in the file
+  await page.setInputFiles("input[type=file]", "tests/fixtures/geo_mm.ifc");
+  const info = page.getByTestId("georef-info");
+  await expect(info).toContainText("650000.50", { timeout: 30_000 });
+  await expect(info).toContainText("240000.25");
+  await expect(info).toContainText("H 105.50");
+});
