@@ -1,5 +1,15 @@
 export const en = {
   appName: 'Kubiro',
+  boxSel: {
+    selected: '{n} selected',
+    hide: 'Hide',
+    isolate: 'Isolate',
+    hideLayers: 'Hide their layers',
+    isolateLayers: 'Only their layers',
+    showAll: 'Show all',
+    clear: 'Clear selection',
+    hint: 'Shift + drag: box select (right-to-left also selects what the box touches, Ctrl adds)',
+  },
   tree: {
     tab: 'Tree',
     empty: 'Load a model to see its structure.',
@@ -324,6 +334,7 @@ export const en = {
     boost: 'Speed boost',
     lookAround: 'Look around in Walk mode',
     measureKey: 'Measure tool (vertex snap)',
+    boxSelectKey: 'Box select (right-to-left: also touching)',
     toggleWalk: 'Toggle Orbit / Walk mode',
     zoomExtents: 'Zoom to fit all models (Zoom Extents)',
     toggleToolbar: 'Toggle toolbar visibility',

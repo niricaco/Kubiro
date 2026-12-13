@@ -201,6 +201,29 @@ test("tree tab lists file > level > category > element, selects and toggles", as
   await expect(page.getByRole("complementary").getByText("Level 2").first()).toBeVisible();
 });
 
+test("box select with Shift+drag, hide, isolate and show all", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/storeys.ifc");
+  await expect(page.getByText("storeys.ifc").first()).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(1500);
+  const b = await canvasBox(page);
+  // right-to-left over the whole canvas: touches everything
+  await page.keyboard.down("Shift");
+  await page.mouse.move(b.x + b.width * 0.9, b.y + b.height * 0.9);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width * 0.1, b.y + b.height * 0.1, { steps: 6 });
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  const bar = page.getByTestId("box-select-bar");
+  await expect(bar).toContainText("2 selected");
+  await page.getByTestId("box-isolate").click();
+  await page.getByTestId("box-hide").click();
+  await expect(bar).toContainText("Show all");
+  await expect(bar).not.toContainText("selected");
+  await page.getByTestId("box-show-all").click();
+  await expect(bar).toHaveCount(0);
+});
+
 test("section plane clips the model so it can no longer be picked", async ({
   page,
 }) => {

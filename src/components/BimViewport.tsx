@@ -51,6 +51,10 @@ interface BimViewportProps {
   models: LoadedIfcModel[];
   hiddenTypes: Set<string>;
   hiddenStoreys: Set<string>;
+  /** Individually hidden elements (ids), e.g. after a box selection. */
+  hiddenElementIds?: Set<string>;
+  /** Rubber band (Shift+drag) finished: ids of the elements inside / touched; additive when Ctrl is held. */
+  onBoxSelect?: (ids: string[], additive: boolean) => void;
   navMode: NavMode;
   activeTool: ActiveTool;
   walkSpeed: number;
@@ -293,6 +297,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   models,
   hiddenTypes,
   hiddenStoreys,
+  hiddenElementIds,
+  onBoxSelect,
   navMode,
   activeTool,
   walkSpeed,
@@ -374,6 +380,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     models,
     hiddenTypes,
     hiddenStoreys,
+    hiddenElementIds,
+    onBoxSelect,
     navMode,
     activeTool,
     walkSpeed,
@@ -409,6 +417,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     models,
     hiddenTypes,
     hiddenStoreys,
+    hiddenElementIds,
+    onBoxSelect,
     navMode,
     activeTool,
     walkSpeed,
@@ -862,6 +872,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             if (
               s.hiddenTypes.has(el.ifcType) ||
               s.hiddenStoreys.has(el.storeyName) ||
+              !!s.hiddenElementIds?.has(el.id) ||
               el.worldBox.isEmpty()
             ) {
               continue;
@@ -2669,6 +2680,82 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       boxDrag = null;
       controls.enabled = true;
     };
+    // Rubber band: Shift + left-drag in the select tool. Left-to-right selects what lies fully inside,
+    // right-to-left everything the rectangle touches (CAD convention). Ctrl adds to the current selection.
+    const bandEl = document.createElement('div');
+    bandEl.style.cssText = 'position:absolute;pointer-events:none;display:none;z-index:30;border:1px solid #38bdf8;background:rgba(56,189,248,0.12)';
+    bandEl.setAttribute('data-testid', 'box-select-band');
+    container.appendChild(bandEl);
+    let band: { x0: number; y0: number; x1: number; y1: number; pointerId: number } | null = null;
+    const onBandDown = (e: PointerEvent) => {
+      const st = stateRef.current;
+      if (e.button !== 0 || !e.shiftKey || e.pointerType === 'touch' || st.activeTool !== 'select' || st.navMode === 'walk' || !st.onBoxSelect) return;
+      band = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, pointerId: e.pointerId };
+      controls.enabled = false;
+      suppressNextUp = true;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+    };
+    const onBandMove = (e: PointerEvent) => {
+      if (!band) return;
+      band.x1 = e.clientX;
+      band.y1 = e.clientY;
+      const cr = container.getBoundingClientRect();
+      bandEl.style.display = 'block';
+      bandEl.style.left = `${Math.min(band.x0, band.x1) - cr.left}px`;
+      bandEl.style.top = `${Math.min(band.y0, band.y1) - cr.top}px`;
+      bandEl.style.width = `${Math.abs(band.x1 - band.x0)}px`;
+      bandEl.style.height = `${Math.abs(band.y1 - band.y0)}px`;
+    };
+    const onBandUp = (e: PointerEvent) => {
+      if (!band) return;
+      const b = band;
+      band = null;
+      controls.enabled = true;
+      bandEl.style.display = 'none';
+      const w = Math.abs(b.x1 - b.x0);
+      const h = Math.abs(b.y1 - b.y0);
+      const st = stateRef.current;
+      if (w < 4 && h < 4) {
+        suppressNextUp = false; // a plain Shift+click keeps its normal meaning
+        return;
+      }
+      const crossing = b.x1 < b.x0;
+      const rect = renderer.domElement.getBoundingClientRect();
+      const x0 = Math.min(b.x0, b.x1), x1 = Math.max(b.x0, b.x1);
+      const y0 = Math.min(b.y0, b.y1), y1 = Math.max(b.y0, b.y1);
+      const v = new THREE.Vector3();
+      const ids: string[] = [];
+      for (const m of st.models) {
+        if (!m.visible) continue;
+        for (const el of m.elements.values()) {
+          if (el.worldBox.isEmpty() || el.renderInstances.length === 0) continue;
+          if (st.hiddenTypes.has(el.ifcType) || st.hiddenStoreys.has(el.storeyName) || st.hiddenElementIds?.has(el.id)) continue;
+          let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+          let behind = false;
+          const bx = el.worldBox;
+          for (let i = 0; i < 8; i++) {
+            v.set(i & 1 ? bx.max.x : bx.min.x, i & 2 ? bx.max.y : bx.min.y, i & 4 ? bx.max.z : bx.min.z).project(camera);
+            if (v.z > 1 || v.z < -1) {
+              behind = true;
+              continue;
+            }
+            const px = rect.left + ((v.x + 1) / 2) * rect.width;
+            const py = rect.top + ((1 - v.y) / 2) * rect.height;
+            minX = Math.min(minX, px); maxX = Math.max(maxX, px);
+            minY = Math.min(minY, py); maxY = Math.max(maxY, py);
+          }
+          if (minX === Infinity) continue;
+          const inside = !behind && minX >= x0 && maxX <= x1 && minY >= y0 && maxY <= y1;
+          const touches = maxX >= x0 && minX <= x1 && maxY >= y0 && minY <= y1;
+          if (crossing ? touches : inside) ids.push(el.id);
+        }
+      }
+      st.onBoxSelect?.(ids, e.ctrlKey || e.metaKey);
+    };
+    renderer.domElement.addEventListener('pointerdown', onBandDown, { capture: true });
+    window.addEventListener('pointermove', onBandMove);
+    window.addEventListener('pointerup', onBandUp);
     renderer.domElement.addEventListener('pointerdown', onBoxDown, { capture: true });
     window.addEventListener('pointermove', onBoxMove);
     window.addEventListener('pointerup', onBoxUp);
@@ -2710,6 +2797,10 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       renderer.domElement.removeEventListener('wheel', retargetToContent, { capture: true });
       renderer.domElement.removeEventListener('pointerdown', retargetToContent, { capture: true });
       renderer.domElement.removeEventListener('pointerdown', onBoxDown, { capture: true });
+      renderer.domElement.removeEventListener('pointerdown', onBandDown, { capture: true });
+      window.removeEventListener('pointermove', onBandMove);
+      window.removeEventListener('pointerup', onBandUp);
+      bandEl.remove();
       window.removeEventListener('pointermove', onBoxMove);
       window.removeEventListener('pointerup', onBoxUp);
       window.removeEventListener('pointercancel', onBoxUp);
@@ -2958,7 +3049,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
 
       for (const el of model.elements.values()) {
         const layerHidden =
-          hiddenTypes.has(el.ifcType) || hiddenStoreys.has(el.storeyName);
+          hiddenTypes.has(el.ifcType) || hiddenStoreys.has(el.storeyName) || !!hiddenElementIds?.has(el.id);
         const clashRole = clashRoleMap.get(el.id);
         const isSelected = selectedElementId === el.id;
         if (isSelected) selectedRecord = el;
@@ -3105,6 +3196,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     models,
     hiddenTypes,
     hiddenStoreys,
+    hiddenElementIds,
     xrayMode,
     displayMode,
     colorByCategory,
@@ -3196,7 +3288,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       for (const model of stateRef.current.models) {
         if (!model.visible) continue;
         for (const el of model.elements.values()) {
-          if (hiddenTypes.has(el.ifcType) || hiddenStoreys.has(el.storeyName)) continue;
+          if (hiddenTypes.has(el.ifcType) || hiddenStoreys.has(el.storeyName) || hiddenElementIds?.has(el.id)) continue;
           if (clashIds.size > 0 && !clashIds.has(el.id)) continue;
           candidates.push({ el, size: el.worldBox.isEmpty() ? 0 : el.worldBox.min.distanceToSquared(el.worldBox.max) });
         }
@@ -3271,7 +3363,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [edgeKey, hiddenTypes, hiddenStoreys, showEdges, isolateClashes, clashes, focusIds, focusIsolate]);
+  }, [edgeKey, hiddenTypes, hiddenStoreys, hiddenElementIds, showEdges, isolateClashes, clashes, focusIds, focusIsolate]);
 
   // Exploded view: every level (storey / top-level group, whatever the format provides) is lifted by its rank
   // times a step. Done by moving the BatchedMesh instances, so picking, layers and sections keep working.

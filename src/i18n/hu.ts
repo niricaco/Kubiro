@@ -1,5 +1,15 @@
 export const hu = {
   appName: 'Kubiro',
+  boxSel: {
+    selected: '{n} kijelölve',
+    hide: 'Elrejtés',
+    isolate: 'Izolálás',
+    hideLayers: 'Rétegeik elrejtése',
+    isolateLayers: 'Csak rétegeik',
+    showAll: 'Mindent mutat',
+    clear: 'Kijelölés törlése',
+    hint: 'Shift + húzás: dobozos kijelölés (jobbról balra a dobozt érintőket is kijelöli, Ctrl hozzáad)',
+  },
   tree: {
     tab: 'Fa',
     empty: 'Tölts be egy modellt a szerkezet megjelenítéséhez.',
@@ -324,6 +334,7 @@ export const hu = {
     boost: 'Gyorsítás',
     lookAround: 'Körülnézés WASD Séta módban',
     measureKey: 'Mérés eszköz (sarokpont illesztéssel)',
+    boxSelectKey: 'Dobozos kijelölés (jobbról balra: érintők is)',
     toggleWalk: 'Váltás Orbit / WASD Séta között',
     zoomExtents: 'Teljes modell a nézetbe (Zoom Extents)',
     toggleToolbar: 'Alsó eszköztár elrejtése',

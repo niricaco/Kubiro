@@ -146,6 +146,9 @@ export default function App() {
   const [pointerLocked, setPointerLocked] = useState(false);
   const [activeTool, setActiveTool] = useState<ActiveTool>('select');
   const [explode, setExplode] = useState(0);
+  const [boxSel, setBoxSel] = useState<Set<string>>(() => new Set());
+  const [boxIsolate, setBoxIsolate] = useState(false);
+  const [hiddenElementIds, setHiddenElementIds] = useState<Set<string>>(() => new Set());
   const [measureKind, setMeasureKind] = useState<MeasureKind>('distance');
   const [axisAligned, setAxisAligned] = useState(false);
   // Document panel (text PDFs next to the 3D view)
@@ -2165,8 +2168,13 @@ export default function App() {
             clashes={clashes}
             activeClashId={activeClashId}
             isolateClashes={isolateClashes}
-            focusIds={searchRes.total > 0 ? searchRes.ids : null}
-            focusIsolate={searchIsolate}
+            focusIds={boxSel.size > 0 ? boxSel : searchRes.total > 0 ? searchRes.ids : null}
+            focusIsolate={boxSel.size > 0 ? boxIsolate : searchIsolate}
+            hiddenElementIds={hiddenElementIds}
+            onBoxSelect={(ids, additive) => {
+              setBoxSel((prev) => (additive ? new Set([...prev, ...ids]) : new Set(ids)));
+              if (!additive) setBoxIsolate(false);
+            }}
             cameraCommand={cameraCommand}
             cameraStateGetterRef={cameraStateGetterRef}
             onToggleMeasure={() => setActiveTool((tool) => (tool === 'measure' ? 'select' : 'measure'))}
@@ -2182,6 +2190,83 @@ export default function App() {
             onPointerLockChange={setPointerLocked}
             onWalkSpeedChange={setWalkSpeed}
           />
+
+          {(boxSel.size > 0 || hiddenElementIds.size > 0) && (() => {
+            const selElements = models.flatMap((m) => [...m.elements.values()]).filter((e) => boxSel.has(e.id));
+            const btn = 'px-2 py-1 rounded-md bg-white/[0.08] hover:bg-white/[0.16] text-[11px] font-medium text-slate-100 whitespace-nowrap';
+            return (
+              <div
+                data-testid="box-select-bar"
+                className="absolute top-14 left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#11151c]/95 border border-white/10 shadow-lg max-w-[92%]"
+              >
+                {boxSel.size > 0 && (
+                  <>
+                    <span className="text-[11px] text-sky-300 font-semibold tabular-nums">
+                      {t.boxSel.selected.replace('{n}', String(boxSel.size))}
+                    </span>
+                    <button
+                      className={btn}
+                      data-testid="box-hide"
+                      onClick={() => {
+                        setHiddenElementIds((prev) => new Set([...prev, ...boxSel]));
+                        setBoxSel(new Set());
+                        setBoxIsolate(false);
+                      }}
+                    >
+                      {t.boxSel.hide}
+                    </button>
+                    <button
+                      className={`${btn} ${boxIsolate ? '!bg-sky-500/30' : ''}`}
+                      data-testid="box-isolate"
+                      onClick={() => setBoxIsolate((v) => !v)}
+                    >
+                      {t.boxSel.isolate}
+                    </button>
+                    <button
+                      className={btn}
+                      onClick={() => {
+                        const types = new Set(selElements.map((e) => e.ifcType));
+                        setHiddenTypes((prev) => new Set([...prev, ...types]));
+                        setBoxSel(new Set());
+                      }}
+                    >
+                      {t.boxSel.hideLayers}
+                    </button>
+                    <button
+                      className={btn}
+                      onClick={() => {
+                        const keep = new Set(selElements.map((e) => e.ifcType));
+                        const all = new Set<string>();
+                        for (const m of models) for (const e of m.elements.values()) if (!keep.has(e.ifcType)) all.add(e.ifcType);
+                        setHiddenTypes(all);
+                        setBoxSel(new Set());
+                      }}
+                    >
+                      {t.boxSel.isolateLayers}
+                    </button>
+                    <button className={btn} onClick={() => { setBoxSel(new Set()); setBoxIsolate(false); }}>
+                      {t.boxSel.clear}
+                    </button>
+                  </>
+                )}
+                {(hiddenElementIds.size > 0 || hiddenTypes.size > 0 || hiddenStoreys.size > 0 || boxIsolate) && (
+                  <button
+                    className={btn}
+                    data-testid="box-show-all"
+                    onClick={() => {
+                      setHiddenElementIds(new Set());
+                      setHiddenTypes(new Set());
+                      setHiddenStoreys(new Set());
+                      setBoxSel(new Set());
+                      setBoxIsolate(false);
+                    }}
+                  >
+                    {t.boxSel.showAll}
+                  </button>
+                )}
+              </div>
+            );
+          })()}
 
           {selectedElement && (
             <PropertiesPanel
@@ -2513,6 +2598,10 @@ export default function App() {
               <div className="py-2.5 flex justify-between gap-4">
                 <span className="text-slate-300">{t.help.measureKey}</span>
                 <span className="font-mono text-sky-300">M (Esc)</span>
+              </div>
+              <div className="py-2.5 flex justify-between gap-4">
+                <span className="text-slate-300">{t.help.boxSelectKey}</span>
+                <span className="font-mono text-sky-300">Shift + Drag</span>
               </div>
               <div className="py-2.5 flex justify-between gap-4">
                 <span className="text-slate-300">{t.help.toggleWalk}</span>
