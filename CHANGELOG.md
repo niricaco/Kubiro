@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.34.1] - 2026-12-13
+
+### Fixed
+- Exploded view: selecting an element no longer rewrites every instance of every model (it only moves the selection outline), so clicking stays fast on large models.
+
 ## [1.34.0] - 2026-12-13
 
 ### Added
