@@ -134,14 +134,17 @@ export async function fetchCloudFile(src: CloudSource, o: CloudFetchOptions = {}
     loaded = buf.byteLength;
     o.onProgress?.(name ?? label, loaded, total);
   }
-  const data = new Uint8Array(loaded);
+  // only the first bytes are needed to check the content; the File keeps the chunks without a second full copy
+  const head = new Uint8Array(Math.min(loaded, 4096));
   let off = 0;
   for (const c of chunks) {
-    data.set(c, off);
-    off += c.byteLength;
+    if (off >= head.length) break;
+    const part = c.subarray(0, head.length - off);
+    head.set(part, off);
+    off += part.byteLength;
   }
   // an HTML page here means a login or "can't scan for viruses" page, not the file
-  if (/^\s*<(!doctype html|html)/i.test(new TextDecoder().decode(data.slice(0, 64)))) throw new CloudError('notPublic');
-  name = resolveFileName(name, data);
-  return new File([data], name);
+  if (/^\s*<(!doctype html|html)/i.test(new TextDecoder().decode(head.slice(0, 64)))) throw new CloudError('notPublic');
+  name = resolveFileName(name, head);
+  return new File(chunks as BlobPart[], name);
 }

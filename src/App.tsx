@@ -992,7 +992,15 @@ export default function App() {
     const url = new URL(window.location.href);
     url.searchParams.delete('open');
     history.replaceState(null, '', url.pathname + url.search + url.hash);
-    void openCloudLinksRef.current(links);
+    // Drive, Dropbox and OneDrive links open at once. Any other address comes from whoever wrote the link, so the
+    // user sees the host first (a crafted link must not make this browser fetch from arbitrary or internal servers).
+    const others = links.filter((l) => parseCloudLink(l)?.provider === 'direct');
+    const hosts = [...new Set(others.map((l) => new URL(l).host))];
+    const allowed =
+      others.length === 0 || window.confirm(t.cloud.confirmOpen.replace('{hosts}', hosts.join(', ')))
+        ? links
+        : links.filter((l) => parseCloudLink(l)?.provider !== 'direct');
+    if (allowed.length > 0) void openCloudLinksRef.current(allowed);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

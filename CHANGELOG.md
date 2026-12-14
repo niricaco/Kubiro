@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [1.39.1] - 2026-12-14
+
+### Security
+- `?open=` links to hosts other than Google Drive, Dropbox and OneDrive ask before downloading and name the host, so a crafted link cannot make the browser fetch from arbitrary or internal servers unnoticed.
+
+### Fixed
+- Large cloud downloads no longer hold the file twice in memory (up to 3 GB peak for a 1.5 GB file).
+
 ## [1.39.0] - 2026-12-14
 
 ### Added

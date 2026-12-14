@@ -30,6 +30,7 @@ export const hu = {
     network: 'A letöltés megszakadt. Ellenőrizd a kapcsolatot és próbáld újra.',
     tooBig: 'A fájl nagyobb a linkről megnyitható 1,5 GB-os határnál.',
     cancelled: 'Letöltés megszakítva.',
+    confirmOpen: 'Ez a link egy fájlt töltene le ebbe a böngészőbe innen: {hosts}, és megnyitná. Csak akkor folytasd, ha megbízol a küldőben. Megnyitod?',
     confirmBig: 'A(z) {name} {size} MB. Letöltöd ebbe a böngészőbe?',
     downloading: 'Letöltés: {name}',
   },

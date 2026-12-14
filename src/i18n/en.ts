@@ -30,6 +30,7 @@ export const en = {
     network: 'The download was interrupted. Check your connection and try again.',
     tooBig: 'The file is larger than the 1.5 GB limit for opening from a link.',
     cancelled: 'Download cancelled.',
+    confirmOpen: 'This link wants to download a file from {hosts} into this browser and open it. Only continue if you trust the sender. Open it?',
     confirmBig: '{name} is {size} MB. Download it into this browser?',
     downloading: 'Downloading {name}',
   },

@@ -1166,9 +1166,16 @@ test("?open=<link> downloads a public file and shows it; blocked links give a cl
     route.fulfill({ status: 200, body, headers: { "access-control-allow-origin": "*", "content-type": "model/stl" } }),
   );
   await page.route("https://blocked.example.com/**", (route) => route.abort());
+  // a link to a host other than Drive/Dropbox/OneDrive asks first and names the host
+  const asked: string[] = [];
+  page.on("dialog", (d) => {
+    asked.push(d.message());
+    void d.accept();
+  });
   await page.goto("/?open=" + encodeURIComponent("https://files.example.com/shared/box.stl"));
   await expect(page.getByText("box.stl").first()).toBeVisible({ timeout: 30_000 });
   expect(page.url()).not.toContain("open=");
+  expect(asked.join(" ")).toContain("files.example.com");
   // a link the browser cannot fetch
   await page.goto("/?open=" + encodeURIComponent("https://blocked.example.com/x.ifc"));
   await expect(page.getByText(/did not allow the browser/)).toBeVisible({ timeout: 15_000 });
