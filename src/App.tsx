@@ -14,6 +14,7 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { BimViewport, CameraCommand, formatDistance } from './components/BimViewport';
 import { BottomDock } from './components/BottomDock';
 import { supportUrl, googleApiKey } from './config';
+import { initialViewportBg, storeViewportBg } from './utils/viewportBackground';
 import { CloudLinkDialog } from './components/CloudLinkDialog';
 import { fetchCloudFile, listDriveFolder, CloudError, CONFIRM_BYTES, MAX_FOLDER_BYTES } from './engine/cloudFetch';
 import { parseCloudLink, readOpenParams } from './utils/cloudLink';
@@ -242,22 +243,12 @@ export default function App() {
     z: { enabled: false, position: 0, flip: false },
   });
   const [alignToSharedOrigin, setAlignToSharedOrigin] = useState(true);
-  const [bgColor, setBgColor] = useState<string>(() => {
-    try {
-      return localStorage.getItem('kubiro_bg_color') || '#0E1116';
-    } catch {
-      return '#0E1116';
-    }
-  });
+  const [bgColor, setBgColor] = useState<string>(initialViewportBg);
   const [cameraCommand, setCameraCommand] = useState<CameraCommand | null>(null);
 
   const handleChangeBgColor = useCallback((hex: string) => {
     setBgColor(hex);
-    try {
-      localStorage.setItem('kubiro_bg_color', hex);
-    } catch {
-      // ignore storage restrictions
-    }
+    storeViewportBg(hex);
   }, []);
 
   // Layers & Storeys visibility

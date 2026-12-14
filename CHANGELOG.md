@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.42.1] - 2026-12-14
+
+### Changed
+- The 3D viewport starts on Blueprint Blue everywhere (web, installed app, desktop app). A background picked in the viewport menu is still kept in this browser; the default is not stored.
+
 ## [1.42.0] - 2026-12-14
 
 ### Added

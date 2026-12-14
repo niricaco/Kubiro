@@ -45,7 +45,7 @@ export default defineConfig(() => {
           description:
             'Cross-platform 3D IFC viewer with WASD navigation, precise measurement, layer control and multi-file clash detection.',
           theme_color: '#0E1116',
-          background_color: '#0E1116',
+          background_color: '#0F2342',
           display: 'standalone',
           start_url: basePath,
           scope: basePath,
