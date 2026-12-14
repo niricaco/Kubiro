@@ -25,7 +25,6 @@ export const hu = {
     copy: 'Másolás',
     copied: 'Link a vágólapon.',
     isFolder: 'Ez a link egy mappára mutat.',
-    copyManual: 'A böngésző letiltotta a másolást: a link ki van jelölve, nyomd meg a Ctrl+C-t.',
     invalid: 'Ez nem érvényes http(s) link.',
     noKey: 'Ebben a kiadásban nincs Google Drive kulcs, ezért Drive linket itt nem lehet megnyitni. Használj Dropbox/OneDrive vagy közvetlen linket, vagy töltsd le a fájlt és nyisd meg a gépedről.',
     notPublic: 'A fájl nem olvasható. Ellenőrizd, hogy "Bárki, akinek van linkje" megosztású-e, és hogy a link teljes-e.',

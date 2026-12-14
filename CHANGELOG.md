@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.41.4] - 2026-12-14
+
+### Changed
+- Removed an unused translation (`cloud.copyManual`).
+
 ## [1.41.3] - 2026-12-14
 
 ### Fixed

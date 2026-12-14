@@ -25,7 +25,6 @@ export const en = {
     copy: 'Copy',
     copied: 'Link copied.',
     isFolder: 'This link points to a folder.',
-    copyManual: 'The browser blocked copying: the link is selected, press Ctrl+C.',
     invalid: 'This is not a valid http(s) link.',
     noKey: 'This build has no Google Drive key, so Drive links cannot be opened here. Use Dropbox/OneDrive, a direct link, or download the file and open it from your computer.',
     notPublic: 'The file could not be read. Check that it is shared as "Anyone with the link" and that the link is complete.',
