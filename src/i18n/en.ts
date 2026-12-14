@@ -263,6 +263,7 @@ export const en = {
     desc: 'The browser WebGL context was temporarily released. Recovery is automatic, or reload the page.',
   },
   inspector: {
+    saveToComputer: 'Save to computer',
     closePanel: 'Close panel',
     modelsTab: 'Files',
     layersTab: 'Layers',
@@ -499,6 +500,15 @@ export const en = {
     main: 'Main drawing',
   },
   storage: {
+    reopenText: '{n} model(s) are on your computer. Allow access to reopen them.',
+    reopen: 'Reopen',
+    savedToDisk: 'Saved. The browser keeps no copy of this file; next time it opens from your computer.',
+    savedDownload: 'Downloaded. The browser copy was removed; open the file from your computer next time.',
+    diskTitle: 'On your computer (no copy in the browser)',
+    diskNone: 'No models are referenced from disk.',
+    keep: 'Keep models in this browser too',
+    keepHint: 'Off by default: models you open from your computer are not copied into the browser. Turn on to restore them after a reload even without file access (uses space).',
+    noFsa: 'This browser cannot keep references to files, so opened models are not restored after a reload unless you turn the option above on.',
     title: 'Storage',
     appCache: 'Offline app cache (program files, WASM engines)',
     dataTotal: 'Your saved models and data (all tabs)',

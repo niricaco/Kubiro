@@ -455,6 +455,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                         {m.rawBuffer && (
                           <button
                             onClick={() => onDownloadModel(m)}
+                            title={t.inspector.saveToComputer}
+                            aria-label={t.inspector.saveToComputer}
+                            data-testid="model-download"
                             className="p-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-white/[0.05] transition-colors"
                           >
                             <Download className="w-3.5 h-3.5" />

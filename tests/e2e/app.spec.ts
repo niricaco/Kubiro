@@ -9,6 +9,15 @@ test.beforeEach(async ({ page }) => {
   page.on("pageerror", (e) => {
     throw new Error("page error: " + e.message);
   });
+  // models are copied into the browser only when the user opts in; most tests rely on that (reload restore)
+  await page.addInitScript(() => {
+    try {
+      if (!sessionStorage.getItem("e2e_default_storage")) localStorage.setItem("kubiro_keep_models", "1");
+      else localStorage.removeItem("kubiro_keep_models");
+    } catch {
+      // ignore
+    }
+  });
   await page.goto("/");
 });
 
@@ -1723,4 +1732,49 @@ test("running clash detection again keeps the camera where the user left it", as
     await page.waitForTimeout(1500);
   }
   expect(await cam()).toBe(before);
+});
+
+test("a model opened from disk is not copied into the browser unless the user opts in", async ({ page }) => {
+  await page.evaluate(() => sessionStorage.setItem("e2e_default_storage", "1"));
+  await page.reload();
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(800);
+  await page.getByText("Storage", { exact: true }).click();
+  await expect(page.getByTestId("storage-panel")).toContainText("0 ×");
+  await expect(page.getByTestId("keep-models")).not.toBeChecked();
+  await page.reload();
+  await expect(page.getByText("red-box.glb")).toHaveCount(0);
+  // opting in keeps the bytes and the model survives a reload
+  await page.getByText("Storage", { exact: true }).click();
+  await page.getByTestId("keep-models").check();
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(800);
+  await page.reload();
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 30_000 });
+});
+
+test("saving a cloud-opened model to the computer removes the browser copy", async ({ page }) => {
+  const fs = await import("node:fs");
+  const body = fs.readFileSync("tests/fixtures/box.stl");
+  await page.route("https://files.example.com/**", (route) =>
+    route.fulfill({ status: 200, body, headers: { "access-control-allow-origin": "*", "content-type": "model/stl" } }),
+  );
+  await page.addInitScript(() => {
+    // no File System Access API: the plain download path
+    (window as unknown as { showSaveFilePicker?: unknown }).showSaveFilePicker = undefined;
+  });
+  page.on("dialog", (d) => void d.accept());
+  await page.goto("/?open=" + encodeURIComponent("https://files.example.com/shared/box.stl"));
+  await expect(page.getByText("box.stl").first()).toBeVisible({ timeout: 30_000 });
+  await page.getByText("Storage", { exact: true }).click();
+  await expect(page.getByTestId("cloud-stored-item")).toContainText("box.stl", { timeout: 15_000 });
+  const download = page.waitForEvent("download");
+  await page.getByTestId("model-download").first().click();
+  await download;
+  await expect(page.getByTestId("info-toast")).toContainText("Downloaded");
+  await expect(page.getByTestId("cloud-stored-item")).toHaveCount(0, { timeout: 10_000 });
+  await page.reload();
+  await expect(page.getByText("box.stl")).toHaveCount(0);
 });

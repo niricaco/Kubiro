@@ -5,11 +5,13 @@ import {
   deleteCloudStored,
   getStorageInfo,
   listCloudStored,
+  listDiskModels,
   restoreClosedSession,
   STORAGE_CHANGED_EVENT,
   type CloudStoredItem,
   type StorageInfo,
 } from '../utils/modelStorage';
+import { canPickFiles, keepModelsInBrowser, setKeepModelsInBrowser } from '../utils/fileHandles';
 import { useTranslation } from '../i18n/useTranslation';
 
 export function formatBytes(n: number): string {
@@ -24,11 +26,14 @@ export const StoragePanel: React.FC = () => {
   const { t } = useTranslation();
   const [info, setInfo] = useState<StorageInfo | null>(null);
   const [cloud, setCloud] = useState<CloudStoredItem[]>([]);
+  const [disk, setDisk] = useState<string[]>([]);
+  const [keep, setKeep] = useState(keepModelsInBrowser());
   const [confirming, setConfirming] = useState(false);
 
   const refresh = useCallback(() => {
     void getStorageInfo().then(setInfo);
     void listCloudStored().then(setCloud);
+    void listDiskModels().then(setDisk);
   }, []);
   useEffect(refresh, [refresh]);
   // figures follow every store/remove, not only opening the panel
@@ -71,6 +76,35 @@ export const StoragePanel: React.FC = () => {
             </div>
             <div>
               {t.storage.otherTabs}: {info.otherLive} · {t.storage.viewpoints}: {info.viewpoints}
+            </div>
+            <div className="space-y-1" data-testid="disk-models">
+              <div className="text-slate-400">{t.storage.diskTitle}</div>
+              {disk.length === 0 ? (
+                <div className="text-slate-500">{t.storage.diskNone}</div>
+              ) : (
+                disk.map((n) => (
+                  <div key={n} className="rounded bg-white/[0.04] px-2 py-1 truncate" title={n} data-testid="disk-model-item">
+                    {n}
+                  </div>
+                ))
+              )}
+              <label className="flex items-start gap-2 pt-1 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="accent-sky-500 mt-0.5"
+                  checked={keep}
+                  data-testid="keep-models"
+                  onChange={(e) => {
+                    setKeepModelsInBrowser(e.target.checked);
+                    setKeep(e.target.checked);
+                  }}
+                />
+                <span>
+                  {t.storage.keep}
+                  <span className="block text-slate-500">{t.storage.keepHint}</span>
+                </span>
+              </label>
+              {!canPickFiles() && !keep && <p className="text-amber-400/90">{t.storage.noFsa}</p>}
             </div>
             <div className="space-y-1" data-testid="cloud-stored">
               <div className="text-slate-400">{t.storage.cloudTitle}</div>

@@ -263,6 +263,7 @@ export const hu = {
     desc: 'A böngésző WebGL kontextusa átmenetileg felszabadult. A helyreállítás automatikus, vagy frissítsd az oldalt.',
   },
   inspector: {
+    saveToComputer: 'Mentés a gépre',
     closePanel: 'Panel bezárása',
     modelsTab: 'Fájlok',
     layersTab: 'Rétegek',
@@ -499,6 +500,15 @@ export const hu = {
     main: 'Fő rajz',
   },
   storage: {
+    reopenText: '{n} modell a gépeden van. Engedélyezd a hozzáférést az újranyitáshoz.',
+    reopen: 'Újranyitás',
+    savedToDisk: 'Mentve. A böngésző nem tart másolatot erről a fájlról, legközelebb a gépedről nyílik meg.',
+    savedDownload: 'Letöltve. A böngészőben tárolt másolatot töröltük, legközelebb a gépedről nyisd meg a fájlt.',
+    diskTitle: 'A gépeden (nincs másolat a böngészőben)',
+    diskNone: 'Nincs lemezre hivatkozó modell.',
+    keep: 'A modelleket a böngészőben is őrizze meg',
+    keepHint: 'Alapból ki van kapcsolva: a gépedről megnyitott modelleket nem másolja a böngészőbe. Bekapcsolva újratöltés után akkor is visszaállítja őket, ha nincs fájlhozzáférés (helyet foglal).',
+    noFsa: 'Ez a böngésző nem tud fájlokra hivatkozni, ezért a megnyitott modellek újratöltés után nem állnak vissza, hacsak nem kapcsolod be a fenti opciót.',
     title: 'Tárhely',
     appCache: 'Offline alkalmazás-gyorsítótár (program, WASM-motorok)',
     dataTotal: 'Mentett modellek és adatok (minden fül)',

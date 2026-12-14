@@ -18,6 +18,8 @@ import { initialViewportBg, storeViewportBg } from './utils/viewportBackground';
 import { CloudLinkDialog } from './components/CloudLinkDialog';
 import { fetchCloudFile, listDriveFolder, CloudError, CONFIRM_BYTES, MAX_FOLDER_BYTES } from './engine/cloudFetch';
 import { parseCloudLink, readOpenParams } from './utils/cloudLink';
+import { canPickFiles, canSaveToDisk, collectDroppedHandles, fileHandleOf, pickFilesWithHandles, registerFileHandle, saveBytesWithPicker } from './utils/fileHandles';
+import { clearCloudOrigin } from './utils/cloudOrigin';
 import { buildLabel } from './buildInfo';
 import { readWorkspaceState, writeWorkspaceState, type WorkspaceState } from './utils/workspaceState';
 import { readEdgesSetting, writeEdgesSetting } from './utils/edgesSetting';
@@ -63,6 +65,10 @@ import {
   DOC_FILE_PREFIX,
   getWorkspaceMode,
   loadSavedWorkspaceModels,
+  getPendingHandleModels,
+  reopenPendingHandleModels,
+  convertToDiskCopy,
+  getStoredKind,
   getCloudCached,
   putCloudCached,
   removeSavedWorkspaceModel,
@@ -156,6 +162,7 @@ export default function App() {
   const [cloudOpen, setCloudOpen] = useState(false);
   // kept apart from errorMsg: the start-up load of the workspace clears errorMsg, which would swallow a fast failure
   const [cloudError, setCloudError] = useState<string | null>(null);
+  const [pendingFiles, setPendingFiles] = useState<string[]>([]);
   const [cloudProgress, setCloudProgress] = useState<{ name: string; loaded: number; total: number | null } | null>(null);
 
   // Navigation & Viewport tools
@@ -806,6 +813,7 @@ export default function App() {
         workspaceModeRef.current = mode;
 
         const savedAll = await loadSavedWorkspaceModels();
+        if (active) setPendingFiles(getPendingHandleModels().map((p) => p.fileName));
         const savedDocs = savedAll.filter((s2) => s2.fileName.startsWith(DOC_FILE_PREFIX));
         if (savedDocs.length > 0 && active) {
           setDocs(
@@ -1085,6 +1093,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const handleFilesSelectedRef = useRef<(f: FileList | File[] | null) => Promise<void>>(async () => undefined);
   const handleFilesSelected = useCallback(
     async (fileList: FileList | File[] | null) => {
       if (!fileList || fileList.length === 0) return;
@@ -1137,6 +1146,7 @@ export default function App() {
     },
     [loadFilesBuffers, t],
   );
+  handleFilesSelectedRef.current = handleFilesSelected;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1249,6 +1259,17 @@ export default function App() {
     setClashes((prev) => prev.filter((c) => c.modelAId !== modelId && c.modelBId !== modelId));
   };
 
+  const FILE_EXTENSIONS = ['.ifc', '.gltf', '.glb', '.obj', '.stl', '.fbx', '.3mf', '.dae', '.ply', '.3ds', '.wrl', '.vrml', '.svg', '.las', '.laz', '.xyz', '.pts', '.pcd', '.skp', '.pdf', '.stp', '.step', '.igs', '.iges', '.brep', '.dwg', '.dxf', '.nwd', '.nwc', '.rvt'];
+  /** Opens files with the system picker where it gives file handles (the app then references the files instead of copying them). */
+  const openFilePicker = async () => {
+    if (canPickFiles()) {
+      const files = await pickFilesWithHandles(FILE_EXTENSIONS);
+      if (files.length > 0) void handleFilesSelectedRef.current(files);
+      return;
+    }
+    fileInputRef.current?.click();
+  };
+
   const downloadModel = async (model: LoadedIfcModel) => {
     let bufferToSave = model.rawBuffer;
     if (!bufferToSave && model.storageId) {
@@ -1259,14 +1280,28 @@ export default function App() {
       setErrorMsg(t.error.largeModel);
       return;
     }
-    const copy = new Uint8Array(bufferToSave);
-    const blob = new Blob([copy.buffer], { type: 'application/x-step' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = model.fileName;
-    a.click();
-    URL.revokeObjectURL(url);
+    const kind = model.storageId ? await getStoredKind(model.storageId) : 'none';
+    let handle: Awaited<ReturnType<typeof saveBytesWithPicker>> = null;
+    if (kind === 'cloud' && canSaveToDisk()) {
+      handle = await saveBytesWithPicker(model.fileName, bufferToSave);
+      if (!handle) return; // cancelled: nothing changes
+      registerFileHandle(model.fileName, handle);
+    } else {
+      const copy = new Uint8Array(bufferToSave);
+      const blob = new Blob([copy.buffer], { type: 'application/x-step' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = model.fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+    if (kind === 'cloud') {
+      // the model is on the computer now: the browser keeps no copy of its bytes
+      clearCloudOrigin(model.fileName);
+      await convertToDiskCopy(model.fileName, model.storageId, handle);
+      setInfoMsg(handle ? t.storage.savedToDisk : t.storage.savedDownload);
+    }
   };
 
   const focusModel = (model: LoadedIfcModel) => {
@@ -2010,7 +2045,8 @@ export default function App() {
       onDrop={(e) => {
         e.preventDefault();
         setIsDraggingFiles(false);
-        handleFilesSelected(e.dataTransfer.files);
+        const dropped = e.dataTransfer.files;
+        void collectDroppedHandles(e.dataTransfer.items).then(() => handleFilesSelected(dropped));
       }}
     >
       {/* Hidden input of the document panel: PDFs opened here always become documents */}
@@ -2213,7 +2249,7 @@ export default function App() {
           </button>
           <PWAInstallButton />
           <button
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => void openFilePicker()}
             className="px-3.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
           >
             <FilePlus2 className="w-3.5 h-3.5" />
@@ -2232,7 +2268,7 @@ export default function App() {
           models={models}
           alignToSharedOrigin={alignToSharedOrigin}
           onToggleAlignSharedOrigin={() => setAlignToSharedOrigin((v) => !v)}
-          onOpenFilePicker={() => fileInputRef.current?.click()}
+          onOpenFilePicker={() => void openFilePicker()}
           onLoadDemoModels={handleLoadDemoModels}
           onToggleModelVisibility={toggleModelVisibility}
           onSoloModel={soloModel}
@@ -2619,7 +2655,7 @@ export default function App() {
                 <p className="text-xs text-slate-400">{t.viewport.emptyDesc}</p>
                 <div className="flex items-center justify-center gap-2 pt-1">
                   <button
-                    onClick={() => fileInputRef.current?.click()}
+                    onClick={() => void openFilePicker()}
                     className="px-3.5 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-semibold transition-colors"
                   >
                     {t.nav.openIfc}
@@ -2831,6 +2867,23 @@ export default function App() {
               <span className="shrink-0 text-slate-500">{t.appName}</span>
             </div>
           </div>
+        </div>
+      )}
+
+      {pendingFiles.length > 0 && (
+        <div data-testid="reopen-bar" className="fixed top-16 left-1/2 -translate-x-1/2 z-[55] max-w-[90vw] rounded-xl bg-[#11151c]/95 border border-sky-500/40 shadow-lg px-3 py-2 flex items-center gap-3 text-xs text-slate-200">
+          <span className="truncate">{t.storage.reopenText.replace('{n}', String(pendingFiles.length))}</span>
+          <button
+            data-testid="reopen-files"
+            onClick={async () => {
+              const items = await reopenPendingHandleModels();
+              if (items.length > 0) await loadFilesBuffers(items.map((m) => ({ fileName: m.fileName, buffer: m.buffer, storageId: m.id })), false, 'none');
+              setPendingFiles(getPendingHandleModels().map((p) => p.fileName));
+            }}
+            className="px-2.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold whitespace-nowrap"
+          >
+            {t.storage.reopen}
+          </button>
         </div>
       )}
 

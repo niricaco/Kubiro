@@ -10,6 +10,7 @@ import {
 } from './session';
 import { WORKSPACE_STATE_KEY } from './workspaceState';
 import { cloudExpired, takeCloudOrigin, CLOUD_TTL_MS } from './cloudOrigin';
+import { fileHandleOf, keepModelsInBrowser, type DiskHandle } from './fileHandles';
 
 /** Marks stored files that belong to the document panel (text PDFs), not to the 3D workspace. */
 export const DOC_FILE_PREFIX = 'doc::';
@@ -23,6 +24,8 @@ export interface SavedWorkspaceModel {
   addedAt: number;
   /** Set when the file came from a cloud link: when it was downloaded. Such models expire after 7 days. */
   cloudAt?: number;
+  /** Local file referenced by handle: the record holds no bytes (File System Access API). */
+  handle?: DiskHandle;
 }
 
 // The workspace mode is per tab (sessionStorage). Until the pre-session data is claimed, the old
@@ -332,14 +335,20 @@ export async function saveWorkspaceModels(
       const cloudAt = entry.cloudAt ?? origin?.at;
       // a file held by the cloud cache is stored once: the tab keeps only a reference to it
       const cloudRef = origin?.cacheKey;
+      const isDoc = entry.fileName.startsWith(DOC_FILE_PREFIX);
+      // a local file is referenced by its disk handle (no bytes); without a handle it is not cached unless the user opted in
+      const keep = keepModelsInBrowser();
+      const handle = !cloudAt && !isDoc && !keep ? (entry.handle ?? fileHandleOf(entry.fileName)) : undefined;
+      if (!cloudAt && !isDoc && !keep && !handle) continue;
       store.put({
         sessionId: sid,
         id: entry.id,
         fileName: entry.fileName,
-        buffer: cloudRef ? new Uint8Array(0) : entry.buffer,
+        buffer: cloudRef || handle ? new Uint8Array(0) : entry.buffer,
         addedAt: entry.addedAt,
         ...(cloudAt ? { cloudAt } : {}),
         ...(cloudRef ? { cloudRef } : {}),
+        ...(handle ? { handle } : {}),
       });
     }
     await done(tx);
@@ -358,8 +367,30 @@ export async function loadSavedWorkspaceModels(): Promise<SavedWorkspaceModel[]>
     const db = await openWorkspaceDb();
     const raw = (await reqResult(
       db.transaction(MODEL_STORE, 'readonly').objectStore(MODEL_STORE).getAll(sessionRange(sid))
-    )) as Array<{ id: string; fileName: string; buffer: Uint8Array | ArrayBuffer; addedAt: number; cloudAt?: number; cloudRef?: string }>;
+    )) as Array<{ id: string; fileName: string; buffer: Uint8Array | ArrayBuffer; addedAt: number; cloudAt?: number; cloudRef?: string; handle?: DiskHandle }>;
     db.close();
+    pendingHandles = [];
+    for (const m of raw) {
+      if (!m.handle) continue;
+      let st: string | undefined = 'prompt';
+      try {
+        st = await m.handle.queryPermission?.({ mode: 'read' });
+      } catch {
+        st = 'prompt';
+      }
+      if (st === 'granted') {
+        try {
+          m.buffer = new Uint8Array(await (await m.handle.getFile()).arrayBuffer());
+        } catch {
+          // the file was moved or deleted: nothing to restore
+          m.cloudAt = 0;
+          void removeSavedWorkspaceModel(m.id);
+        }
+      } else {
+        pendingHandles.push({ id: m.id, fileName: m.fileName, handle: m.handle, addedAt: m.addedAt || 0 });
+        m.cloudAt = 0; // not restored now; the record stays
+      }
+    }
     for (const m of raw) {
       if (!m.cloudRef || cloudExpired(m.cloudAt)) continue;
       const rec = await getCloudCached(m.cloudRef);
@@ -713,4 +744,112 @@ async function listCloudCacheBytes(db: IDBDatabase): Promise<number> {
     req.onerror = () => resolve();
   });
   return total;
+}
+
+// ---- local files referenced by handle ----
+
+export interface PendingHandleModel {
+  id: string;
+  fileName: string;
+  handle: DiskHandle;
+  addedAt: number;
+}
+let pendingHandles: PendingHandleModel[] = [];
+
+/** Models of the last restore whose file needs the user's permission again (the browser asks on a click). */
+export function getPendingHandleModels(): PendingHandleModel[] {
+  return pendingHandles;
+}
+
+/** Asks for read permission (needs a user gesture) and reads the pending files. */
+export async function reopenPendingHandleModels(): Promise<SavedWorkspaceModel[]> {
+  const out: SavedWorkspaceModel[] = [];
+  const list = pendingHandles;
+  pendingHandles = [];
+  for (const p of list) {
+    try {
+      let st = await p.handle.queryPermission?.({ mode: 'read' });
+      if (st !== 'granted') st = await p.handle.requestPermission?.({ mode: 'read' });
+      if (st !== 'granted') {
+        pendingHandles.push(p);
+        continue;
+      }
+      const f = await p.handle.getFile();
+      out.push({ id: p.id, fileName: p.fileName, buffer: new Uint8Array(await f.arrayBuffer()), addedAt: p.addedAt });
+    } catch {
+      void removeSavedWorkspaceModel(p.id); // moved or deleted
+    }
+  }
+  notifyStorageChanged();
+  return out;
+}
+
+/** Names of the models this tab keeps as references to files on the computer (no bytes in the browser). */
+export async function listDiskModels(): Promise<string[]> {
+  const out: string[] = [];
+  try {
+    const sid = await ensureSession();
+    const db = await openWorkspaceDb();
+    const all = (await reqResult(db.transaction(MODEL_STORE, 'readonly').objectStore(MODEL_STORE).getAll(sessionRange(sid)))) as Array<{ fileName: string; handle?: unknown }>;
+    db.close();
+    for (const m of all) if (m.handle) out.push(m.fileName);
+  } catch {
+    // ignore
+  }
+  return out;
+}
+
+/**
+ * A cloud file was saved to the computer: its bytes leave the browser (cache entry and this tab's copy). With a file
+ * handle the tab keeps a reference to the file on disk; without one nothing is kept and the file is opened again by hand.
+ */
+export async function convertToDiskCopy(fileName: string, storageId: string | undefined, handle: DiskHandle | null): Promise<void> {
+  try {
+    const sid = await ensureSession();
+    const db = await openWorkspaceDb();
+    const tx = db.transaction([CLOUD_STORE, MODEL_STORE], 'readwrite');
+    const cache = tx.objectStore(CLOUD_STORE).openCursor();
+    cache.onsuccess = () => {
+      const c = cache.result;
+      if (!c) return;
+      if ((c.value as { fileName?: string }).fileName === fileName) c.delete();
+      c.continue();
+    };
+    if (storageId) {
+      const models = tx.objectStore(MODEL_STORE);
+      const get = models.get([sid, storageId]);
+      get.onsuccess = () => {
+        const rec = get.result as Record<string, unknown> | undefined;
+        if (!rec) return;
+        if (handle) {
+          const { cloudAt: _a, cloudRef: _b, ...rest } = rec;
+          void _a;
+          void _b;
+          models.put({ ...rest, buffer: new Uint8Array(0), handle });
+        } else models.delete([sid, storageId]);
+      };
+    }
+    await done(tx);
+    db.close();
+    notifyStorageChanged();
+  } catch {
+    // ignore
+  }
+}
+
+/** How a saved model of this tab is stored: bytes in the browser, a cloud copy, a reference to a file on disk, or not at all. */
+export async function getStoredKind(storageId: string): Promise<'bytes' | 'cloud' | 'disk' | 'none'> {
+  try {
+    const sid = await ensureSession();
+    const db = await openWorkspaceDb();
+    const rec = (await reqResult(db.transaction(MODEL_STORE, 'readonly').objectStore(MODEL_STORE).get([sid, storageId]))) as
+      | { cloudAt?: number; handle?: unknown }
+      | undefined;
+    db.close();
+    if (!rec) return 'none';
+    if (rec.handle) return 'disk';
+    return rec.cloudAt ? 'cloud' : 'bytes';
+  } catch {
+    return 'none';
+  }
 }

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [1.45.0] - 2026-12-14
+
+### Changed
+- Models opened from your computer are no longer copied into the browser by default. In Chromium browsers (Chrome, Edge) the app keeps a reference to the file on disk (File System Access API) and reopens it after a reload, asking for permission with a "Reopen" button when the browser requires it; only the settings (views, viewpoints, clash rules) stay in the browser. In other browsers a model is not restored after a reload unless you switch on **Storage → Keep models in this browser too**, which also gives back the old behaviour everywhere.
+- "Save to computer" on a model opened from a cloud link removes its copy from the browser (cache entry and the tab's copy). In Chromium it uses the system "save as" dialog and then keeps a reference to the saved file; elsewhere it is a normal download and the model is opened from disk next time.
+- The Storage section shows which models are referenced from disk and has the new "keep models" switch; Open models and drag-and-drop pick up file handles where the browser provides them.
+
 ## [1.44.4] - 2026-12-14
 
 ### Added

@@ -36,3 +36,9 @@ export function cloudCacheKeyOf(fileName: string): string | undefined {
 export function cloudExpired(at: number | undefined, now = Date.now()): boolean {
   return typeof at === 'number' && now - at > CLOUD_TTL_MS;
 }
+
+/** The file is no longer a cloud file (it was saved to disk): forget its origin and cache reference. */
+export function clearCloudOrigin(fileName: string): void {
+  origins.delete(fileName);
+  cacheKeys.delete(fileName);
+}
