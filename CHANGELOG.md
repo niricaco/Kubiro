@@ -2,11 +2,20 @@
 
 ## Unreleased
 
-## [1.41.2] - 2026-12-14
+## [1.41.3] - 2026-12-14
 
 ### Fixed
 - A Drive `open?id=` link that points to a folder (Drive for desktop "Copy link") is now opened as a folder instead of failing.
 - Cloud link errors now name the real cause instead of always saying the file is not public: HTTP status and Google's reason are shown, with their own messages for a rejected referrer, an invalid key, a disabled Drive API and an exhausted quota.
+
+## [1.41.2] - 2026-12-14
+
+### Fixed
+- Copy buttons stay real buttons for keyboards and screen readers (the result is announced from the label); on Mac and iOS the fallback hint says ⌘C. New end-to-end test for the copy feedback.
+
+## [1.41.1] - 2026-12-14
+
+### Fixed
 - Copy buttons (cloud link, view link) now show what happened: a check and "Copied!" for two seconds after a successful copy, and "Press Ctrl+C" with the text selected when the browser blocks the clipboard. The Diagnostics copy button already had feedback and is unchanged.
 
 ## [1.41.0] - 2026-12-14
