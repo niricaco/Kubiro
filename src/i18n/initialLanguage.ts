@@ -33,7 +33,7 @@ export function readStoredLanguage(): LangCode | null {
   }
 }
 
-/** Called only for an explicit choice in the app, never for the default or for a `?lang=` link. */
+/** Removes the pre-1.40 language value (it was written on every visit, so it is not a real choice). */
 export function removeLegacyLanguage(): void {
   try {
     localStorage.removeItem(LEGACY_LANG_KEY);
@@ -42,6 +42,7 @@ export function removeLegacyLanguage(): void {
   }
 }
 
+/** Called only for an explicit choice in the app, never for the default or for a `?lang=` link. */
 export function storeLanguage(lang: LangCode): void {
   try {
     localStorage.setItem(LANG_STORAGE_KEY, lang);

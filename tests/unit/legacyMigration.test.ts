@@ -15,18 +15,20 @@ const fakeStorage = (init: Record<string, string>): Storage => {
 
 describe('migrateLocalStorage (BIMScope → Kubiro)', () => {
   it('copies old keys to the new prefix and removes the old ones', () => {
-    const s = fakeStorage({ bimscope_lang: 'hu', bimscope_show_edges_v2: '0', other: 'x' });
+    const s = fakeStorage({ bimscope_units: 'mm', bimscope_lang: 'hu', bimscope_show_edges_v2: '0', other: 'x' });
     migrateLocalStorage(s);
-    expect(s.getItem('kubiro_lang')).toBe('hu');
+    expect(s.getItem('kubiro_units')).toBe('mm');
+    // the old language value is dropped, not copied (it was not an explicit choice)
+    expect(s.getItem('kubiro_lang')).toBeNull();
     // edge settings are dropped, not copied (see edgesSetting.test.ts)
     expect(s.getItem('kubiro_show_edges_v2')).toBeNull();
     expect(s.getItem('bimscope_lang')).toBeNull();
     expect(s.getItem('other')).toBe('x');
   });
   it('never overwrites a value already saved under the new name', () => {
-    const s = fakeStorage({ bimscope_lang: 'hu', kubiro_lang: 'en' });
+    const s = fakeStorage({ bimscope_units: 'mm', kubiro_units: 'm' });
     migrateLocalStorage(s);
-    expect(s.getItem('kubiro_lang')).toBe('en');
+    expect(s.getItem('kubiro_units')).toBe('m');
   });
   it('is idempotent', () => {
     const s = fakeStorage({ bimscope_a: '1' });

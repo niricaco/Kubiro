@@ -1187,7 +1187,9 @@ test("cloud link dialog builds a Kubiro link and warns when Drive has no key", a
   await page.getByTestId("cloud-share-input").fill(`https://drive.google.com/file/d/${id}/view?usp=sharing`);
   const link = await page.getByTestId("cloud-kubiro-link").inputValue();
   expect(link).toContain("?open=");
-  expect(new URL(link).searchParams.get("open")).toBe(`https://drive.google.com/file/d/${id}/view?usp=sharing`);
+  const params = new URL(link).searchParams;
+  expect(params.get("open")).toBe(`https://drive.google.com/file/d/${id}/view?usp=sharing`);
+  expect(params.get("lang")).toBe("en");
   await page.getByTestId("cloud-open-input").fill(`https://drive.google.com/open?id=${id}`);
   await expect(page.getByText(/no Google Drive key/)).toBeVisible();
   await page.getByTestId("cloud-open-input").fill(`https://drive.google.com/drive/folders/${id}?usp=sharing`);
@@ -1597,4 +1599,19 @@ test("map conversion of a millimetre IFC is shown in metres", async ({ page }) =
   await expect(info).toContainText("650000.50", { timeout: 30_000 });
   await expect(info).toContainText("240000.25");
   await expect(info).toContainText("H 105.50");
+});
+
+test("?lang= opens the app in that language for the visit only; an explicit pick is remembered and wins", async ({ page }) => {
+  await page.goto("/?lang=hu");
+  await expect(page.getByRole("button", { name: "Minta projekt betöltése" })).toBeVisible({ timeout: 20_000 });
+  expect(await page.evaluate(() => localStorage.getItem("kubiro_lang_user"))).toBeNull();
+  // without the parameter the default is English again
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Load Sample Project" })).toBeVisible({ timeout: 20_000 });
+  // an explicit pick in the header is stored and beats a link's language
+  await page.getByRole("button", { name: "HU", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Minta projekt betöltése" })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("kubiro_lang_user"))).toBe("hu");
+  await page.goto("/?lang=en");
+  await expect(page.getByRole("button", { name: "Minta projekt betöltése" })).toBeVisible({ timeout: 20_000 });
 });
