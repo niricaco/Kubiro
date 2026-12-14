@@ -86,6 +86,11 @@ export function templateFromShareText(text: string, link: string): string {
   return link ? text.split(link).join(SHARE_LINK_PLACEHOLDER) : text;
 }
 
+/** mailto link; line breaks become CRLF as RFC 6068 asks (Outlook drops bare LF breaks). */
 export function mailtoHref(subject: string, body: string): string {
-  return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  const crlf = (v: string) => v.replace(/\r?\n/g, '\r\n');
+  return `mailto:?subject=${encodeURIComponent(crlf(subject))}&body=${encodeURIComponent(crlf(body))}`;
 }
+
+/** Above about 2000 characters some mail apps (Outlook on Windows, older clients) cut a mailto link or ignore it. */
+export const MAILTO_SAFE_LENGTH = 2000;

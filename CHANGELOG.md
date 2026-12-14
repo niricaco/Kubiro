@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [1.43.1] - 2026-12-14
+
+### Fixed
+- Share message: "Open in email" uses CRLF line breaks (Outlook drops bare line feeds) and warns when the message is too long for a mailto link (about 2000 characters).
+- The cloud link dialog scrolls on short screens instead of cutting off its top and bottom.
+- The viewport shows the Blueprint Blue default while the 3D view starts, not the old dark colour.
+
 ## [1.43.0] - 2026-12-14
 
 ### Added

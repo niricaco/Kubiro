@@ -3649,7 +3649,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
 
   return (
     <div
-      className={`relative w-full h-full overflow-hidden bg-[#0E1116] ${
+      className={`relative w-full h-full overflow-hidden bg-[#0F2342] ${
         activeTool === 'measure'
           ? 'cursor-crosshair'
           : navMode === 'walk'

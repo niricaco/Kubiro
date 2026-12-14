@@ -21,6 +21,11 @@ describe('share message templates', () => {
     const href = mailtoHref('Tárgy & more', 'Line 1\nLink: https://x.y/?a=1&b=2');
     expect(href.startsWith('mailto:?subject=')).toBe(true);
     expect(href).toContain('subject=T%C3%A1rgy%20%26%20more');
-    expect(href).toContain('body=Line%201%0ALink%3A%20https%3A%2F%2Fx.y%2F%3Fa%3D1%26b%3D2');
+    expect(href).toContain('body=Line%201%0D%0ALink%3A%20https%3A%2F%2Fx.y%2F%3Fa%3D1%26b%3D2');
+  });
+  it('mailto uses CRLF line breaks and encodes accents', () => {
+    const h = mailtoHref('Tárgy & más', 'a\nb');
+    expect(h).toContain('subject=T%C3%A1rgy%20%26%20m%C3%A1s');
+    expect(h).toContain('body=a%0D%0Ab');
   });
 });
