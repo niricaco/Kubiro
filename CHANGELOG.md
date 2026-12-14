@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.45.2] - 2026-12-14
+
+### Fixed
+- Dialogs (cloud link, help, iOS install guide) no longer close when a text selection is dragged out of the window and released over the backdrop. A dialog closes on a backdrop click only when the press also started on the backdrop.
+
 ## [1.45.1] - 2026-12-14
 
 ### Fixed

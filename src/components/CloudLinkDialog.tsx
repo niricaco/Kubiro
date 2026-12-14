@@ -5,6 +5,7 @@ import { useTranslation, type Language } from '../i18n/useTranslation';
 import { LangChoice } from './LangChoice';
 import { CopyButton } from './CopyButton';
 import { ShareMessage } from './ShareMessage';
+import { useBackdropDismiss } from '../hooks/useBackdropDismiss';
 
 interface Props {
   open: boolean;
@@ -23,6 +24,7 @@ export function CloudLinkDialog({ open, onClose, onOpenLink, baseUrl, hasDriveKe
   const [shareUrl, setShareUrl] = useState('');
   const [linkLang, setLinkLang] = useState<Language>(lang);
   const linkInput = useRef<HTMLInputElement>(null);
+  const backdrop = useBackdropDismiss(onClose);
   const openSrc = useMemo(() => (openUrl.trim() ? parseCloudLink(openUrl) : null), [openUrl]);
   const shareSrc = useMemo(() => (shareUrl.trim() ? parseCloudLink(shareUrl) : null), [shareUrl]);
   const kubiroLink = shareSrc ? buildOpenLink(baseUrl, [shareSrc.url], linkLang) : '';
@@ -30,7 +32,7 @@ export function CloudLinkDialog({ open, onClose, onOpenLink, baseUrl, hasDriveKe
   const input =
     'w-full bg-white/[0.04] border border-white/10 rounded-lg px-2.5 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500/60';
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4" onClick={onClose} data-testid="cloud-dialog">
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4" {...backdrop} data-testid="cloud-dialog">
       <div className="w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl bg-[#11151c] border border-white/10 shadow-2xl p-5 space-y-5" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2">

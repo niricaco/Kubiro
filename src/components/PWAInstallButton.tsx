@@ -2,8 +2,10 @@ import React, { useState } from 'react';
 import { MonitorDown, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { useTranslation } from '../i18n/useTranslation';
+import { useBackdropDismiss } from '../hooks/useBackdropDismiss';
 
 export const PWAInstallButton: React.FC = () => {
+  const iosBackdrop = useBackdropDismiss(() => setShowIOSGuide(false));
   const { t } = useTranslation();
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
@@ -38,7 +40,7 @@ export const PWAInstallButton: React.FC = () => {
         {showIOSGuide && (
           <div
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4"
-            onClick={() => setShowIOSGuide(false)}
+            {...iosBackdrop}
           >
             <div
               className="w-full max-w-sm rounded-xl bg-[#141922] border border-white/10 p-5 space-y-3 shadow-2xl"

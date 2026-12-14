@@ -15,6 +15,7 @@ import { BimViewport, CameraCommand, formatDistance } from './components/BimView
 import { BottomDock } from './components/BottomDock';
 import { supportUrl, googleApiKey } from './config';
 import { initialViewportBg, storeViewportBg } from './utils/viewportBackground';
+import { useBackdropDismiss } from './hooks/useBackdropDismiss';
 import { CloudLinkDialog } from './components/CloudLinkDialog';
 import { fetchCloudFile, listDriveFolder, CloudError, CONFIRM_BYTES, MAX_FOLDER_BYTES } from './engine/cloudFetch';
 import { parseCloudLink, readOpenParams } from './utils/cloudLink';
@@ -123,6 +124,7 @@ export default function App() {
   });
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const helpBackdrop = useBackdropDismiss(() => setHelpOpen(false));
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
 
@@ -2930,7 +2932,7 @@ export default function App() {
       {helpOpen && (
         <div
           className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"
-          onClick={() => setHelpOpen(false)}
+          {...helpBackdrop}
         >
           <div
             className="w-full max-w-lg rounded-xl bg-[#141922] border border-white/10 p-6 space-y-4 shadow-2xl"
