@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## [1.42.0] - 2026-12-14
+## [1.43.0] - 2026-12-14
 
 ### Added
 - Cloud files are cached: a Google Drive file (or folder entry) that is unchanged since the last download opens from the browser, also in another tab, without downloading it again. A changed file is downloaded again and replaces the old copy, so there is never more than one version. Other providers have no cheap version marker and are downloaded each time.
@@ -13,6 +13,16 @@
 - The download confirmation now says that the files are kept in the browser for 7 days and where to delete them.
 - The Storage figures refresh by themselves whenever a model is stored or removed (before, they were only current when the panel was opened).
 - Note: a cached cloud file and the copy saved with the tab each hold the bytes, so it takes about twice the file size.
+
+## [1.42.1] - 2026-12-14
+
+### Changed
+- The 3D viewport starts on Blueprint Blue everywhere (web, installed app, desktop app). A background picked in the viewport menu is still kept in this browser; the default is not stored.
+
+## [1.42.0] - 2026-12-14
+
+### Added
+- The share dialog has a ready-to-send message under the Kubiro link: subject and message, in the language of the link switch, with the link inserted. Each part has its own copy button, there is "Copy all" and "Open in email". The text is editable and the edited version is kept per language in this browser; "Reset to default" brings back the standard text.
 
 ## [1.41.4] - 2026-12-14
 

@@ -11,7 +11,7 @@ function createWindow() {
     height: 900,
     minWidth: 960,
     minHeight: 620,
-    backgroundColor: '#0E1116',
+    backgroundColor: '#0F2342',
     title: 'Kubiro',
     icon: path.join(__dirname, 'icon.png'),
     autoHideMenuBar: true,

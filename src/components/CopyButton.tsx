@@ -6,7 +6,7 @@ interface Props {
   /** Copies the text; resolves true on success, false when the clipboard is blocked. */
   copy: () => Promise<boolean>;
   /** Field holding the text. On failure it is selected so Ctrl+C works. */
-  selectRef?: RefObject<HTMLInputElement | null>;
+  selectRef?: RefObject<HTMLInputElement | HTMLTextAreaElement | null>;
   label: string;
   className?: string;
   title?: string;

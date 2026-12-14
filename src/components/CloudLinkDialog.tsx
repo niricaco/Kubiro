@@ -4,6 +4,7 @@ import { buildOpenLink, parseCloudLink } from '../utils/cloudLink';
 import { useTranslation, type Language } from '../i18n/useTranslation';
 import { LangChoice } from './LangChoice';
 import { CopyButton } from './CopyButton';
+import { ShareMessage } from './ShareMessage';
 
 interface Props {
   open: boolean;
@@ -93,6 +94,7 @@ export function CloudLinkDialog({ open, onClose, onOpenLink, baseUrl, hasDriveKe
               </div>
             </div>
           )}
+          {kubiroLink && <ShareMessage key={linkLang} lang={linkLang} link={kubiroLink} />}
           <p className="text-[11px] text-slate-500">{t.cloud.shareNote}</p>
         </section>
       </div>
