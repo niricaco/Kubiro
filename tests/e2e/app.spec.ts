@@ -1684,7 +1684,7 @@ test("opening a ?open= link shows the download full screen and never loads the s
   const fs = await import("node:fs");
   const body = fs.readFileSync("tests/fixtures/box.stl");
   await page.route("https://files.example.com/**", async (route) => {
-    await new Promise((r) => setTimeout(r, 2500));
+    await new Promise((r) => setTimeout(r, 6000));
     await route.fulfill({ status: 200, body, headers: { "access-control-allow-origin": "*", "content-type": "model/stl" } });
   });
   page.on("dialog", (d) => void d.accept());

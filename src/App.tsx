@@ -965,6 +965,7 @@ export default function App() {
     const folderNotes: string[] = [];
     const queue = [...links];
     while (queue.length > 0) {
+      setCloudProgress({ name: '', loaded: 0, total: null });
       const link = queue.shift() as string;
       const src = parseCloudLink(link);
       if (!src) {
@@ -1012,7 +1013,6 @@ export default function App() {
               skipped.push({ name: e.name, why: t.cloud.reasonFailed });
             }
           }
-          setCloudProgress(null);
           files.push(...got);
           folderNotes.push(
             t.cloud.folderOpened.replace('{n}', String(got.length)) +
@@ -1026,8 +1026,6 @@ export default function App() {
         } catch (e) {
           const code = e instanceof CloudError ? e.code : 'network';
           setCloudError(t.cloud[code === 'badLink' ? 'invalid' : code] + (e instanceof CloudError && e.detail ? ` (${e.detail})` : ''));
-        } finally {
-          setCloudProgress(null);
         }
         continue;
       }
@@ -1047,25 +1045,25 @@ export default function App() {
         }
         const code = e instanceof CloudError ? e.code : 'network';
         setCloudError(t.cloud[code === 'badLink' ? 'invalid' : code] + (e instanceof CloudError && e.detail ? ` (${e.detail})` : ''));
-      } finally {
-        setCloudProgress(null);
       }
     }
+    // the full-screen loader stays up between downloads; model loading then shows its own (and may ask about size first)
+    setCloudProgress(null);
     if (files.length > 0) await handleFilesSelected(files);
     if (folderNotes.length > 0) setInfoMsg(folderNotes.join(' '));
   };
-  const overlayState: LoadingProgressState | null =
-    loadingState ??
-    (cloudProgress
-      ? {
-          title: t.cloud.loadingTitle,
-          stage: cloudProgress.name ? t.cloud.downloading.replace('{name}', cloudProgress.name) : t.cloud.preparing,
-          percent: cloudProgress.total ? (cloudProgress.loaded / cloudProgress.total) * 100 : 6,
-          detail: cloudProgress.name
-            ? `${(cloudProgress.loaded / 1048576).toFixed(1)}${cloudProgress.total ? ` / ${(cloudProgress.total / 1048576).toFixed(1)}` : ''} MB`
-            : undefined,
-        }
-      : null);
+  // a running download wins over the start-up card: the link's files are what the user is waiting for
+  // (model loading clears the download state before it shows its own progress)
+  const overlayState: LoadingProgressState | null = cloudProgress
+    ? {
+        title: t.cloud.loadingTitle,
+        stage: cloudProgress.name ? t.cloud.downloading.replace('{name}', cloudProgress.name) : t.cloud.preparing,
+        percent: cloudProgress.total ? (cloudProgress.loaded / cloudProgress.total) * 100 : 6,
+        detail: cloudProgress.name
+          ? `${(cloudProgress.loaded / 1048576).toFixed(1)}${cloudProgress.total ? ` / ${(cloudProgress.total / 1048576).toFixed(1)}` : ''} MB`
+          : undefined,
+      }
+    : loadingState;
   const openCloudLinksRef = useRef(openCloudLinks);
   openCloudLinksRef.current = openCloudLinks;
   useEffect(() => {
@@ -2804,7 +2802,7 @@ export default function App() {
 
       {/* Animated CAD Loading Overlay */}
       {overlayState && (
-        <div data-testid={loadingState ? undefined : 'cloud-progress'} className="fixed inset-0 z-50 bg-[#0E1116]/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div data-testid={cloudProgress ? 'cloud-progress' : undefined} className="fixed inset-0 z-50 bg-[#0E1116]/75 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="w-full max-w-md rounded-2xl bg-[#141922] border border-sky-500/25 p-6 shadow-2xl space-y-4">
             <div className="flex items-center gap-4">
               <div className="relative w-11 h-11 shrink-0 flex items-center justify-center">

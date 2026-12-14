@@ -501,6 +501,9 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               </button>
               <button
                 onClick={onToggleGrid}
+                aria-label={t.viewport.grid}
+                aria-pressed={showGrid}
+                title={t.viewport.grid}
                 className={`p-1.5 rounded-md text-xs transition-colors shrink-0 ${
                   showGrid
                     ? 'bg-white/10 text-slate-100'

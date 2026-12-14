@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.44.1] - 2026-12-14
+
+### Fixed
+- Opening several cloud links: the full-screen download loader stays up between files instead of flashing the empty viewport after each one. While a link downloads, its progress is shown even if the app is still starting up (the start-up card used to cover it).
+- Bottom toolbar: the Grid button has a label and tooltip like the other icon-only buttons, and reports whether it is on.
+
 ## [1.44.0] - 2026-12-14
 
 ### Changed
