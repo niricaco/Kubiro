@@ -1021,7 +1021,7 @@ export default function App() {
           );
         } catch (e) {
           const code = e instanceof CloudError ? e.code : 'network';
-          setCloudError(t.cloud[code === 'badLink' ? 'invalid' : code]);
+          setCloudError(t.cloud[code === 'badLink' ? 'invalid' : code] + (e instanceof CloudError && e.detail ? ` (${e.detail})` : ''));
         } finally {
           setCloudProgress(null);
         }
@@ -1036,7 +1036,7 @@ export default function App() {
         files.push(file);
       } catch (e) {
         const code = e instanceof CloudError ? e.code : 'network';
-        setCloudError(t.cloud[code === 'badLink' ? 'invalid' : code]);
+        setCloudError(t.cloud[code === 'badLink' ? 'invalid' : code] + (e instanceof CloudError && e.detail ? ` (${e.detail})` : ''));
       } finally {
         setCloudProgress(null);
       }

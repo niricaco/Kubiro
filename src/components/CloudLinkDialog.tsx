@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Cloud, Copy, X } from 'lucide-react';
+import { Check, Cloud, Copy, X } from 'lucide-react';
 import { buildOpenLink, parseCloudLink } from '../utils/cloudLink';
 import { useTranslation, type Language } from '../i18n/useTranslation';
 import { LangChoice } from './LangChoice';
@@ -19,6 +19,7 @@ export function CloudLinkDialog({ open, onClose, onOpenLink, baseUrl, hasDriveKe
   const { t, lang } = useTranslation();
   const [openUrl, setOpenUrl] = useState('');
   const [shareUrl, setShareUrl] = useState('');
+  const [copied, setCopied] = useState(false);
   const [linkLang, setLinkLang] = useState<Language>(lang);
   const openSrc = useMemo(() => (openUrl.trim() ? parseCloudLink(openUrl) : null), [openUrl]);
   const shareSrc = useMemo(() => (shareUrl.trim() ? parseCloudLink(shareUrl) : null), [shareUrl]);
@@ -78,15 +79,18 @@ export function CloudLinkDialog({ open, onClose, onOpenLink, baseUrl, hasDriveKe
                     try {
                       await navigator.clipboard.writeText(kubiroLink);
                       onCopied(t.cloud.copied);
+                      setCopied(true);
+                      window.setTimeout(() => setCopied(false), 2500);
                     } catch {
-                      /* the link stays selectable in the field */
+                      (document.querySelector('[data-testid="cloud-kubiro-link"]') as HTMLInputElement | null)?.select();
+                      onCopied(t.cloud.copyManual);
                     }
                   }}
                   data-testid="cloud-copy"
                   className="px-3 py-2 rounded-lg bg-white/[0.08] hover:bg-white/[0.16] text-slate-100 text-xs font-medium flex items-center gap-1.5 whitespace-nowrap"
                 >
-                  <Copy className="w-3.5 h-3.5" />
-                  {t.cloud.copy}
+                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copied ? t.cloud.copied : t.cloud.copy}
                 </button>
               </div>
             </div>

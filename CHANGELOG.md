@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.41.1] - 2026-12-14
+
+### Fixed
+- Cloud link errors now name the real cause instead of always saying the file is not public: HTTP status and Google's reason are shown, with their own messages for a rejected referrer, an invalid key, a disabled Drive API and an exhausted quota.
+- The Copy button of the cloud link dialog now confirms (check mark and "Link copied"), and selects the link when the browser blocks copying.
+
 ## [1.41.0] - 2026-12-14
 
 ### Added

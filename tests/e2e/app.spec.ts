@@ -1190,6 +1190,8 @@ test("cloud link dialog builds a Kubiro link and warns when Drive has no key", a
   const params = new URL(link).searchParams;
   expect(params.get("open")).toBe(`https://drive.google.com/file/d/${id}/view?usp=sharing`);
   expect(params.get("lang")).toBe("en");
+  await page.getByTestId("cloud-copy").click();
+  await expect(page.getByTestId("cloud-copy")).toContainText(/copied|blocked|Copy/);
   await page.getByTestId("cloud-open-input").fill(`https://drive.google.com/open?id=${id}`);
   await expect(page.getByText(/no Google Drive key/)).toBeVisible();
   await page.getByTestId("cloud-open-input").fill(`https://drive.google.com/drive/folders/${id}?usp=sharing`);

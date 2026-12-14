@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CloudError, fetchCloudFile, listDriveFolder } from '../../src/engine/cloudFetch';
+import { CloudError, fetchCloudFile, googleApiError, listDriveFolder } from '../../src/engine/cloudFetch';
 import { parseCloudLink } from '../../src/utils/cloudLink';
 
 const ID = '1AbCdEfGhIjKlMnOpQrStUvWxYz_-0123';
@@ -91,5 +91,24 @@ describe('fetchCloudFile', () => {
     await expect(
       listDriveFolder('X', { googleApiKey: 'K', fetchImpl: (async () => new Response('{}', { status: 404 })) as typeof fetch }),
     ).rejects.toMatchObject({ code: 'notPublic' });
+  });
+  it('names the real cause of a Google API failure', async () => {
+    const mk = (status: number, error: object) => new Response(JSON.stringify({ error }), { status });
+    expect(await googleApiError(mk(404, { message: 'File not found: abc.', errors: [{ reason: 'notFound' }] }))).toMatchObject({
+      code: 'notPublic',
+      detail: expect.stringContaining('HTTP 404 · notFound'),
+    });
+    expect(
+      await googleApiError(mk(403, { message: 'Requests from referer <empty> are blocked.', details: [{ reason: 'API_KEY_HTTP_REFERRER_BLOCKED' }] })),
+    ).toMatchObject({ code: 'keyReferrer' });
+    expect(await googleApiError(mk(400, { message: 'API key not valid. Please pass a valid API key.', details: [{ reason: 'API_KEY_INVALID' }] }))).toMatchObject({
+      code: 'keyInvalid',
+    });
+    expect(await googleApiError(mk(403, { message: 'Google Drive API has not been used in project 1 before or it is disabled.', errors: [{ reason: 'accessNotConfigured' }] }))).toMatchObject({
+      code: 'apiDisabled',
+    });
+    expect(await googleApiError(mk(403, { errors: [{ reason: 'dailyLimitExceeded' }] }))).toMatchObject({ code: 'quota' });
+    expect(await googleApiError(mk(403, { errors: [{ reason: 'forbidden' }] }))).toMatchObject({ code: 'notPublic' });
+    expect(await googleApiError(new Response('oops', { status: 500 }))).toMatchObject({ code: 'blocked', detail: 'HTTP 500' });
   });
 });

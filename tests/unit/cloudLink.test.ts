@@ -20,6 +20,7 @@ describe('cloudLink', () => {
     expect(driveFileId(`https://drive.google.com/file/d/${ID}/view?usp=sharing`)).toBe(ID);
     expect(driveFileId(`https://drive.google.com/file/u/0/d/${ID}/edit`)).toBe(ID);
     expect(driveFileId(`https://drive.google.com/open?id=${ID}`)).toBe(ID);
+    expect(driveFileId(`https://drive.google.com/open?id=${ID}&usp=drive_fs`)).toBe(ID);
     expect(driveFileId(`https://drive.google.com/uc?export=download&id=${ID}`)).toBe(ID);
     expect(driveFileId(`https://drive.usercontent.google.com/download?id=${ID}&export=download`)).toBe(ID);
     expect(driveFileId('https://drive.google.com/drive/folders/' + ID)).toBeNull();

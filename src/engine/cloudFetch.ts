@@ -12,14 +12,51 @@ import {
 export const CONFIRM_BYTES = 100 * 1024 * 1024;
 export const MAX_BYTES = 1536 * 1024 * 1024;
 
-export type CloudErrorCode = 'noKey' | 'notPublic' | 'blocked' | 'tooBig' | 'cancelled' | 'badLink' | 'network';
+export type CloudErrorCode =
+  | 'noKey'
+  | 'notPublic'
+  | 'blocked'
+  | 'tooBig'
+  | 'cancelled'
+  | 'badLink'
+  | 'network'
+  | 'keyReferrer'
+  | 'keyInvalid'
+  | 'apiDisabled'
+  | 'quota';
 
 export class CloudError extends Error {
   code: CloudErrorCode;
-  constructor(code: CloudErrorCode, message = code) {
-    super(message);
+  /** The provider's own words (HTTP status, reason), shown after the friendly message. */
+  detail?: string;
+  constructor(code: CloudErrorCode, detail?: string) {
+    super(code);
     this.code = code;
+    this.detail = detail;
   }
+}
+
+/** Turns a failed Google API response into an error that names the real cause. */
+export async function googleApiError(res: Response): Promise<CloudError> {
+  let reason = '';
+  let message = '';
+  try {
+    const j = (await res.clone().json()) as {
+      error?: { message?: string; errors?: { reason?: string }[]; details?: { reason?: string }[]; status?: string };
+    };
+    reason = j.error?.details?.find((d) => d.reason)?.reason ?? j.error?.errors?.[0]?.reason ?? j.error?.status ?? '';
+    message = j.error?.message ?? '';
+  } catch {
+    /* not JSON */
+  }
+  const detail = [`HTTP ${res.status}`, reason, message && message.length < 160 ? message : ''].filter(Boolean).join(' · ');
+  const r = reason.toLowerCase();
+  if (/referer|referrer/.test(r) || /referer|referrer/i.test(message)) return new CloudError('keyReferrer', detail);
+  if (r === 'api_key_invalid' || r === 'keyinvalid' || /api key not valid/i.test(message)) return new CloudError('keyInvalid', detail);
+  if (r === 'service_disabled' || r === 'accessnotconfigured' || /has not been used|is disabled/i.test(message)) return new CloudError('apiDisabled', detail);
+  if (/ratelimit|dailylimit|quota|userratelimit/.test(r)) return new CloudError('quota', detail);
+  if (res.status === 401 || res.status === 403 || res.status === 404) return new CloudError('notPublic', detail);
+  return new CloudError('blocked', detail);
 }
 
 export interface CloudFetchOptions {
@@ -57,8 +94,7 @@ async function resolveSource(src: CloudSource, o: CloudFetchOptions, f: typeof f
     } catch {
       throw new CloudError('network');
     }
-    if (meta.status === 401 || meta.status === 403 || meta.status === 404) throw new CloudError('notPublic');
-    if (!meta.ok) throw new CloudError('blocked');
+    if (!meta.ok) throw await googleApiError(meta);
     const j = (await meta.json()) as { name?: string; size?: string };
     return {
       url: `https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true&key=${key}`,
@@ -80,8 +116,7 @@ async function resolveSource(src: CloudSource, o: CloudFetchOptions, f: typeof f
     } catch {
       throw new CloudError('blocked');
     }
-    if (r.status === 401 || r.status === 403 || r.status === 404) throw new CloudError('notPublic');
-    if (!r.ok) throw new CloudError('blocked');
+    if (!r.ok) throw new CloudError(r.status === 401 || r.status === 403 || r.status === 404 ? 'notPublic' : 'blocked', `HTTP ${r.status}`);
     const j = (await r.json()) as { name?: string; size?: number; '@content.downloadUrl'?: string };
     const dl = j['@content.downloadUrl'];
     if (!dl) throw new CloudError('blocked');
@@ -106,8 +141,10 @@ export async function fetchCloudFile(src: CloudSource, o: CloudFetchOptions = {}
     // a browser reports CORS blocks and dead links the same way
     throw new CloudError('blocked');
   }
-  if (res.status === 401 || res.status === 403 || res.status === 404) throw new CloudError('notPublic');
-  if (!res.ok) throw new CloudError('blocked');
+  if (!res.ok) {
+    if (r.url.startsWith('https://www.googleapis.com/')) throw await googleApiError(res);
+    throw new CloudError(res.status === 401 || res.status === 403 || res.status === 404 ? 'notPublic' : 'blocked', `HTTP ${res.status}`);
+  }
 
   let name = r.name ?? fileNameFromContentDisposition(res.headers.get('content-disposition'));
   const len = Number(res.headers.get('content-length'));
@@ -197,8 +234,7 @@ export async function listDriveFolder(
     } catch {
       throw new CloudError('network');
     }
-    if (r.status === 401 || r.status === 403 || r.status === 404) throw new CloudError('notPublic');
-    if (!r.ok) throw new CloudError('blocked');
+    if (!r.ok) throw await googleApiError(r);
     const j = (await r.json()) as { nextPageToken?: string; files?: { id: string; name: string; mimeType?: string; size?: string }[] };
     for (const e of j.files ?? []) {
       const mime = e.mimeType ?? '';
