@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.41.2] - 2026-12-14
+
+### Fixed
+- Copy buttons stay real buttons for keyboards and screen readers (the result is announced from the label); on Mac and iOS the fallback hint says ⌘C. New end-to-end test for the copy feedback.
+
 ## [1.41.1] - 2026-12-14
 
 ### Fixed

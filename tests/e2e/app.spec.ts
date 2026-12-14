@@ -1615,3 +1615,15 @@ test("?lang= opens the app in that language for the visit only; an explicit pick
   await page.goto("/?lang=en");
   await expect(page.getByRole("button", { name: "Minta projekt betöltése" })).toBeVisible({ timeout: 20_000 });
 });
+
+test("copy buttons show what happened and stay real buttons", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByTestId("cloud-button").click();
+  await page.getByTestId("cloud-share-input").fill("https://example.com/files/model.ifc");
+  await page.getByRole("button", { name: "Copy", exact: true }).click();
+  await expect(page.getByTestId("cloud-copy")).toHaveAttribute("data-copy-state", "copied");
+  await expect(page.getByRole("button", { name: "Copied!" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("open=");
+  // back to the normal label after a moment
+  await expect(page.getByRole("button", { name: "Copy", exact: true })).toBeVisible({ timeout: 5_000 });
+});

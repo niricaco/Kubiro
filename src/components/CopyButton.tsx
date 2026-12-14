@@ -14,6 +14,7 @@ interface Props {
 }
 
 const FEEDBACK_MS = 2000;
+const IS_APPLE = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
 
 /** A copy button that shows what happened: a check and "Copied!" on success, "Press Ctrl+C" when the clipboard is blocked. */
 export function CopyButton({ copy, selectRef, label, className, title, testId }: Props) {
@@ -37,7 +38,7 @@ export function CopyButton({ copy, selectRef, label, className, title, testId }:
     timer.current = window.setTimeout(() => setState('idle'), FEEDBACK_MS);
   };
 
-  const text = state === 'copied' ? t.copyFeedback.copied : state === 'failed' ? t.copyFeedback.pressCtrlC : label;
+  const text = state === 'copied' ? t.copyFeedback.copied : state === 'failed' ? (IS_APPLE ? t.copyFeedback.pressCtrlC.replace('Ctrl+C', '⌘C') : t.copyFeedback.pressCtrlC) : label;
   return (
     <button
       type="button"
@@ -45,12 +46,11 @@ export function CopyButton({ copy, selectRef, label, className, title, testId }:
       title={title}
       data-testid={testId}
       data-copy-state={state}
-      role="status"
-      aria-live="polite"
       className={className}
     >
       {state === 'copied' ? <Check className="w-3.5 h-3.5 shrink-0" /> : <Copy className="w-3.5 h-3.5 shrink-0" />}
-      <span>{text}</span>
+      {/* the label itself announces the result; the element stays a real button for keyboards and screen readers */}
+      <span aria-live="polite">{text}</span>
     </button>
   );
 }
