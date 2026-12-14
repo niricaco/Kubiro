@@ -249,6 +249,31 @@ function anySampleInside(inner: THREE.Mesh[], outer: THREE.Mesh[]): boolean {
   return false;
 }
 
+/**
+ * Grows `region` by the vertices of `tris` that lie inside the solid `outer`. The contact curve alone is flat when
+ * only one face of the other element is crossed (a pipe or beam that ends inside a wall); the vertices inside give
+ * the real depth. Vertices on the other's box surface (flush contacts) are left out; at most `max` are tested.
+ */
+function growByInsideVertices(tris: WorldTri[], outer: THREE.Mesh[], outerBox: THREE.Box3, region: THREE.Box3, max = 24): void {
+  const inner = outerBox.clone().expandByScalar(-0.001);
+  if (inner.isEmpty()) return;
+  const seen = new Set<string>();
+  const cand: THREE.Vector3[] = [];
+  for (const t of tris) {
+    for (const v of [t.p0, t.p1, t.p2]) {
+      if (!inner.containsPoint(v)) continue;
+      const k = `${Math.round(v.x * 1e4)},${Math.round(v.y * 1e4)},${Math.round(v.z * 1e4)}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      cand.push(v);
+    }
+  }
+  const step = Math.max(1, Math.ceil(cand.length / max));
+  for (let i = 0; i < cand.length; i += step) {
+    if (pointInsideMeshes(cand[i], outer)) region.expandByPoint(cand[i]);
+  }
+}
+
 /** Maximum number of clashes reported; the run stops and flags `truncated` beyond this. */
 export const MAX_CLASH_RESULTS = 5000;
 
@@ -401,6 +426,8 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
     // a ray-parity check of sample points, not a box test (diagonal pipes and beams have huge, mostly empty boxes).
     let penetrationM = 0;
     if (confirmedHard && !clashRegion.isEmpty()) {
+      growByInsideVertices(trisA, itemB.el.meshes, boxB, clashRegion);
+      growByInsideVertices(trisB, itemA.el.meshes, boxA, clashRegion);
       const size = new THREE.Vector3();
       clashRegion.getSize(size);
       penetrationM = Math.min(size.x, size.y, size.z);

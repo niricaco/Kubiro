@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.46.1] - 2026-12-14
+
+### Fixed
+- Clash depth: a pipe or beam that ends inside a wall (only one face crossed) was measured as 0 mm deep and dropped as a flush contact. The depth now also takes the vertices of each element that lie inside the other, so such clashes are found again with their real depth (e.g. a beam end 50 mm into a wall reports 50 mm). Flush contacts (a wall butting against another, a slab resting on a wall) stay ignored. On the 49 MB Schependomlaan sample this brings back about 100 clashes at the same speed (~3 s for all against all).
+
 ## [1.46.0] - 2026-12-14
 
 ### Fixed

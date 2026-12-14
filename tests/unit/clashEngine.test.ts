@@ -148,4 +148,26 @@ describe('clash engine', () => {
     expect(runClashDetection(base([spr, other], { groups: cfg }))).toHaveLength(0);
     expect(runClashDetection(base([spr, other], { groups: { ...cfg, checkWithinModel: true } })).length).toBeGreaterThan(0);
   });
+  it('a pipe or beam that ends inside a wall is a hard clash with the depth it reaches into the wall', () => {
+    const wall = () => meshModel('w.ifc', [{ geom: new THREE.BoxGeometry(0.3, 4, 3), pos: [0, 0, 0] }]);
+    // a 200 mm pipe ending 200 mm inside a 300 mm wall: only the front face is crossed, the end cap is inside
+    const stub = meshModel('p.ifc', [{ geom: new THREE.CylinderGeometry(0.1, 0.1, 1.05, 16), pos: [-0.475, 0, 0], rotZ: Math.PI / 2 }]);
+    const r1 = runClashDetection(base([wall(), stub]));
+    expect(r1).toHaveLength(1);
+    expect(r1[0].penetrationMm).toBeGreaterThan(150);
+    // a beam end 50 mm into the wall
+    const beamEnd = meshModel('b.ifc', [{ geom: new THREE.BoxGeometry(1.0, 0.2, 0.4), pos: [-0.6, 0, 0] }]);
+    const r2 = runClashDetection(base([wall(), beamEnd]));
+    expect(r2).toHaveLength(1);
+    expect(r2[0].penetrationMm).toBeGreaterThan(40);
+    expect(r2[0].penetrationMm).toBeLessThan(60);
+    expect(runClashDetection(base([wall(), beamEnd], { toleranceMm: 60 }))).toHaveLength(0);
+  });
+  it('flush contacts stay ignored: a wall end butting against another wall, a slab resting on a wall', () => {
+    const wallA = meshModel('a.ifc', [{ geom: new THREE.BoxGeometry(0.3, 4, 3), pos: [0, 0, 0] }]);
+    const butt = meshModel('b.ifc', [{ geom: new THREE.BoxGeometry(2, 0.25, 3), pos: [-1.15, 0, 0] }]); // ends on the face x = -0.15
+    expect(runClashDetection(base([wallA, butt]))).toHaveLength(0);
+    const slab = meshModel('s.ifc', [{ geom: new THREE.BoxGeometry(3, 5, 0.2), pos: [0, 0, 1.6] }]); // bottom on the wall top z = 1.5
+    expect(runClashDetection(base([wallA, slab]))).toHaveLength(0);
+  });
 });
