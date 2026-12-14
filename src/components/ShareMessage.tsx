@@ -7,6 +7,7 @@ import {
   hasCustomShareMessage,
   loadShareMessage,
   mailtoHref,
+  MAILTO_SAFE_LENGTH,
   resetShareMessage,
   saveShareMessage,
   templateFromShareText,
@@ -105,6 +106,11 @@ export function ShareMessage({ lang, link }: Props) {
           {t.cloud.msgEmail}
         </a>
       </div>
+      {mailto.length > MAILTO_SAFE_LENGTH && (
+        <p className="text-[11px] text-amber-400" data-testid="share-message-too-long">
+          {t.cloud.msgTooLong}
+        </p>
+      )}
     </div>
   );
 }

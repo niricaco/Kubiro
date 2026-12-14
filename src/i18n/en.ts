@@ -27,6 +27,7 @@ export const en = {
     msgCopyAll: 'Copy all',
     msgEmail: 'Open in email',
     msgReset: 'Reset to default',
+    msgTooLong: 'This message is long for an email link: some mail apps cut it. If the text arrives incomplete, use "Copy all" and paste it into the email.',
     shareNote: 'The file must be shared publicly ("Anyone with the link can view"). The file stays in your cloud; it is downloaded to the viewer\'s computer only.',
     placeholder: 'https://drive.google.com/file/d/…',
     kubiroLink: 'Kubiro link',
