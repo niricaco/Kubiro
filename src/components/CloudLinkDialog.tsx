@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
-import { Cloud, Copy, X } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { Cloud, X } from 'lucide-react';
 import { buildOpenLink, parseCloudLink } from '../utils/cloudLink';
 import { useTranslation, type Language } from '../i18n/useTranslation';
 import { LangChoice } from './LangChoice';
+import { CopyButton } from './CopyButton';
 
 interface Props {
   open: boolean;
@@ -20,6 +21,7 @@ export function CloudLinkDialog({ open, onClose, onOpenLink, baseUrl, hasDriveKe
   const [openUrl, setOpenUrl] = useState('');
   const [shareUrl, setShareUrl] = useState('');
   const [linkLang, setLinkLang] = useState<Language>(lang);
+  const linkInput = useRef<HTMLInputElement>(null);
   const openSrc = useMemo(() => (openUrl.trim() ? parseCloudLink(openUrl) : null), [openUrl]);
   const shareSrc = useMemo(() => (shareUrl.trim() ? parseCloudLink(shareUrl) : null), [shareUrl]);
   const kubiroLink = shareSrc ? buildOpenLink(baseUrl, [shareSrc.url], linkLang) : '';
@@ -72,22 +74,22 @@ export function CloudLinkDialog({ open, onClose, onOpenLink, baseUrl, hasDriveKe
               <LangChoice value={linkLang} onChange={setLinkLang} label={t.cloud.linkLanguage} testId="cloud-link-lang" />
               <label className="text-[11px] text-slate-400">{t.cloud.kubiroLink}</label>
               <div className="flex gap-2">
-                <input readOnly value={kubiroLink} onFocus={(e) => e.currentTarget.select()} className={input} data-testid="cloud-kubiro-link" />
-                <button
-                  onClick={async () => {
+                <input ref={linkInput} readOnly value={kubiroLink} onFocus={(e) => e.currentTarget.select()} className={input} data-testid="cloud-kubiro-link" />
+                <CopyButton
+                  testId="cloud-copy"
+                  selectRef={linkInput}
+                  label={t.cloud.copy}
+                  className="px-3 py-2 rounded-lg bg-white/[0.08] hover:bg-white/[0.16] text-slate-100 text-xs font-medium flex items-center gap-1.5 whitespace-nowrap"
+                  copy={async () => {
                     try {
                       await navigator.clipboard.writeText(kubiroLink);
                       onCopied(t.cloud.copied);
+                      return true;
                     } catch {
-                      /* the link stays selectable in the field */
+                      return false;
                     }
                   }}
-                  data-testid="cloud-copy"
-                  className="px-3 py-2 rounded-lg bg-white/[0.08] hover:bg-white/[0.16] text-slate-100 text-xs font-medium flex items-center gap-1.5 whitespace-nowrap"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                  {t.cloud.copy}
-                </button>
+                />
               </div>
             </div>
           )}

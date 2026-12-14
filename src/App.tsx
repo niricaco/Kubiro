@@ -1503,9 +1503,9 @@ export default function App() {
     sv.files.length > 0
       ? t.inspector.viewLinkPending.replace('{files}', sv.files.join(', '))
       : t.inspector.viewLinkPendingNoNames;
-  const copyViewLink = async (includeFileNames = false, linkLang?: Language) => {
+  const copyViewLink = async (includeFileNames = false, linkLang?: Language): Promise<boolean> => {
     const cam = cameraStateGetterRef.current?.();
-    if (!cam) return;
+    if (!cam) return false;
     const sv: SharedView = {
       v: 1,
       cam: { p: cam.position as [number, number, number], t: cam.target as [number, number, number] },
@@ -1529,8 +1529,11 @@ export default function App() {
           ? t.inspector.viewLinkTooManyHidden.replace('{n}', String(hiddenElementIds.size)).replace('{max}', String(LINK_MAX_HIDDEN))
           : t.inspector.viewLinkCopied,
       );
+      return true;
     } catch {
+      // blocked clipboard: the link stays visible in the banner so it can be selected and copied by hand
       setErrorMsg(url);
+      return false;
     }
   };
   useEffect(() => {

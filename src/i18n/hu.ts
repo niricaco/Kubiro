@@ -449,6 +449,10 @@ export const hu = {
     gpuBatches: 'GPU geometria-kötegek építése...',
     assembleView: '3D nézet összeállítása...',
   },
+  copyFeedback: {
+    copied: 'Másolva!',
+    pressCtrlC: 'Nyomd meg a Ctrl+C-t',
+  },
   diagnostics: {
     copy: 'Diagnosztika másolása',
     copied: 'Másolva!',

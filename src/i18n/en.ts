@@ -449,6 +449,10 @@ export const en = {
     gpuBatches: 'Building GPU geometry batches...',
     assembleView: 'Assembling 3D view...',
   },
+  copyFeedback: {
+    copied: 'Copied!',
+    pressCtrlC: 'Press Ctrl+C',
+  },
   diagnostics: {
     copy: 'Copy diagnostics',
     copied: 'Copied!',

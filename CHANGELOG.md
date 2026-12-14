@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.41.1] - 2026-12-14
+
+### Fixed
+- Copy buttons (cloud link, view link) now show what happened: a check and "Copied!" for two seconds after a successful copy, and "Press Ctrl+C" with the text selected when the browser blocks the clipboard. The Diagnostics copy button already had feedback and is unchanged.
+
 ## [1.41.0] - 2026-12-14
 
 ### Added
