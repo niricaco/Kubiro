@@ -11,6 +11,8 @@ export const en = {
     hint: 'Shift + drag: box select (right-to-left also selects what the box touches, Ctrl adds)',
   },
   cloud: {
+    loadingTitle: 'Downloading from a link',
+    preparing: 'Contacting the cloud service…',
     button: 'Cloud link',
     title: 'Open or share via cloud link',
     openTitle: 'Open a cloud file',
@@ -106,6 +108,8 @@ export const en = {
     switchEn: 'Switch to English',
   },
   viewport: {
+    scrollLeft: 'Scroll the toolbar left',
+    scrollRight: 'Scroll the toolbar right',
     orbit: 'Orbit',
     walk: 'WASD Walk',
     speed: 'Speed',

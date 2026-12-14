@@ -1646,3 +1646,55 @@ test("copy buttons show what happened and stay real buttons", async ({ page, con
   // back to the normal label after a moment
   await expect(page.getByTestId("cloud-copy")).toHaveAttribute("data-copy-state", "idle", { timeout: 5_000 });
 });
+
+for (const [w, h] of [
+  [1280, 800],
+  [1440, 900],
+  [1470, 956],
+] as const) {
+  for (const lang of ["en", "hu"]) {
+    test(`laptop screen ${w}x${h} (${lang}): toolbar, header and side panel fit without hidden parts`, async ({ page }) => {
+      await page.setViewportSize({ width: w, height: h });
+      await page.goto("/?lang=" + lang);
+      await expect(page.getByTestId("main-dock")).toBeVisible({ timeout: 30_000 });
+      await page.waitForTimeout(500);
+      const m = await page.evaluate(() => {
+        const dock = document.querySelector('[data-testid="main-dock"]') as HTMLElement;
+        return { dockScroll: dock.scrollWidth, dockClient: dock.clientWidth, page: document.documentElement.scrollWidth, win: window.innerWidth };
+      });
+      expect(m.dockScroll).toBeLessThanOrEqual(m.dockClient + 1);
+      expect(m.page).toBeLessThanOrEqual(m.win);
+      await expect(page.getByTestId("dock-scroll-right")).toHaveCount(0);
+      // the compact toolbar keeps names for assistive tech and tooltips
+      await expect(page.getByRole("button", { name: /^(Edges|Élek)$/ })).toBeVisible();
+    });
+  }
+}
+
+test("a toolbar that cannot fit shows fade arrows instead of silently scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 800 });
+  await page.goto("/?lang=en");
+  await expect(page.getByTestId("main-dock")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("dock-scroll-right")).toBeVisible();
+  await page.getByTestId("dock-scroll-right").click();
+  await expect(page.getByTestId("dock-scroll-left")).toBeVisible({ timeout: 5_000 });
+});
+
+test("opening a ?open= link shows the download full screen and never loads the sample project", async ({ page }) => {
+  const fs = await import("node:fs");
+  const body = fs.readFileSync("tests/fixtures/box.stl");
+  await page.route("https://files.example.com/**", async (route) => {
+    await new Promise((r) => setTimeout(r, 2500));
+    await route.fulfill({ status: 200, body, headers: { "access-control-allow-origin": "*", "content-type": "model/stl" } });
+  });
+  page.on("dialog", (d) => void d.accept());
+  await page.goto("/?open=" + encodeURIComponent("https://files.example.com/shared/box.stl"));
+  const overlay = page.getByTestId("cloud-progress");
+  await expect(overlay).toBeVisible({ timeout: 15_000 });
+  // full-screen loading card, not the small bar at the bottom
+  const box = await overlay.boundingBox();
+  expect(box?.width).toBeGreaterThan(600);
+  await expect(page.getByText("box.stl").first()).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(1500);
+  await expect(page.getByText("01_Epiteszet_Irodahaz.ifc")).toHaveCount(0);
+});

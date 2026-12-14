@@ -107,6 +107,8 @@ export default function App() {
   const stateSaveReadyRef = useRef(false);
   const flatDrawingRef = useRef(false);
 
+  // opened through a ?open= link: the sample project would only mislead while the shared files download
+  const openedByLinkRef = useRef(typeof window !== 'undefined' && readOpenParams(window.location.search).length > 0);
   const [models, setModels] = useState<LoadedIfcModel[]>([]);
   const [loadingState, setLoadingState] = useState<LoadingProgressState | null>({
     title: t.loading.starting,
@@ -848,6 +850,10 @@ export default function App() {
           return;
         }
 
+        if (openedByLinkRef.current) {
+          if (active) setLoadingState(null);
+          return;
+        }
         const samples = buildSampleIfcModels();
         if (active) {
           await loadFilesBuffers(samples, true, 'none', startEpoch);
@@ -954,6 +960,7 @@ export default function App() {
   // browser and goes through the same loading as a local file; nothing is uploaded anywhere.
   const cloudCache = { get: getCloudCached, put: putCloudCached };
   const openCloudLinks = async (links: string[]) => {
+    setCloudProgress({ name: '', loaded: 0, total: null });
     const files: File[] = [];
     const folderNotes: string[] = [];
     const queue = [...links];
@@ -1047,6 +1054,18 @@ export default function App() {
     if (files.length > 0) await handleFilesSelected(files);
     if (folderNotes.length > 0) setInfoMsg(folderNotes.join(' '));
   };
+  const overlayState: LoadingProgressState | null =
+    loadingState ??
+    (cloudProgress
+      ? {
+          title: t.cloud.loadingTitle,
+          stage: cloudProgress.name ? t.cloud.downloading.replace('{name}', cloudProgress.name) : t.cloud.preparing,
+          percent: cloudProgress.total ? (cloudProgress.loaded / cloudProgress.total) * 100 : 6,
+          detail: cloudProgress.name
+            ? `${(cloudProgress.loaded / 1048576).toFixed(1)}${cloudProgress.total ? ` / ${(cloudProgress.total / 1048576).toFixed(1)}` : ''} MB`
+            : undefined,
+        }
+      : null);
   const openCloudLinksRef = useRef(openCloudLinks);
   openCloudLinksRef.current = openCloudLinks;
   useEffect(() => {
@@ -2784,8 +2803,8 @@ export default function App() {
       )}
 
       {/* Animated CAD Loading Overlay */}
-      {loadingState && (
-        <div className="fixed inset-0 z-50 bg-[#0E1116]/75 backdrop-blur-sm flex items-center justify-center p-4">
+      {overlayState && (
+        <div data-testid={loadingState ? undefined : 'cloud-progress'} className="fixed inset-0 z-50 bg-[#0E1116]/75 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="w-full max-w-md rounded-2xl bg-[#141922] border border-sky-500/25 p-6 shadow-2xl space-y-4">
             <div className="flex items-center gap-4">
               <div className="relative w-11 h-11 shrink-0 flex items-center justify-center">
@@ -2795,12 +2814,12 @@ export default function App() {
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-white truncate">{loadingState.title}</h3>
+                  <h3 className="text-sm font-semibold text-white truncate">{overlayState.title}</h3>
                   <span className="text-xs font-mono font-semibold text-sky-400 shrink-0">
-                    {Math.min(100, Math.max(0, Math.round(loadingState.percent)))}%
+                    {Math.min(100, Math.max(0, Math.round(overlayState.percent)))}%
                   </span>
                 </div>
-                <p className="text-xs text-slate-300 mt-0.5 truncate">{loadingState.stage}</p>
+                <p className="text-xs text-slate-300 mt-0.5 truncate">{overlayState.stage}</p>
               </div>
             </div>
 
@@ -2808,13 +2827,13 @@ export default function App() {
               <div
                 className="h-full rounded-full bg-gradient-to-r from-sky-500 via-cyan-400 to-sky-400 transition-all duration-200"
                 style={{
-                  width: `${Math.min(100, Math.max(4, loadingState.percent))}%`,
+                  width: `${Math.min(100, Math.max(4, overlayState.percent))}%`,
                 }}
               />
             </div>
 
             <div className="flex items-center justify-between text-[11px] text-slate-400">
-              <span className="truncate">{loadingState.detail || t.loading.wasmProcessing}</span>
+              <span className="truncate">{overlayState.detail || t.loading.wasmProcessing}</span>
               <span className="shrink-0 text-slate-500">{t.appName}</span>
             </div>
           </div>
@@ -2861,24 +2880,6 @@ export default function App() {
         hasDriveKey={!!googleApiKey}
         onCopied={setInfoMsg}
       />
-      {cloudProgress && (
-        <div
-          data-testid="cloud-progress"
-          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[60] w-72 rounded-xl bg-[#11151c]/95 border border-white/10 shadow-lg px-3 py-2.5 space-y-1.5"
-        >
-          <div className="text-[11px] text-slate-200 truncate">{t.cloud.downloading.replace('{name}', cloudProgress.name)}</div>
-          <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
-            <div
-              className="h-full bg-sky-500 transition-all"
-              style={{ width: cloudProgress.total ? `${Math.min(100, (cloudProgress.loaded / cloudProgress.total) * 100)}%` : '35%' }}
-            />
-          </div>
-          <div className="text-[10px] text-slate-500 tabular-nums">
-            {(cloudProgress.loaded / 1048576).toFixed(1)}
-            {cloudProgress.total ? ` / ${(cloudProgress.total / 1048576).toFixed(1)}` : ''} MB
-          </div>
-        </div>
-      )}
       {helpOpen && (
         <div
           className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"

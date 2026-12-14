@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [1.44.0] - 2026-12-14
+
+### Changed
+- A link with `?open=` (file or folder) no longer loads the sample project, also on the first visit. The download shows the full-screen loading card with the file name (x/y for folders), MB and percent, until the models are open or an error appears; the small bar at the bottom is gone.
+- The bottom toolbar fits laptop screens (MacBook Air 1280x800 up to 1470x956) without hidden parts: labels turn into icons with tooltips as the space shrinks (display modes first, then modes and tools; the walk speed shows only in walk mode on narrow screens). If it still does not fit, fade and arrow buttons show that there is more.
+- The side panel's "Open models" / "Load sample project" buttons wrap instead of being cut off in long languages.
+- New end-to-end checks for 1280x800, 1440x900 and 1470x956 in both languages.
+
 ## [1.43.4] - 2026-12-14
 
 ### Fixed

@@ -11,6 +11,8 @@ export const hu = {
     hint: 'Shift + húzás: dobozos kijelölés (jobbról balra a dobozt érintőket is kijelöli, Ctrl hozzáad)',
   },
   cloud: {
+    loadingTitle: 'Letöltés linkről',
+    preparing: 'Kapcsolódás a felhőszolgáltatóhoz…',
     button: 'Felhő-link',
     title: 'Megnyitás és megosztás felhő-linkkel',
     openTitle: 'Felhőben lévő fájl megnyitása',
@@ -106,6 +108,8 @@ export const hu = {
     switchEn: 'Switch to English',
   },
   viewport: {
+    scrollLeft: 'Eszköztár görgetése balra',
+    scrollRight: 'Eszköztár görgetése jobbra',
     orbit: 'Orbit',
     walk: 'WASD Séta',
     speed: 'Sebesség',

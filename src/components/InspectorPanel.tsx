@@ -674,17 +674,17 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
         {/* 1. MODELS TAB */}
         {activeTab === 'models' && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <button
                 onClick={onOpenFilePicker}
-                className="flex-1 px-3 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                className="flex-1 min-w-[8rem] px-3 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
               >
                 <FilePlus2 className="w-3.5 h-3.5" />
                 <span>{t.inspector.openMore}</span>
               </button>
               <button
                 onClick={onLoadDemoModels}
-                className="px-3 py-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] text-slate-200 font-medium text-xs transition-colors whitespace-nowrap"
+                className="flex-1 min-w-[8rem] px-3 py-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] text-slate-200 font-medium text-xs transition-colors whitespace-nowrap"
               >
                 {t.inspector.loadSample}
               </button>

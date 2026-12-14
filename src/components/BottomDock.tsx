@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
   Box,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Eye,
   Footprints,
@@ -105,6 +107,25 @@ export const BottomDock: React.FC<BottomDockProps> = ({
 }) => {
   const { t } = useTranslation();
   const [bgPickerOpen, setBgPickerOpen] = useState(false);
+  // when the dock still does not fit, fade + arrow at the hidden side say that there is more
+  const dockRef = useRef<HTMLDivElement>(null);
+  const [edge, setEdge] = useState({ l: false, r: false });
+  const updateEdges = () => {
+    const el = dockRef.current;
+    if (!el) return;
+    const l = el.scrollLeft > 2;
+    const r = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    setEdge((e) => (e.l === l && e.r === r ? e : { l, r }));
+  };
+  useEffect(updateEdges);
+  useEffect(() => {
+    const el = dockRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(updateEdges);
+    ro.observe(el);
+    if (el.parentElement) ro.observe(el.parentElement);
+    return () => ro.disconnect();
+  }, [collapsed]);
 
   const VIEWPORT_BG_PRESETS = [
     { id: 'dark', label: t.viewport.bgDark, hex: '#0E1116' },
@@ -116,7 +137,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   ] as const;
 
   return (
-    <div className="pointer-events-none absolute bottom-4 inset-x-2 z-20 flex flex-col items-center">
+    <div className="@container pointer-events-none absolute bottom-4 inset-x-2 z-20 flex flex-col items-center">
       {/* Collapse / Expand toggle */}
       <button
         onClick={onToggleCollapse}
@@ -317,11 +338,19 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           )}
 
           {/* Main Dock */}
-          <div className="px-2.5 py-2 rounded-xl bg-[#141922]/96 border border-white/10 shadow-xl flex items-center gap-2 overflow-x-auto max-w-full">
+          <div className="relative max-w-full min-w-0">
+          <div
+            ref={dockRef}
+            onScroll={updateEdges}
+            data-testid="main-dock"
+            className="px-2.5 py-2 rounded-xl bg-[#141922]/96 border border-white/10 shadow-xl flex items-center gap-1 @[700px]:gap-2 overflow-x-auto max-w-full"
+          >
             {/* Navigation Mode */}
             <div className="flex items-center gap-1 p-0.5 bg-[#0E1116] rounded-lg border border-white/[0.07] shrink-0">
               <button
                 onClick={() => onChangeNavMode('orbit')}
+                aria-label={t.viewport.orbit}
+                title={t.viewport.orbit}
                 className={`px-2.5 py-1.5 pointer-coarse:px-3.5 pointer-coarse:py-3 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   navMode === 'orbit'
                     ? 'bg-sky-500 text-slate-950 font-semibold'
@@ -329,10 +358,12 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 }`}
               >
                 <Orbit className="w-3.5 h-3.5" />
-                <span>{t.viewport.orbit}</span>
+                <span className="hidden @[1080px]:inline">{t.viewport.orbit}</span>
               </button>
               <button
                 onClick={() => onChangeNavMode('walk')}
+                aria-label={t.viewport.walk}
+                title={t.viewport.walk}
                 className={`px-2.5 py-1.5 pointer-coarse:px-3.5 pointer-coarse:py-3 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   navMode === 'walk'
                     ? 'bg-sky-500 text-slate-950 font-semibold'
@@ -340,13 +371,13 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 }`}
               >
                 <Footprints className="w-3.5 h-3.5" />
-                <span>{t.viewport.walk}</span>
+                <span className="hidden @[1080px]:inline">{t.viewport.walk}</span>
               </button>
             </div>
 
             {/* Walk Speed Control */}
-            <div className="flex items-center gap-1.5 px-2 border-r border-white/10 shrink-0">
-              <span className="text-[11px] text-slate-400 whitespace-nowrap">{t.viewport.speed}</span>
+            <div className={`items-center gap-1.5 px-2 border-r border-white/10 shrink-0 ${navMode === 'walk' ? 'flex' : 'hidden @[800px]:flex'}`}>
+              <span className="text-[11px] text-slate-400 whitespace-nowrap hidden @[1080px]:inline">{t.viewport.speed}</span>
               <input
                 type="range"
                 min={0.5}
@@ -365,6 +396,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             <div className="flex items-center gap-1 p-0.5 bg-[#0E1116] rounded-lg border border-white/[0.07] shrink-0">
               <button
                 onClick={() => onChangeTool('select')}
+                aria-label={t.viewport.select}
+                title={t.viewport.select}
                 className={`px-2.5 py-1.5 pointer-coarse:px-3.5 pointer-coarse:py-3 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   activeTool === 'select'
                     ? 'bg-white/15 text-white'
@@ -372,10 +405,12 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 }`}
               >
                 <MousePointer className="w-3.5 h-3.5" />
-                <span>{t.viewport.select}</span>
+                <span className="hidden @[1080px]:inline">{t.viewport.select}</span>
               </button>
               <button
                 onClick={() => onChangeTool(activeTool === 'measure' ? 'select' : 'measure')}
+                aria-label={t.viewport.measure}
+                title={t.viewport.measure}
                 className={`px-2.5 py-1.5 pointer-coarse:px-3.5 pointer-coarse:py-3 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   activeTool === 'measure'
                     ? 'bg-sky-500 text-slate-950 font-semibold'
@@ -383,7 +418,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 }`}
               >
                 <Ruler className="w-3.5 h-3.5" />
-                <span>{t.viewport.measure}</span>
+                <span className="hidden @[1080px]:inline">{t.viewport.measure}</span>
               </button>
               {activeTool === 'measure' &&
                 (['distance', 'angle', 'area'] as const).map((k) => (
@@ -406,6 +441,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             <div className="flex items-center gap-1 px-1.5 border-l border-r border-white/10 shrink-0">
               <button
                 onClick={onToggleEdges}
+                aria-label={t.viewport.edges}
                 aria-pressed={showEdges}
                 title={edgeProgress != null ? t.viewport.edgesBuilding : undefined}
                 className={`px-2.5 py-1.5 pointer-coarse:px-3.5 pointer-coarse:py-3 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
@@ -419,12 +455,14 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 ) : (
                   <Box className="w-3.5 h-3.5" />
                 )}
-                <span className="inline-block min-w-[3.25rem] tabular-nums">
+                <span className={`tabular-nums ${edgeProgress != null ? 'inline-block min-w-[3.25rem]' : 'hidden @[1360px]:inline-block'}`}>
                   {edgeProgress != null ? `${edgeProgress}%` : t.viewport.edges}
                 </span>
               </button>
               <button
                 onClick={onToggleXray}
+                aria-label={t.viewport.xray}
+                title={t.viewport.xray}
                 className={`px-2.5 py-1.5 pointer-coarse:px-3.5 pointer-coarse:py-3 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   xrayMode
                     ? 'bg-sky-500/20 text-sky-300'
@@ -432,11 +470,12 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 }`}
               >
                 <Eye className="w-3.5 h-3.5" />
-                <span>{t.viewport.xray}</span>
+                <span className="hidden @[1360px]:inline">{t.viewport.xray}</span>
               </button>
               <button
                 onClick={onToggleColorByCategory}
                 title={t.inspector.colorByCategoryTitle}
+                aria-label={t.viewport.colorByCategory}
                 className={`px-2.5 py-1.5 pointer-coarse:px-3.5 pointer-coarse:py-3 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   colorByCategory
                     ? 'bg-sky-500/20 text-sky-300'
@@ -444,10 +483,12 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 }`}
               >
                 <Paintbrush className="w-3.5 h-3.5" />
-                <span>{t.viewport.colorByCategory}</span>
+                <span className="hidden @[1360px]:inline">{t.viewport.colorByCategory}</span>
               </button>
               <button
                 onClick={onToggleSection}
+                aria-label={t.viewport.section}
+                title={t.viewport.section}
                 aria-pressed={sectionEnabled}
                 className={`px-2.5 py-1.5 pointer-coarse:px-3.5 pointer-coarse:py-3 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   sectionEnabled
@@ -456,7 +497,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 }`}
               >
                 <Scissors className="w-3.5 h-3.5" />
-                <span>{t.viewport.section}</span>
+                <span className="hidden @[1360px]:inline">{t.viewport.section}</span>
               </button>
               <button
                 onClick={onToggleGrid}
@@ -470,6 +511,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               </button>
               <button
                 onClick={() => setBgPickerOpen((v) => !v)}
+                aria-label={t.viewport.background}
+                title={t.viewport.background}
                 className={`px-2 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   bgPickerOpen
                     ? 'bg-sky-500/20 text-sky-300'
@@ -477,7 +520,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 }`}
               >
                 <Palette className="w-3.5 h-3.5" />
-                <span>{t.viewport.background}</span>
+                <span className="hidden @[1360px]:inline">{t.viewport.background}</span>
                 <span
                   className="w-2.5 h-2.5 rounded-sm border border-white/30 shrink-0"
                   style={{ backgroundColor: bgColor }}
@@ -525,6 +568,29 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 </button>
               )}
             </div>
+          </div>
+          {edge.l && (
+            <button
+              type="button"
+              onClick={() => dockRef.current?.scrollBy({ left: -240, behavior: 'smooth' })}
+              aria-label={t.viewport.scrollLeft}
+              data-testid="dock-scroll-left"
+              className="absolute left-0 inset-y-0 w-9 rounded-l-xl bg-gradient-to-r from-[#141922] via-[#141922]/90 to-transparent flex items-center pl-1 text-sky-300"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+          )}
+          {edge.r && (
+            <button
+              type="button"
+              onClick={() => dockRef.current?.scrollBy({ left: 240, behavior: 'smooth' })}
+              aria-label={t.viewport.scrollRight}
+              data-testid="dock-scroll-right"
+              className="absolute right-0 inset-y-0 w-9 rounded-r-xl bg-gradient-to-l from-[#141922] via-[#141922]/90 to-transparent flex items-center justify-end pr-1 text-sky-300"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          )}
           </div>
         </div>
       )}
