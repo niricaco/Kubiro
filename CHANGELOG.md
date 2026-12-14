@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.44.4] - 2026-12-14
+
+### Added
+- Social preview: link cards for LinkedIn, email and chat now show a Kubiro image (1200×630, logo on blueprint blue) with a short English description (Open Graph and Twitter card tags).
+
 ## [1.44.3] - 2026-12-14
 
 ### Fixed
