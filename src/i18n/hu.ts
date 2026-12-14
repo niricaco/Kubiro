@@ -24,6 +24,7 @@ export const hu = {
     kubiroLink: 'Kubiro link',
     copy: 'Másolás',
     copied: 'Link a vágólapon.',
+    isFolder: 'Ez a link egy mappára mutat.',
     copyManual: 'A böngésző letiltotta a másolást: a link ki van jelölve, nyomd meg a Ctrl+C-t.',
     invalid: 'Ez nem érvényes http(s) link.',
     noKey: 'Ebben a kiadásban nincs Google Drive kulcs, ezért Drive linket itt nem lehet megnyitni. Használj Dropbox/OneDrive vagy közvetlen linket, vagy töltsd le a fájlt és nyisd meg a gépedről.',
@@ -453,6 +454,10 @@ export const hu = {
     procElements: 'Elemek és kategóriák feldolgozása...',
     gpuBatches: 'GPU geometria-kötegek építése...',
     assembleView: '3D nézet összeállítása...',
+  },
+  copyFeedback: {
+    copied: 'Másolva!',
+    pressCtrlC: 'Nyomd meg a Ctrl+C-t',
   },
   diagnostics: {
     copy: 'Diagnosztika másolása',

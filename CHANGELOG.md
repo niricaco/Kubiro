@@ -2,11 +2,12 @@
 
 ## Unreleased
 
-## [1.41.1] - 2026-12-14
+## [1.41.2] - 2026-12-14
 
 ### Fixed
+- A Drive `open?id=` link that points to a folder (Drive for desktop "Copy link") is now opened as a folder instead of failing.
 - Cloud link errors now name the real cause instead of always saying the file is not public: HTTP status and Google's reason are shown, with their own messages for a rejected referrer, an invalid key, a disabled Drive API and an exhausted quota.
-- The Copy button of the cloud link dialog now confirms (check mark and "Link copied"), and selects the link when the browser blocks copying.
+- Copy buttons (cloud link, view link) now show what happened: a check and "Copied!" for two seconds after a successful copy, and "Press Ctrl+C" with the text selected when the browser blocks the clipboard. The Diagnostics copy button already had feedback and is unchanged.
 
 ## [1.41.0] - 2026-12-14
 

@@ -41,6 +41,7 @@ import { formatAngle, formatArea, polygonPerimeter } from '../utils/measureMath'
 import { IMPERIAL_UNITS, METRIC_UNITS, isImperial } from '../utils/units';
 import { useTranslation, type Language } from '../i18n/useTranslation';
 import { LangChoice } from './LangChoice';
+import { CopyButton } from './CopyButton';
 
 interface InspectorPanelProps {
   open: boolean;
@@ -92,7 +93,7 @@ interface InspectorPanelProps {
   viewpoints: SavedViewpoint[];
   onSaveViewpoint: (name: string) => void;
   onRestoreViewpoint: (id: string) => void;
-  onCopyViewLink?: (includeFileNames: boolean, linkLang: Language) => void;
+  onCopyViewLink?: (includeFileNames: boolean, linkLang: Language) => Promise<boolean>;
   onRenameViewpoint: (id: string, name: string) => void;
   onDeleteViewpoint: (id: string) => void;
   onExportViewpoints: () => void;
@@ -1024,14 +1025,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                   <span>{t.inspector.viewLinkIncludeNames}</span>
                 </label>
                 <LangChoice value={viewLinkLang ?? lang} onChange={setViewLinkLang} label={t.inspector.viewLinkLanguage} testId="view-link-lang" />
-                <button
-                  onClick={() => onCopyViewLink(viewLinkNames, viewLinkLang ?? lang)}
-                  data-testid="view-link-copy"
+                <CopyButton
+                  testId="view-link-copy"
                   title={t.inspector.viewLinkHint}
-                  className="w-full px-2.5 py-1.5 rounded-md bg-white/[0.06] hover:bg-white/[0.1] text-slate-200 text-xs font-medium"
-                >
-                  {t.inspector.viewLinkCopy}
-                </button>
+                  label={t.inspector.viewLinkCopy}
+                  className="w-full px-2.5 py-1.5 rounded-md bg-white/[0.06] hover:bg-white/[0.1] text-slate-200 text-xs font-medium flex items-center justify-center gap-1.5"
+                  copy={() => onCopyViewLink(viewLinkNames, viewLinkLang ?? lang)}
+                />
               </div>
             )}
             <div className="flex items-center gap-3 text-[11px]">

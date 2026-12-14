@@ -111,4 +111,14 @@ describe('fetchCloudFile', () => {
     expect(await googleApiError(mk(403, { errors: [{ reason: 'forbidden' }] }))).toMatchObject({ code: 'notPublic' });
     expect(await googleApiError(new Response('oops', { status: 500 }))).toMatchObject({ code: 'blocked', detail: 'HTTP 500' });
   });
+  it('recognises a folder behind an open?id= link', async () => {
+    const src = parseCloudLink(`https://drive.google.com/open?id=${ID}&usp=drive_fs`)!;
+    expect(src.provider).toBe('drive');
+    await expect(
+      fetchCloudFile(src, {
+        googleApiKey: 'k',
+        fetchImpl: fakeFetch({ [`files/${ID}?fields`]: () => new Response(JSON.stringify({ name: 'Models', mimeType: 'application/vnd.google-apps.folder' })) }),
+      }),
+    ).rejects.toMatchObject({ code: 'isFolder', detail: ID });
+  });
 });

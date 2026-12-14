@@ -24,6 +24,7 @@ export const en = {
     kubiroLink: 'Kubiro link',
     copy: 'Copy',
     copied: 'Link copied.',
+    isFolder: 'This link points to a folder.',
     copyManual: 'The browser blocked copying: the link is selected, press Ctrl+C.',
     invalid: 'This is not a valid http(s) link.',
     noKey: 'This build has no Google Drive key, so Drive links cannot be opened here. Use Dropbox/OneDrive, a direct link, or download the file and open it from your computer.',
@@ -453,6 +454,10 @@ export const en = {
     procElements: 'Processing elements & categories...',
     gpuBatches: 'Building GPU geometry batches...',
     assembleView: 'Assembling 3D view...',
+  },
+  copyFeedback: {
+    copied: 'Copied!',
+    pressCtrlC: 'Press Ctrl+C',
   },
   diagnostics: {
     copy: 'Copy diagnostics',

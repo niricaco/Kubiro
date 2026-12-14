@@ -23,7 +23,9 @@ export type CloudErrorCode =
   | 'keyReferrer'
   | 'keyInvalid'
   | 'apiDisabled'
-  | 'quota';
+  | 'quota'
+  /** A Drive "file" link that is really a folder (open?id=… from Drive for desktop); detail holds the folder id. */
+  | 'isFolder';
 
 export class CloudError extends Error {
   code: CloudErrorCode;
@@ -90,12 +92,13 @@ async function resolveSource(src: CloudSource, o: CloudFetchOptions, f: typeof f
     }
     let meta: Response;
     try {
-      meta = await f(`https://www.googleapis.com/drive/v3/files/${id}?fields=name,size&supportsAllDrives=true&key=${key}`, { signal: o.signal });
+      meta = await f(`https://www.googleapis.com/drive/v3/files/${id}?fields=name,size,mimeType&supportsAllDrives=true&key=${key}`, { signal: o.signal });
     } catch {
       throw new CloudError('network');
     }
     if (!meta.ok) throw await googleApiError(meta);
-    const j = (await meta.json()) as { name?: string; size?: string };
+    const j = (await meta.json()) as { name?: string; size?: string; mimeType?: string };
+    if (j.mimeType === 'application/vnd.google-apps.folder') throw new CloudError('isFolder', decodeURIComponent(id));
     return {
       url: `https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true&key=${key}`,
       name: j.name ?? null,
