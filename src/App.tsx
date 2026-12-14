@@ -1767,12 +1767,8 @@ export default function App() {
       setClashHasRun(true);
       setActiveClashId(res.clashes[0]?.id ?? null);
       if (res.truncated) setErrorMsg(t.error.clashTruncated.replace('{n}', String(MAX_CLASH_RESULTS)));
-      if (res.clashes[0]) {
-        issueCameraCommand({
-          type: 'focus-point',
-          point: res.clashes[0].intersectionCenter,
-        });
-      }
+      // the camera stays where the user put it (e.g. to see whether a clash disappears at a higher tolerance);
+      // it only flies to a clash when that clash is clicked in the list
     } finally {
       clashCancelRef.current = null;
       setClashProgress(null);

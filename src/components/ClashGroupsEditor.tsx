@@ -228,6 +228,19 @@ export const ClashGroupsEditor: React.FC<Props> = ({ config, onChange, modelFile
             </tbody>
           </table>
         </div>
+        <label className="flex items-start gap-2 text-[11px] text-slate-300 mt-2 cursor-pointer">
+          <input
+            type="checkbox"
+            className="accent-sky-500 mt-0.5"
+            checked={!!config.checkWithinModel}
+            onChange={(e) => onChange({ ...config, checkWithinModel: e.target.checked })}
+            data-testid="clash-self-check"
+          />
+          <span>
+            {g.selfCheck}
+            <span className="block text-slate-500">{g.selfCheckHint}</span>
+          </span>
+        </label>
       </div>
     </div>
   );

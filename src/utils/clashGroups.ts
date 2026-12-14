@@ -1,6 +1,7 @@
 // Group-based clash rules: elements are sorted into named groups (by model file or IFC type / layer).
 // Nothing is tested inside one group; the pairs between groups can be switched on/off individually.
-// Elements that are in no group are "ungrouped" and test freely against everything (unless switched off).
+// Elements that are in no group are "ungrouped" and test freely against everything (unless switched off), except against
+// ungrouped elements of their own model: each model is an implicit group of its own unless "check within model" is on.
 
 export type GroupMember =
   | { kind: 'model'; fileName: string }
@@ -16,6 +17,8 @@ export interface ClashGroupConfig {
   groups: ClashGroup[];
   /** Switched-off pairs, as `pairKey(a, b)` of group ids (`UNGROUPED` stands for the not-grouped elements). */
   disabledPairs: string[];
+  /** Test ungrouped elements of one model against each other too (self-check). Off by default: each ungrouped model counts as a group of its own. */
+  checkWithinModel?: boolean;
 }
 
 export const UNGROUPED = '*';
@@ -87,7 +90,7 @@ export function serializeGroupConfig(cfg: ClashGroupConfig): string {
 
 /** Validates an imported rules file; invalid parts are dropped. Throws on invalid JSON. */
 export function parseGroupConfig(text: string): ClashGroupConfig {
-  const data = JSON.parse(text) as { groups?: unknown; disabledPairs?: unknown };
+  const data = JSON.parse(text) as { groups?: unknown; disabledPairs?: unknown; checkWithinModel?: unknown };
   const groups: ClashGroup[] = [];
   const seen = new Set<string>();
   for (const raw of Array.isArray(data.groups) ? (data.groups as Partial<ClashGroup>[]) : []) {
@@ -111,7 +114,7 @@ export function parseGroupConfig(text: string): ClashGroupConfig {
       return ids.has(a) && ids.has(b);
     }
   );
-  return { groups, disabledPairs };
+  return data.checkWithinModel === true ? { groups, disabledPairs, checkWithinModel: true } : { groups, disabledPairs };
 }
 
 /** Numeric form of the rules for fast pair checks: groups become indices, disabled pairs a boolean matrix. */

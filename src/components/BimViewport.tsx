@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { isScrollUp } from '../utils/wheelDirection';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
@@ -2474,7 +2475,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     const onWheel = (e: WheelEvent) => {
       if (stateRef.current.navMode === 'walk') {
         e.preventDefault();
-        const factor = e.deltaY < 0 ? 1.18 : 0.85;
+        // scroll up (wheel forward, or the fingers moving up on a touchpad) = faster
+        const factor = isScrollUp(e as WheelEvent & { wheelDeltaY?: number }) ? 1.18 : 0.85;
         const next = THREE.MathUtils.clamp(
           stateRef.current.walkSpeed * factor,
           0.5,
@@ -3201,7 +3203,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     while (ref.clashGroup.children.length > 0) {
       const ch = ref.clashGroup.children[0];
       ref.clashGroup.remove(ch);
-      if (ch instanceof THREE.Mesh || ch instanceof THREE.LineSegments) {
+      if (ch instanceof THREE.Mesh || ch instanceof THREE.LineSegments || ch instanceof THREE.Points) {
         ch.geometry.dispose();
         if (Array.isArray(ch.material)) ch.material.forEach((m) => m.dispose());
         else ch.material.dispose();
@@ -3237,16 +3239,23 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       line.renderOrder = 950;
       ref.clashGroup.add(line);
 
-      const sphere = new THREE.Mesh(
-        new THREE.SphereGeometry(isFocused ? 0.14 : 0.09, 14, 14),
-        new THREE.MeshBasicMaterial({
+      // a small dot of fixed screen size marks the spot; it never grows with the model or hides the contact itself
+      const dotGeom = new THREE.BufferGeometry();
+      dotGeom.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3));
+      const dot = new THREE.Points(
+        dotGeom,
+        new THREE.PointsMaterial({
           color: isFocused ? 0xfacc15 : 0xef4444,
+          size: isFocused ? 9 : 5,
+          sizeAttenuation: false,
           depthTest: false,
+          transparent: true,
+          opacity: 0.9,
         })
       );
-      sphere.position.copy(center);
-      sphere.renderOrder = 951;
-      ref.clashGroup.add(sphere);
+      dot.position.copy(center);
+      dot.renderOrder = 951;
+      ref.clashGroup.add(dot);
     }
 
     ref.requestRender();

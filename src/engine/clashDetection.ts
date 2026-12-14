@@ -291,6 +291,8 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
     }
 
     if (rules && !shouldTestPairCompiled(itemA.groups, itemB.groups, rules)) continue;
+    // an ungrouped model is a group of its own: no self-check unless asked for
+    if (rules && !groupCfg?.checkWithinModel && itemA.model.id === itemB.model.id && itemA.groups.length === 0 && itemB.groups.length === 0) continue;
 
     const boxA = itemA.el.worldBox;
     const boxB = itemB.el.worldBox;

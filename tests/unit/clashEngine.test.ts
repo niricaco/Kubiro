@@ -50,6 +50,15 @@ describe('clash engine', () => {
     };
     expect(runClashDetection(base([m1, m2], { groups: oneGroup }))).toHaveLength(0);
   });
+  it('an ungrouped model is a group of its own: no self-check unless asked for', () => {
+    const a = makeModel('a.ifc', [{ pos: [0, 0, 0] }]);
+    const sprinkler = makeModel('s.ifc', [{ pos: [20, 0, 0] }, { pos: [20.4, 0, 0] }]); // overlap inside the ungrouped model
+    const cfg: ClashGroupConfig = { groups: [{ id: 'g', name: 'G', members: [{ kind: 'model', fileName: 'a.ifc' }] }], disabledPairs: [] };
+    expect(runClashDetection(base([a, sprinkler], { groups: cfg }))).toHaveLength(0);
+    const res = runClashDetection(base([a, sprinkler], { groups: { ...cfg, checkWithinModel: true } }));
+    expect(res).toHaveLength(1);
+    expect(res[0].modelAId).toBe(res[0].modelBId);
+  });
   it('is fast on thousands of non-touching elements (broad phase)', () => {
     const boxes = Array.from({ length: 6000 }, (_, i) => ({ pos: [(i % 100) * 3, Math.floor(i / 100) * 3, 0] as [number, number, number] }));
     const m = makeModel('big.ifc', boxes);

@@ -1698,3 +1698,29 @@ test("opening a ?open= link shows the download full screen and never loads the s
   await page.waitForTimeout(1500);
   await expect(page.getByText("01_Epiteszet_Irodahaz.ifc")).toHaveCount(0);
 });
+
+test("running clash detection again keeps the camera where the user left it", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.getByRole("button", { name: "Load Sample Project" }).click();
+  await expect(page.getByText(/IFC2X3|IFC4/).first()).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("complementary").getByRole("button", { name: /^Clash/ }).click();
+  const cam = () =>
+    page.evaluate(() => {
+      const c = document.querySelector("canvas")!;
+      return `${c.dataset.camDist}|${c.dataset.camHeight}`;
+    });
+  const [x, y] = await at(page, 600, 400);
+  await page.mouse.move(x, y);
+  for (let i = 0; i < 6; i++) {
+    await page.mouse.wheel(0, -150);
+    await page.waitForTimeout(60);
+  }
+  await page.waitForTimeout(800);
+  const before = await cam();
+  for (let run = 0; run < 2; run++) {
+    await page.getByRole("button", { name: /Run clash detection|Run/i }).first().click();
+    await expect(page.getByRole("button", { name: /Run clash detection|Run/i }).first()).toBeEnabled({ timeout: 60_000 });
+    await page.waitForTimeout(1500);
+  }
+  expect(await cam()).toBe(before);
+});

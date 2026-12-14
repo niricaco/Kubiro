@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [1.44.2] - 2026-12-14
+
+### Fixed
+- Running clash detection again (for example with another tolerance) no longer moves the camera: the view you set stays, so you can see whether a clash disappears. The camera only flies to a clash when you click it in the list.
+- The clash markers are small fixed-size dots instead of large spheres, so they no longer cover the contact point; the overlap box outline still shows the actual overlap.
+- Walk speed by scrolling: scrolling up now means faster, for a mouse wheel (forward) and for a touchpad (fingers moving up, the macOS default and the Windows precision touchpad alike). Before, a touchpad swipe up slowed it down.
+- Clash groups: a model that is in no group is now a group of its own, so its elements are no longer tested against each other (a pipe against its own fitting). New option "Also check inside the same model (self-check)", off by default, for checking one model's own quality; the matrix label of the ungrouped row is clearer.
+
 ## [1.44.1] - 2026-12-14
 
 ### Fixed
