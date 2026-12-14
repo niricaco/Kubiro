@@ -1778,3 +1778,48 @@ test("saving a cloud-opened model to the computer removes the browser copy", asy
   await page.reload();
   await expect(page.getByText("box.stl")).toHaveCount(0);
 });
+
+test("a model referenced by file handle waits for permission and is kept until it is reopened", async ({ page }) => {
+  // a real FileSystemFileHandle from the origin-private file system stands in for a file picked on the computer
+  await page.evaluate(() => sessionStorage.setItem("e2e_default_storage", "1"));
+  await page.addInitScript(() => {
+    const w = window as unknown as { showOpenFilePicker: () => Promise<unknown[]> };
+    w.showOpenFilePicker = async () => {
+      const dir = await navigator.storage.getDirectory();
+      return [await dir.getFileHandle("red-box.glb")];
+    };
+    if (sessionStorage.getItem("e2e_perm") === "prompt") {
+      const proto = (window as unknown as { FileSystemHandle: { prototype: Record<string, unknown> } }).FileSystemHandle.prototype;
+      proto.queryPermission = async () => "prompt";
+      proto.requestPermission = async () => "granted";
+    }
+  });
+  await page.reload();
+  const fs = await import("node:fs");
+  const bytes = [...fs.readFileSync("tests/fixtures/red-box.glb")];
+  await page.evaluate(async (b) => {
+    const dir = await navigator.storage.getDirectory();
+    const h = await dir.getFileHandle("red-box.glb", { create: true });
+    const wr = await h.createWritable();
+    await wr.write(new Uint8Array(b));
+    await wr.close();
+  }, bytes);
+  await page.getByRole("button", { name: /Open Model/ }).first().click();
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(800);
+  await page.getByText("Storage", { exact: true }).click();
+  await expect(page.getByTestId("disk-model-item")).toContainText("red-box.glb");
+  // permission granted (as for OPFS): restored without asking
+  await page.reload();
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 30_000 });
+  // permission has to be asked again: a Reopen bar, and the reference survives reloads until the user clicks it
+  await page.evaluate(() => sessionStorage.setItem("e2e_perm", "prompt"));
+  for (let i = 0; i < 2; i++) {
+    await page.reload();
+    await expect(page.getByTestId("reopen-bar")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("reopen-bar")).toContainText("1");
+  }
+  await page.getByTestId("reopen-files").click();
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("reopen-bar")).toHaveCount(0);
+});

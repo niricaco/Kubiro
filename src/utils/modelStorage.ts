@@ -370,6 +370,8 @@ export async function loadSavedWorkspaceModels(): Promise<SavedWorkspaceModel[]>
     )) as Array<{ id: string; fileName: string; buffer: Uint8Array | ArrayBuffer; addedAt: number; cloudAt?: number; cloudRef?: string; handle?: DiskHandle }>;
     db.close();
     pendingHandles = [];
+    // records that are not restored now; a pending one keeps its record (it comes back on "Reopen" or the next visit)
+    const skip = new Set<string>();
     for (const m of raw) {
       if (!m.handle) continue;
       let st: string | undefined = 'prompt';
@@ -383,12 +385,13 @@ export async function loadSavedWorkspaceModels(): Promise<SavedWorkspaceModel[]>
           m.buffer = new Uint8Array(await (await m.handle.getFile()).arrayBuffer());
         } catch {
           // the file was moved or deleted: nothing to restore
-          m.cloudAt = 0;
+          skip.add(m.id);
           void removeSavedWorkspaceModel(m.id);
         }
       } else {
         pendingHandles.push({ id: m.id, fileName: m.fileName, handle: m.handle, addedAt: m.addedAt || 0 });
-        m.cloudAt = 0; // not restored now; the record stays
+        // not restored now, but the record must stay: marking it like an expired cloud file (cloudAt 0) deleted it below
+        skip.add(m.id);
       }
     }
     for (const m of raw) {
@@ -397,14 +400,14 @@ export async function loadSavedWorkspaceModels(): Promise<SavedWorkspaceModel[]>
       if (rec) m.buffer = rec.buffer;
       else {
         // the cache entry is gone (expired or deleted): the model cannot be restored
-        m.cloudAt = 0;
+        skip.add(m.id);
         void removeSavedWorkspaceModel(m.id);
       }
     }
-    const expired = raw.filter((m) => cloudExpired(m.cloudAt));
+    const expired = raw.filter((m) => !skip.has(m.id) && cloudExpired(m.cloudAt));
     for (const m of expired) void removeSavedWorkspaceModel(m.id);
     return raw
-      .filter((m) => m.cloudAt !== 0 && !cloudExpired(m.cloudAt))
+      .filter((m) => !skip.has(m.id) && !cloudExpired(m.cloudAt))
       .map((item) => ({
         id: item.id,
         fileName: item.fileName,

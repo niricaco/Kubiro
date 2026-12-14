@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.45.1] - 2026-12-14
+
+### Fixed
+- A model referenced from disk that needs the browser's permission again was deleted from the tab's saved work at start-up, so it was lost if "Reopen" was not clicked in that visit (also when restoring a closed tab). The reference now stays until it is reopened or removed.
+
 ## [1.45.0] - 2026-12-14
 
 ### Changed
