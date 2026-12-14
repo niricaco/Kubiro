@@ -72,7 +72,8 @@ export interface CloudCacheEntry {
 }
 export interface CloudCacheApi {
   get: (key: string) => Promise<CloudCacheEntry | null>;
-  put: (entry: CloudCacheEntry) => Promise<void>;
+  /** Resolves false when the entry could not be stored. */
+  put: (entry: CloudCacheEntry) => Promise<boolean | void>;
 }
 
 export interface CloudFetchOptions {
@@ -158,7 +159,7 @@ export async function fetchCloudFile(src: CloudSource, o: CloudFetchOptions = {}
   if (o.cache && r.cacheKey && r.version) {
     const hit = await o.cache.get(r.cacheKey).catch(() => null);
     if (hit && hit.version === r.version) {
-      markCloudOrigin(hit.fileName, hit.cachedAt);
+      markCloudOrigin(hit.fileName, hit.cachedAt, r.cacheKey);
       o.onProgress?.(hit.fileName, hit.size, hit.size);
       return new File([hit.buffer as BlobPart], hit.fileName);
     }
@@ -229,14 +230,19 @@ export async function fetchCloudFile(src: CloudSource, o: CloudFetchOptions = {}
   name = resolveFileName(name, head);
   const file = new File(chunks as BlobPart[], name);
   const now = Date.now();
-  markCloudOrigin(name, now);
+  let storedKey: string | undefined;
   if (o.cache && r.cacheKey && r.version) {
-    // one entry per file: a changed file overwrites the old version
-    void file
-      .arrayBuffer()
-      .then((ab) => o.cache?.put({ key: r.cacheKey as string, fileName: name as string, version: r.version as string, buffer: new Uint8Array(ab), cachedAt: now, size: ab.byteLength }))
-      .catch(() => undefined);
+    // one entry per file: a changed file overwrites the old version. Stored before the file is handed on, so the
+    // tab can refer to it instead of keeping a second copy.
+    try {
+      const ab = await file.arrayBuffer();
+      const ok = await o.cache.put({ key: r.cacheKey, fileName: name, version: r.version, buffer: new Uint8Array(ab), cachedAt: now, size: ab.byteLength });
+      if (ok !== false) storedKey = r.cacheKey;
+    } catch {
+      // not cached: the tab keeps its own copy
+    }
   }
+  markCloudOrigin(name, now, storedKey);
   return file;
 }
 

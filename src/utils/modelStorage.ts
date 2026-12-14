@@ -9,7 +9,7 @@ import {
   type SessionRecord,
 } from './session';
 import { WORKSPACE_STATE_KEY } from './workspaceState';
-import { cloudExpired, cloudOriginAt, CLOUD_TTL_MS } from './cloudOrigin';
+import { cloudCacheKeyOf, cloudExpired, cloudOriginAt, CLOUD_TTL_MS } from './cloudOrigin';
 
 /** Marks stored files that belong to the document panel (text PDFs), not to the 3D workspace. */
 export const DOC_FILE_PREFIX = 'doc::';
@@ -328,7 +328,17 @@ export async function saveWorkspaceModels(
     if (replaceExisting) store.delete(sessionRange(sid));
     for (const entry of entries) {
       const cloudAt = entry.cloudAt ?? cloudOriginAt(entry.fileName);
-      store.put({ sessionId: sid, id: entry.id, fileName: entry.fileName, buffer: entry.buffer, addedAt: entry.addedAt, ...(cloudAt ? { cloudAt } : {}) });
+      // a file held by the cloud cache is stored once: the tab keeps only a reference to it
+      const cloudRef = cloudAt ? cloudCacheKeyOf(entry.fileName) : undefined;
+      store.put({
+        sessionId: sid,
+        id: entry.id,
+        fileName: entry.fileName,
+        buffer: cloudRef ? new Uint8Array(0) : entry.buffer,
+        addedAt: entry.addedAt,
+        ...(cloudAt ? { cloudAt } : {}),
+        ...(cloudRef ? { cloudRef } : {}),
+      });
     }
     await done(tx);
     db.close();
@@ -346,12 +356,22 @@ export async function loadSavedWorkspaceModels(): Promise<SavedWorkspaceModel[]>
     const db = await openWorkspaceDb();
     const raw = (await reqResult(
       db.transaction(MODEL_STORE, 'readonly').objectStore(MODEL_STORE).getAll(sessionRange(sid))
-    )) as Array<{ id: string; fileName: string; buffer: Uint8Array | ArrayBuffer; addedAt: number; cloudAt?: number }>;
+    )) as Array<{ id: string; fileName: string; buffer: Uint8Array | ArrayBuffer; addedAt: number; cloudAt?: number; cloudRef?: string }>;
     db.close();
+    for (const m of raw) {
+      if (!m.cloudRef || cloudExpired(m.cloudAt)) continue;
+      const rec = await getCloudCached(m.cloudRef);
+      if (rec) m.buffer = rec.buffer;
+      else {
+        // the cache entry is gone (expired or deleted): the model cannot be restored
+        m.cloudAt = 0;
+        void removeSavedWorkspaceModel(m.id);
+      }
+    }
     const expired = raw.filter((m) => cloudExpired(m.cloudAt));
     for (const m of expired) void removeSavedWorkspaceModel(m.id);
     return raw
-      .filter((m) => !cloudExpired(m.cloudAt))
+      .filter((m) => m.cloudAt !== 0 && !cloudExpired(m.cloudAt))
       .map((item) => ({
         id: item.id,
         fileName: item.fileName,
@@ -574,7 +594,7 @@ export async function getCloudCached(key: string): Promise<CloudCacheRecord | nu
 }
 
 /** Stores (or overwrites) a downloaded file, so there is never more than one version of it. */
-export async function putCloudCached(rec: CloudCacheRecord): Promise<void> {
+export async function putCloudCached(rec: CloudCacheRecord): Promise<boolean> {
   try {
     const db = await openWorkspaceDb();
     const tx = db.transaction(CLOUD_STORE, 'readwrite');
@@ -582,8 +602,10 @@ export async function putCloudCached(rec: CloudCacheRecord): Promise<void> {
     await done(tx);
     db.close();
     notifyStorageChanged();
+    return true;
   } catch {
     // quota or private mode: the file simply is not cached
+    return false;
   }
 }
 

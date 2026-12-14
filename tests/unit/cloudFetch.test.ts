@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CloudError, fetchCloudFile, googleApiError, listDriveFolder } from '../../src/engine/cloudFetch';
+import { cloudCacheKeyOf } from '../../src/utils/cloudOrigin';
 import { parseCloudLink } from '../../src/utils/cloudLink';
 
 const ID = '1AbCdEfGhIjKlMnOpQrStUvWxYz_-0123';
@@ -140,6 +141,8 @@ describe('fetchCloudFile', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(downloads).toBe(1);
     expect(entries.get(`drive:${ID}`)?.version).toBe('m1');
+    // the file is held by the cache, so the tab refers to it instead of storing a second copy
+    expect(cloudCacheKeyOf(f1.name)).toBe(`drive:${ID}`);
     const f2 = await fetchCloudFile(drive, { googleApiKey: 'k', cache, fetchImpl: mk('m1', 'solid a\nendsolid a') });
     expect(downloads).toBe(1);
     expect(f2.name).toBe(f1.name);
@@ -148,5 +151,17 @@ describe('fetchCloudFile', () => {
     expect(downloads).toBe(2);
     expect(entries.size).toBe(1);
     expect(entries.get(`drive:${ID}`)?.version).toBe('m2');
+  });
+  it('keeps no reference when the cache cannot store the file', async () => {
+    const cache = { get: async () => null, put: async () => false };
+    const f = await fetchCloudFile(drive, {
+      googleApiKey: 'k',
+      cache,
+      fetchImpl: fakeFetch({
+        [`files/${ID}?fields`]: () => new Response(JSON.stringify({ name: 'b.stl', size: '18', md5Checksum: 'x' })),
+        [`files/${ID}?alt=media`]: () => new Response('solid b\nendsolid b'),
+      }),
+    });
+    expect(cloudCacheKeyOf(f.name)).toBeUndefined();
   });
 });

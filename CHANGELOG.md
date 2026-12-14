@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.43.3] - 2026-12-14
+
+### Changed
+- A cloud file held by the cache is stored once: the tab's saved model keeps only a reference to the cache entry instead of a second copy, and both expire together after 7 days. If the cache entry is deleted or expired, the saved model is dropped with it. Files from providers without a cache (Dropbox, OneDrive, plain links) still have their single copy in the tab.
+
 ## [1.43.2] - 2026-12-14
 
 ### Fixed
