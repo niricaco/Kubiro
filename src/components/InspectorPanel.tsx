@@ -112,6 +112,7 @@ interface InspectorPanelProps {
   clashTargetA: ClashTargetFilter;
   clashTargetB: ClashTargetFilter;
   clashToleranceMm: number;
+  clashClearanceMm: number;
   clashVisibleOnly: boolean;
   isolateClashes: boolean;
   clashes: ClashRecord[];
@@ -120,6 +121,7 @@ interface InspectorPanelProps {
   onChangeClashTargetA: (t: ClashTargetFilter) => void;
   onChangeClashTargetB: (t: ClashTargetFilter) => void;
   onChangeClashToleranceMm: (mm: number) => void;
+  onChangeClashClearanceMm: (mm: number) => void;
   onToggleClashVisibleOnly: () => void;
   onToggleIsolateClashes: () => void;
   clashProgress: number | null;
@@ -277,6 +279,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     clashTargetA,
     clashTargetB,
     clashToleranceMm,
+    clashClearanceMm,
     clashVisibleOnly,
     isolateClashes,
     clashes,
@@ -285,6 +288,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     onChangeClashTargetA,
     onChangeClashTargetB,
     onChangeClashToleranceMm,
+    onChangeClashClearanceMm,
     onToggleClashVisibleOnly,
     onToggleIsolateClashes,
     clashProgress,
@@ -1215,6 +1219,22 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                   <option value={50}>50 mm</option>
                 </select>
               </div>
+              <p className="text-[11px] text-slate-500 -mt-1">{t.inspector.toleranceHint}</p>
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs text-slate-300">{t.inspector.clearance}</label>
+                <select
+                  value={clashClearanceMm}
+                  onChange={(e) => onChangeClashClearanceMm(Number(e.target.value))}
+                  data-testid="clash-clearance"
+                  className="bg-[#0E1116] border border-white/10 rounded-md px-2 py-1 text-xs font-mono tabular-nums text-slate-100"
+                >
+                  <option value={0}>{t.inspector.clearanceOff}</option>
+                  <option value={10}>10 mm</option>
+                  <option value={25}>25 mm</option>
+                  <option value={50}>50 mm</option>
+                  <option value={100}>100 mm</option>
+                </select>
+              </div>
 
               <label className="flex items-center justify-between gap-2 cursor-pointer text-xs text-slate-300">
                 <span>{t.inspector.visibleOnly}</span>
@@ -1329,7 +1349,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                         B: {c.elementBName}
                       </div>
                       <div className="text-[11px] text-slate-400 truncate">
-                        {c.modelAName} / {c.modelBName} · {c.storeyName}
+                        A: {c.modelAName}
+                      </div>
+                      <div className="text-[11px] text-slate-400 truncate" title={c.modelBName}>
+                        B: {c.modelBName} · {c.storeyName}
                       </div>
                       {c.groupAName !== undefined && (
                         <div className="text-[11px] text-sky-300/80 truncate">

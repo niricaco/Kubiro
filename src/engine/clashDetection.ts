@@ -12,7 +12,10 @@ export interface ClashRunOptions {
   models: LoadedIfcModel[];
   targetA: ClashTargetFilter;
   targetB: ClashTargetFilter;
+  /** Hard clash tolerance: a penetration smaller than this is ignored (raising it makes clashes disappear). */
   toleranceMm: number;
+  /** Optional clearance test: also report pairs that do not touch but are closer than this. 0 = off. */
+  clearanceMm?: number;
   hiddenTypes: Set<string>;
   hiddenStoreys: Set<string>;
   visibleOnly: boolean;
@@ -199,6 +202,53 @@ function minDistanceBetweenPointsAndTri(
   return best;
 }
 
+/** Smallest dimension of an element's box in metres: the depth of an element that lies completely inside another. */
+function elementMinSize(el: IfcElementRecord): number {
+  const size = new THREE.Vector3();
+  el.worldBox.getSize(size);
+  return Math.min(size.x, size.y, size.z);
+}
+
+const _ray = new THREE.Ray();
+const _rayDir = new THREE.Vector3(0.8137, 0.4521, 0.3654).normalize();
+const _tv0 = new THREE.Vector3();
+const _tv1 = new THREE.Vector3();
+const _tv2 = new THREE.Vector3();
+
+/** Ray parity: is the point inside the closed surface made of these meshes? (skipped for very dense meshes) */
+function pointInsideMeshes(point: THREE.Vector3, meshes: THREE.Mesh[]): boolean {
+  _ray.set(point, _rayDir);
+  let hits = 0;
+  for (const mesh of meshes) {
+    const pos = mesh.geometry.getAttribute('position');
+    if (!pos) continue;
+    const index = mesh.geometry.getIndex();
+    const n = index ? Math.floor(index.count / 3) : Math.floor(pos.count / 3);
+    if (n > 60000) return false;
+    for (let t = 0; t < n; t++) {
+      _tv0.fromBufferAttribute(pos, index ? index.getX(t * 3) : t * 3).applyMatrix4(mesh.matrixWorld);
+      _tv1.fromBufferAttribute(pos, index ? index.getX(t * 3 + 1) : t * 3 + 1).applyMatrix4(mesh.matrixWorld);
+      _tv2.fromBufferAttribute(pos, index ? index.getX(t * 3 + 2) : t * 3 + 2).applyMatrix4(mesh.matrixWorld);
+      if (_ray.intersectTriangle(_tv0, _tv1, _tv2, false, _rayHit)) hits++;
+    }
+  }
+  return hits % 2 === 1;
+}
+
+/** Does a vertex of `inner` lie inside the solid made of `outer`? A few vertices are sampled. */
+function anySampleInside(inner: THREE.Mesh[], outer: THREE.Mesh[]): boolean {
+  const p = new THREE.Vector3();
+  for (const mesh of inner) {
+    const pos = mesh.geometry.getAttribute('position');
+    if (!pos || pos.count === 0) continue;
+    for (const i of [0, Math.floor(pos.count / 2), pos.count - 1]) {
+      p.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+      if (pointInsideMeshes(p, outer)) return true;
+    }
+  }
+  return false;
+}
+
 /** Maximum number of clashes reported; the run stops and flags `truncated` beyond this. */
 export const MAX_CLASH_RESULTS = 5000;
 
@@ -222,7 +272,7 @@ interface Item {
  * pairs reach the group rules and the triangle-level narrow phase.
  */
 export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunResult, void> {
-  const { models, targetA, targetB, toleranceMm, hiddenTypes, hiddenStoreys, visibleOnly, groups: groupCfg } = options;
+  const { models, targetA, targetB, toleranceMm, clearanceMm = 0, hiddenTypes, hiddenStoreys, visibleOnly, groups: groupCfg } = options;
   const rules = groupCfg ? compileGroupRules(groupCfg) : null;
 
   const items: Item[] = [];
@@ -247,6 +297,7 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
   }
 
   const toleranceM = Math.max(0, toleranceMm) / 1000;
+  const clearanceM = Math.max(0, clearanceMm) / 1000;
   // Minimum physical penetration (5 mm) to ignore flush adjacent wall/slab surface contacts
   const flushIgnoreM = 0.005;
 
@@ -255,9 +306,10 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
   const intersectBox = new THREE.Box3();
   const clipBox = new THREE.Box3();
   const expandedBoxA = new THREE.Box3();
+  const expandedBoxB = new THREE.Box3();
   let truncated = false;
 
-  const sweep = new SweepAndPrune(items.map((i) => i.el.worldBox), toleranceM);
+  const sweep = new SweepAndPrune(items.map((i) => i.el.worldBox), clearanceM);
   // Time-based yielding: check the clock every 64 steps and hand control back after ~25 ms,
   // so cancel and progress stay responsive whatever the pair count or the triangle work per pair.
   let lastYieldAt = performance.now();
@@ -301,26 +353,17 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
     intersectBox.copy(boxA).intersect(boxB);
     const hasBoxOverlap = !intersectBox.isEmpty();
 
-    let penetrationM = 0;
-    if (hasBoxOverlap) {
-      const size = new THREE.Vector3();
-      intersectBox.getSize(size);
-      penetrationM = Math.min(size.x, size.y, size.z);
-      // Ignore mere flush face contacts (< 5mm) when running pure hard clash (0mm)
-      if (toleranceM === 0 && penetrationM < flushIgnoreM) continue;
-    }
-
     const pairKey =
       itemA.el.id < itemB.el.id ? `${itemA.el.id}__${itemB.el.id}` : `${itemB.el.id}__${itemA.el.id}`;
     if (seenPairs.has(pairKey)) continue;
 
     // Narrow phase: Triangle-level verification inside the overlapping clip region
-    expandedBoxA.copy(boxA).expandByScalar(toleranceM);
-    clipBox.copy(expandedBoxA).intersect(boxB).expandByScalar(0.02);
+    expandedBoxA.copy(boxA).expandByScalar(clearanceM);
+    clipBox.copy(expandedBoxA).intersect(expandedBoxB.copy(boxB).expandByScalar(clearanceM)).expandByScalar(0.02);
     const trisA = extractTrianglesInBox(itemA.el.meshes, clipBox);
     const trisB = extractTrianglesInBox(itemB.el.meshes, clipBox);
 
-    if (trisA.length === 0 || trisB.length === 0) continue;
+    // (no triangles in the contact region can still mean one element lies wholly inside the other: tested below)
 
     let confirmedHard = false;
     let minClearance = Infinity;
@@ -339,38 +382,51 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
             clashRegion.union(overlap);
           }
         }
-        if (!confirmedHard && toleranceM > 0) {
+        if (!confirmedHard && clearanceM > 0) {
           const d1 = minDistanceBetweenPointsAndTri([tA.p0, tA.p1, tA.p2], tB);
           const d2 = minDistanceBetweenPointsAndTri([tB.p0, tB.p1, tB.p2], tA);
           const d = Math.min(d1, d2);
           if (d < minClearance) minClearance = d;
-          if (d <= toleranceM) {
+          if (d <= clearanceM) {
             clashRegion.union(tA.box.clone().expandByScalar(0.02));
           }
         }
       }
-      if (confirmedHard && clashRegion.isEmpty() === false && trisA.length * trisB.length > 4000) {
+      if (confirmedHard && clashRegion.isEmpty() === false && trisA.length * trisB.length > 60000) {
         break;
       }
     }
 
-    // Also check complete containment (when small element B is completely inside solid element A without edge crossing)
-    if (!confirmedHard && hasBoxOverlap && penetrationM > flushIgnoreM) {
-      const center = new THREE.Vector3();
-      intersectBox.getCenter(center);
-      const insideA = boxA.containsPoint(center);
-      const insideB = boxB.containsPoint(center);
-      if (insideA && insideB) {
+    // Complete containment (a small element wholly inside a solid one, no surface crossing): a real inside test with
+    // a ray-parity check of sample points, not a box test (diagonal pipes and beams have huge, mostly empty boxes).
+    let penetrationM = 0;
+    if (confirmedHard && !clashRegion.isEmpty()) {
+      const size = new THREE.Vector3();
+      clashRegion.getSize(size);
+      penetrationM = Math.min(size.x, size.y, size.z);
+    }
+    if (!confirmedHard && hasBoxOverlap) {
+      const inside =
+        (boxA.containsBox(boxB) && anySampleInside(itemB.el.meshes, itemA.el.meshes) && elementMinSize(itemB.el)) ||
+        (boxB.containsBox(boxA) && anySampleInside(itemA.el.meshes, itemB.el.meshes) && elementMinSize(itemA.el)) ||
+        0;
+      if (inside > 0) {
         confirmedHard = true;
+        penetrationM = inside;
         clashRegion.copy(intersectBox);
       }
+    }
+    // hard-clash tolerance: a penetration not deeper than the tolerance is ignored (flush contacts under 5 mm always)
+    if (confirmedHard && penetrationM <= Math.max(toleranceM, flushIgnoreM) - 1e-9) {
+      confirmedHard = false;
+      minClearance = Infinity;
     }
 
     // a narrow phase can be slow: give the caller a chance to breathe after each one
     yield sweep.progress;
     lastYieldAt = performance.now();
 
-    if (!confirmedHard && (toleranceM === 0 || minClearance > toleranceM)) continue;
+    if (!confirmedHard && (clearanceM === 0 || minClearance > clearanceM)) continue;
 
     seenPairs.add(pairKey);
 

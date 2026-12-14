@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## [1.46.0] - 2026-12-14
+
+### Fixed
+- Clash detection no longer reports pairs whose bounding boxes merely overlap. The old "wholly inside" fallback tested the centre of the box overlap, which is always inside both boxes, so any long diagonal pipe near a beam (whose boxes are huge and mostly empty) was reported as a hard clash. Containment is now a real inside test (ray parity on sample vertices, only when one element's box lies inside the other's).
+- The reported depth is the real overlap of the touching surfaces (the smallest dimension of the region where triangles actually intersect), not the size of a bounding box. The same 107 mm on every clash came from the box.
+- Containment and clearance are also found when no surface lies in the contact region.
+
+### Changed
+- The tolerance now means what it does in other clash tools: a penetration up to this depth is ignored, so raising it makes shallow clashes disappear (flush contacts under 5 mm are always ignored). New separate option "Clearance test (mm)" (off by default) reports pairs that do not touch but are closer than that distance.
+- Clash rows show both model names on their own lines.
+
 ## [1.45.3] - 2026-12-14
 
 ### Changed

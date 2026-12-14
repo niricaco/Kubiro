@@ -332,6 +332,7 @@ export default function App() {
     kind: 'all',
   });
   const [clashToleranceMm, setClashToleranceMm] = useState(0);
+  const [clashClearanceMm, setClashClearanceMm] = useState(0);
   const [clashVisibleOnly, setClashVisibleOnly] = useState(true);
   const [isolateClashes, setIsolateClashes] = useState(false);
   const [clashes, setClashes] = useState<ClashRecord[]>([]);
@@ -1793,6 +1794,7 @@ export default function App() {
           targetB: clashTargetB,
           groups: clashMode === 'groups' ? clashGroupConfig : undefined,
           toleranceMm: clashToleranceMm,
+          clearanceMm: clashClearanceMm,
           hiddenTypes,
           hiddenStoreys,
           visibleOnly: clashVisibleOnly,
@@ -2410,6 +2412,7 @@ export default function App() {
           clashTargetA={clashTargetA}
           clashTargetB={clashTargetB}
           clashToleranceMm={clashToleranceMm}
+          clashClearanceMm={clashClearanceMm}
           clashVisibleOnly={clashVisibleOnly}
           isolateClashes={isolateClashes}
           clashes={clashes}
@@ -2418,6 +2421,7 @@ export default function App() {
           onChangeClashTargetA={setClashTargetA}
           onChangeClashTargetB={setClashTargetB}
           onChangeClashToleranceMm={setClashToleranceMm}
+          onChangeClashClearanceMm={setClashClearanceMm}
           onToggleClashVisibleOnly={() => setClashVisibleOnly((v) => !v)}
           onToggleIsolateClashes={() => setIsolateClashes((v) => !v)}
           clashProgress={clashProgress}

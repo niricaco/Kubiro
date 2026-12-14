@@ -23,6 +23,25 @@ function makeModel(fileName: string, boxes: { pos: [number, number, number]; siz
   return { id: modelId, fileName, visible: true, group: new THREE.Group(), elements } as unknown as LoadedIfcModel;
 }
 
+function meshModel(fileName: string, defs: { geom: THREE.BufferGeometry; pos: [number, number, number]; rotZ?: number }[]): LoadedIfcModel {
+  const modelId = `m${uid++}`;
+  const elements = new Map<number, IfcElementRecord>();
+  defs.forEach((d, i) => {
+    d.geom.computeBoundingBox();
+    const mesh = new THREE.Mesh(d.geom);
+    mesh.position.set(...d.pos);
+    mesh.rotation.z = d.rotZ ?? 0;
+    mesh.updateMatrixWorld(true);
+    elements.set(i + 1, {
+      id: `${modelId}:${i + 1}`, modelId, expressID: i + 1, ifcType: 'IFCFLOWSEGMENT', name: `${fileName}#${i}`,
+      globalId: '', storeyId: null, storeyName: 'L1', meshes: [mesh], renderInstances: [], worldBox: new THREE.Box3(), propertySets: [],
+    } as unknown as IfcElementRecord);
+  });
+  return { id: modelId, fileName, visible: true, group: new THREE.Group(), elements } as unknown as LoadedIfcModel;
+}
+const pipe = (len: number, r = 0.03) => new THREE.CylinderGeometry(r, r, len, 16, 1);
+const beam = (len: number) => new THREE.BoxGeometry(0.1, 0.1, len);
+
 const base = (models: LoadedIfcModel[], extra: Partial<ClashRunOptions> = {}): ClashRunOptions => ({
   models, targetA: { kind: 'all' }, targetB: { kind: 'all' }, toleranceMm: 0,
   hiddenTypes: new Set(), hiddenStoreys: new Set(), visibleOnly: true, ...extra,
@@ -76,5 +95,57 @@ describe('clash engine', () => {
     expect(await runClashDetectionAsync(base([m]), { signal })).toBeNull();
     const done = await runClashDetectionAsync(base([m]));
     expect(done?.clashes.length).toBeGreaterThan(0);
+  });
+  it('a diagonal pipe beside a beam is not a clash although their boxes overlap', () => {
+    // pipe along the diagonal (1,1,0): its box is a big square; the beam lies in that box but far from the pipe axis
+    const pipes = meshModel('spr.ifc', [{ geom: pipe(6), pos: [0, 0, 0], rotZ: -Math.PI / 4 }]);
+    const beams = meshModel('st.ifc', [{ geom: beam(1), pos: [1.5, -1.5, 0] }]);
+    const res = runClashDetection(base([pipes, beams]));
+    expect(res).toHaveLength(0);
+  });
+  it('a pipe through a beam is a hard clash with a real penetration depth, and the tolerance ignores shallow ones', () => {
+    const pipes = meshModel('spr.ifc', [{ geom: pipe(1.2), pos: [0, 0, 0], rotZ: Math.PI / 2 }]);
+    const beams = meshModel('st.ifc', [{ geom: beam(2), pos: [0, 0, 0] }]);
+    const res = runClashDetection(base([pipes, beams]));
+    expect(res).toHaveLength(1);
+    expect(res[0].severity).toBe('hard');
+    // the depth is the real overlap (a 60 mm pipe in a 100 mm beam), not the size of a box
+    expect(res[0].penetrationMm).toBeGreaterThan(50);
+    expect(res[0].penetrationMm).toBeLessThan(150);
+    // a tolerance deeper than the penetration makes the clash disappear
+    expect(runClashDetection(base([pipes, beams], { toleranceMm: 200 }))).toHaveLength(0);
+  });
+  it('a shallow touch is ignored once the tolerance exceeds its depth', () => {
+    const a = meshModel('a.ifc', [{ geom: new THREE.BoxGeometry(1, 1, 1), pos: [0, 0, 0] }]);
+    const b = meshModel('b.ifc', [{ geom: new THREE.BoxGeometry(1, 1, 1), pos: [0.98, 0, 0] }]); // 20 mm overlap in x
+    expect(runClashDetection(base([a, b], { toleranceMm: 0 }))).toHaveLength(1);
+    expect(runClashDetection(base([a, b], { toleranceMm: 15 }))).toHaveLength(1);
+    expect(runClashDetection(base([a, b], { toleranceMm: 30 }))).toHaveLength(0);
+  });
+  it('containment is a real inside test: an element inside the other is a clash, one in its empty box is not', () => {
+    const big = meshModel('big.ifc', [{ geom: new THREE.BoxGeometry(2, 2, 2), pos: [0, 0, 0] }]);
+    const small = meshModel('small.ifc', [{ geom: new THREE.BoxGeometry(0.2, 0.2, 0.2), pos: [0, 0, 0] }]);
+    expect(runClashDetection(base([big, small]))).toHaveLength(1);
+    const diag = meshModel('diag.ifc', [{ geom: pipe(6), pos: [0, 0, 0], rotZ: -Math.PI / 4 }]);
+    const inBox = meshModel('box.ifc', [{ geom: new THREE.BoxGeometry(0.2, 0.2, 0.2), pos: [1.5, -1.5, 0] }]);
+    expect(runClashDetection(base([diag, inBox]))).toHaveLength(0);
+  });
+  it('clearance is a separate option: near pairs are reported only when asked for', () => {
+    const a = meshModel('a.ifc', [{ geom: new THREE.BoxGeometry(1, 1, 1), pos: [0, 0, 0] }]);
+    const b = meshModel('b.ifc', [{ geom: new THREE.BoxGeometry(1, 1, 1), pos: [1.03, 0, 0] }]); // 30 mm gap
+    expect(runClashDetection(base([a, b], { toleranceMm: 50 }))).toHaveLength(0);
+    const res = runClashDetection(base([a, b], { clearanceMm: 50 }));
+    expect(res).toHaveLength(1);
+    expect(res[0].severity).toBe('clearance');
+  });
+  it('same model, self-check off, ungrouped: zero pairs; with the option on they appear', () => {
+    const spr = meshModel('spr.ifc', [
+      { geom: pipe(2), pos: [0, 0, 0], rotZ: Math.PI / 2 },
+      { geom: pipe(1), pos: [0.5, 0, 0], rotZ: Math.PI / 2 },
+    ]);
+    const other = makeModel('st.ifc', [{ pos: [50, 50, 50] }]);
+    const cfg: ClashGroupConfig = { groups: [{ id: 'g', name: 'G', members: [{ kind: 'model', fileName: 'st.ifc' }] }], disabledPairs: [] };
+    expect(runClashDetection(base([spr, other], { groups: cfg }))).toHaveLength(0);
+    expect(runClashDetection(base([spr, other], { groups: { ...cfg, checkWithinModel: true } })).length).toBeGreaterThan(0);
   });
 });
