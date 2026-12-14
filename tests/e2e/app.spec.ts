@@ -1835,3 +1835,74 @@ test("dropping a file still opens it", async ({ page }) => {
   }, bytes);
   await expect(page.getByText("box.stl").first()).toBeVisible({ timeout: 30_000 });
 });
+
+test("dropping a folder opens the supported files inside it (Chromium handles and the entry fallback)", async ({ page }) => {
+  const fs = await import("node:fs");
+  const stl = Array.from(fs.readFileSync("tests/fixtures/box.stl"));
+  const glb = Array.from(fs.readFileSync("tests/fixtures/red-box.glb"));
+  await page.waitForSelector("canvas", { timeout: 30_000 });
+  // a real directory handle from the origin-private file system: proj/box.stl, proj/notes.txt, proj/sub/red-box.glb
+  await page.evaluate(
+    async ([a, b]) => {
+      const root = await navigator.storage.getDirectory();
+      const proj = await root.getDirectoryHandle("proj", { create: true });
+      const put = async (d: FileSystemDirectoryHandle, name: string, bytes: number[]) => {
+        const w = await (await d.getFileHandle(name, { create: true })).createWritable();
+        await w.write(new Uint8Array(bytes));
+        await w.close();
+      };
+      await put(proj, "box.stl", a);
+      await put(proj, "notes.txt", [104, 105]);
+      await put(await proj.getDirectoryHandle("sub", { create: true }), "red-box.glb", b);
+      await root.getDirectoryHandle("empty", { create: true }).then((e) => put(e, "readme.txt", [104]));
+    },
+    [stl, glb],
+  );
+  const dropDir = (name: string, viaHandle: boolean) =>
+    page.evaluate(
+      async ([n, h]) => {
+        const root = await navigator.storage.getDirectory();
+        const dir = await root.getDirectoryHandle(n as string);
+        // the entry API stand-in reads the same directory through its handle
+        const toEntry = (d: FileSystemDirectoryHandle): unknown => ({
+          isFile: false,
+          isDirectory: true,
+          name: d.name,
+          createReader: () => {
+            let done = false;
+            return {
+              readEntries: async (ok: (e: unknown[]) => void) => {
+                if (done) return ok([]);
+                done = true;
+                const out: unknown[] = [];
+                for await (const [cn, c] of (d as unknown as { entries: () => AsyncIterable<[string, FileSystemHandle]> }).entries()) {
+                  out.push(
+                    c.kind === "directory"
+                      ? toEntry(c as FileSystemDirectoryHandle)
+                      : { isFile: true, isDirectory: false, name: cn, file: (cb: (f: File) => void) => void (c as FileSystemFileHandle).getFile().then(cb) },
+                  );
+                }
+                ok(out);
+              },
+            };
+          },
+        });
+        const item = {
+          kind: "file",
+          webkitGetAsEntry: () => toEntry(dir),
+          ...(h ? { getAsFileSystemHandle: async () => dir } : {}),
+        };
+        const ev = new DragEvent("drop", { bubbles: true, cancelable: true });
+        Object.defineProperty(ev, "dataTransfer", { value: { files: [], items: [item] } });
+        document.querySelector("canvas")!.dispatchEvent(ev);
+      },
+      [name, viaHandle],
+    );
+  await dropDir("proj", true);
+  await expect(page.getByText("box.stl").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("notes.txt")).toHaveCount(0);
+  // a folder with nothing to open says so
+  await dropDir("empty", false);
+  await expect(page.getByText("The folder holds no file that Kubiro can open.")).toBeVisible({ timeout: 10_000 });
+});

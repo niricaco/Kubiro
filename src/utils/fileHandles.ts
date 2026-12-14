@@ -135,9 +135,11 @@ export interface DroppedFiles {
   files: File[];
   /** At least one folder was dropped. */
   hadFolder: boolean;
+  /** A folder had more supported files than are read (MAX_FOLDER_FILES); the rest were left out. */
+  capped: boolean;
 }
 
-const MAX_FOLDER_FILES = 300;
+export const MAX_FOLDER_FILES = 300;
 const MAX_FOLDER_DEPTH = 8;
 
 async function walkHandle(dir: DirHandleLike, accept: (name: string) => boolean, out: File[], depth: number): Promise<void> {
@@ -218,6 +220,7 @@ export function collectDropped(dt: DataTransfer, accept: (name: string) => boole
   return Promise.all(jobs).then((lists) => {
     const files = lists.flat();
     // browsers without the item APIs: fall back to the plain file list
-    return { files: files.length > 0 || hadFolder ? files : plain, hadFolder };
+    const capped = lists.some((l) => l.length >= MAX_FOLDER_FILES);
+    return { files: files.length > 0 || hadFolder ? files : plain, hadFolder, capped };
   });
 }

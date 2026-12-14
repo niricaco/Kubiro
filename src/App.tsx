@@ -19,7 +19,7 @@ import { useBackdropDismiss } from './hooks/useBackdropDismiss';
 import { CloudLinkDialog } from './components/CloudLinkDialog';
 import { fetchCloudFile, listDriveFolder, CloudError, CONFIRM_BYTES, MAX_FOLDER_BYTES } from './engine/cloudFetch';
 import { parseCloudLink, readOpenParams } from './utils/cloudLink';
-import { canPickFiles, canSaveToDisk, collectDropped, fileHandleOf, pickFilesWithHandles, registerFileHandle, saveBytesWithPicker } from './utils/fileHandles';
+import { canPickFiles, canSaveToDisk, collectDropped, MAX_FOLDER_FILES, fileHandleOf, pickFilesWithHandles, registerFileHandle, saveBytesWithPicker } from './utils/fileHandles';
 import { clearCloudOrigin } from './utils/cloudOrigin';
 import { buildLabel } from './buildInfo';
 import { readWorkspaceState, writeWorkspaceState, type WorkspaceState } from './utils/workspaceState';
@@ -1262,6 +1262,7 @@ export default function App() {
     setClashes((prev) => prev.filter((c) => c.modelAId !== modelId && c.modelBId !== modelId));
   };
 
+  const FOLDER_CONFIRM_FILES = 20;
   const FOLDER_FILE_RE = /\.(ifc|gltf|glb|obj|stl|fbx|3mf|dae|ply|3ds|wrl|vrml|svg|las|laz|xyz|pts|pcd|skp|pdf|stp|step|igs|iges|brep|brp|dwg|dxf|rvt)$/i;
   const FILE_EXTENSIONS = ['.ifc', '.gltf', '.glb', '.obj', '.stl', '.fbx', '.3mf', '.dae', '.ply', '.3ds', '.wrl', '.vrml', '.svg', '.las', '.laz', '.xyz', '.pts', '.pcd', '.skp', '.pdf', '.stp', '.step', '.igs', '.iges', '.brep', '.dwg', '.dxf', '.nwd', '.nwc', '.rvt'];
   /** Opens files with the system picker where it gives file handles (the app then references the files instead of copying them). */
@@ -2050,9 +2051,18 @@ export default function App() {
       onDrop={(e) => {
         e.preventDefault();
         setIsDraggingFiles(false);
-        void collectDropped(e.dataTransfer, (name) => FOLDER_FILE_RE.test(name)).then(({ files, hadFolder }) => {
-          if (files.length === 0 && hadFolder) setErrorMsg(t.error.folderEmpty);
-          else void handleFilesSelected(files);
+        void collectDropped(e.dataTransfer, (name) => FOLDER_FILE_RE.test(name)).then(({ files, hadFolder, capped }) => {
+          if (files.length === 0 && hadFolder) {
+            setErrorMsg(t.error.folderEmpty);
+            return;
+          }
+          // a whole project folder can hold hundreds of models: ask before loading them all at once
+          if (hadFolder && files.length > FOLDER_CONFIRM_FILES) {
+            const mb = Math.round(files.reduce((s, f) => s + f.size, 0) / 1048576);
+            if (!window.confirm(t.error.folderMany.replace('{n}', String(files.length)).replace('{size}', String(mb)))) return;
+          }
+          if (capped) setInfoMsg(t.error.folderCapped.replace('{n}', String(MAX_FOLDER_FILES)));
+          void handleFilesSelected(files);
         });
       }}
     >

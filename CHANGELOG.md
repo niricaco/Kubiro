@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.46.3] - 2026-12-14
+
+### Fixed
+- Dropping a folder with more than 20 files that Kubiro can open asks first (with the file count and total size) instead of loading up to 300 models at once; when the folder has more than 300, a note says that only the first 300 were read.
+- End-to-end test of a real folder drop (directory handle) and of a folder with nothing to open.
+
 ## [1.46.2] - 2026-12-14
 
 ### Added

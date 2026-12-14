@@ -433,6 +433,8 @@ export const en = {
   offline: 'Offline mode — running from local cache',
   error: {
     folderEmpty: 'The folder holds no file that Kubiro can open.',
+    folderMany: 'The dropped folder has {n} files that Kubiro can open ({size} MB). Open all of them?',
+    folderCapped: 'Only the first {n} files of the folder were read.',
     selectIfc: 'Please select valid IFC, DWG/DXF, STEP/IGES/BREP, SKP, RVT (beta), PDF, GLB/GLTF, OBJ, STL, FBX, 3MF, DAE, PLY, 3DS, WRL, SVG or point clouds (LAS/LAZ, XYZ/PTS, PCD) files.',
     largeModel: 'This large model was loaded in memory-saving mode and cannot be found in the local cache.',
     parseFailed: 'Error processing file:',
