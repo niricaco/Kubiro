@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.40.2] - 2026-12-14
+
+### Fixed
+- The old `bimscope_lang` value is no longer copied on the BIMScope → Kubiro storage migration (it was not an explicit choice).
+- End-to-end test of the cloud link dialog follows the `&lang=` part of the link; new test for `?lang=` and the remembered pick.
+
 ## [1.40.1] - 2026-12-14
 
 ### Fixed

@@ -16,8 +16,10 @@ export function migrateLocalStorage(storage: Storage | undefined = globalThis.lo
       if (k && k.startsWith(LEGACY_PREFIX)) legacyKeys.push(k);
     }
     // Edge settings are never carried over: old saved "off" values must not hide edges after the rename.
+    // The old language value is dropped too: it was written on every visit, so it is not a real choice
+    // (an explicit pick now lives in kubiro_lang_user, see i18n/initialLanguage.ts).
     for (const k of legacyKeys) {
-      if (k.startsWith(LEGACY_PREFIX + 'show_edges')) {
+      if (k.startsWith(LEGACY_PREFIX + 'show_edges') || k === LEGACY_PREFIX + 'lang') {
         storage.removeItem(k);
         continue;
       }
