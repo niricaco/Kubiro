@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [1.43.4] - 2026-12-14
+
+### Fixed
+- A local file opened later under the same name as a cloud file is no longer saved as a cloud file (which made it expire after 7 days, or stored it as a reference to the cloud copy's bytes). The cloud mark now covers only the save right after the download.
+- Very large cloud files (over 512 MB) are not put into the download cache, so opening them does not need an extra full copy in memory; the tab keeps its own copy.
+- Storage panel: each Delete button names its file for screen readers.
+
 ## [1.43.3] - 2026-12-14
 
 ### Changed

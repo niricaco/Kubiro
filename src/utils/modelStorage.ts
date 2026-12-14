@@ -9,7 +9,7 @@ import {
   type SessionRecord,
 } from './session';
 import { WORKSPACE_STATE_KEY } from './workspaceState';
-import { cloudCacheKeyOf, cloudExpired, cloudOriginAt, CLOUD_TTL_MS } from './cloudOrigin';
+import { cloudExpired, takeCloudOrigin, CLOUD_TTL_MS } from './cloudOrigin';
 
 /** Marks stored files that belong to the document panel (text PDFs), not to the 3D workspace. */
 export const DOC_FILE_PREFIX = 'doc::';
@@ -327,9 +327,11 @@ export async function saveWorkspaceModels(
     const store = tx.objectStore(MODEL_STORE);
     if (replaceExisting) store.delete(sessionRange(sid));
     for (const entry of entries) {
-      const cloudAt = entry.cloudAt ?? cloudOriginAt(entry.fileName);
+      // the mark is used once: a local file opened later under the same name stays local
+      const origin = entry.cloudAt === undefined ? takeCloudOrigin(entry.fileName) : undefined;
+      const cloudAt = entry.cloudAt ?? origin?.at;
       // a file held by the cloud cache is stored once: the tab keeps only a reference to it
-      const cloudRef = cloudAt ? cloudCacheKeyOf(entry.fileName) : undefined;
+      const cloudRef = origin?.cacheKey;
       store.put({
         sessionId: sid,
         id: entry.id,

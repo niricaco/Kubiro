@@ -88,6 +88,7 @@ export const StoragePanel: React.FC = () => {
                         refresh();
                       }}
                       data-testid="cloud-stored-delete"
+                      aria-label={`${t.storage.delete}: ${c.fileName}`}
                       className="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 shrink-0"
                     >
                       {t.storage.delete}

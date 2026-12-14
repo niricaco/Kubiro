@@ -9,6 +9,9 @@ import {
 } from '../utils/cloudLink';
 import { markCloudOrigin } from '../utils/cloudOrigin';
 
+/** Files above this size are not put into the cloud download cache. */
+export const CLOUD_CACHE_MAX_BYTES = 512 * 1024 * 1024;
+
 /** Above this size the user is asked before the download starts; above the hard limit it is refused. */
 export const CONFIRM_BYTES = 100 * 1024 * 1024;
 export const MAX_BYTES = 1536 * 1024 * 1024;
@@ -231,7 +234,8 @@ export async function fetchCloudFile(src: CloudSource, o: CloudFetchOptions = {}
   const file = new File(chunks as BlobPart[], name);
   const now = Date.now();
   let storedKey: string | undefined;
-  if (o.cache && r.cacheKey && r.version) {
+  // very large files are not cached (the extra copy could run the tab out of memory): the tab keeps its own copy
+  if (o.cache && r.cacheKey && r.version && file.size <= CLOUD_CACHE_MAX_BYTES) {
     // one entry per file: a changed file overwrites the old version. Stored before the file is handed on, so the
     // tab can refer to it instead of keeping a second copy.
     try {
