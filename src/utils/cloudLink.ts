@@ -91,9 +91,10 @@ export function readOpenParams(search: string): string[] {
 }
 
 /** The Kubiro link that opens the given cloud links; view state (#v=...) can be appended by the caller. */
-export function buildOpenLink(base: string, cloudUrls: string[]): string {
-  const q = cloudUrls.map((u) => `open=${encodeURIComponent(u.trim())}`).join('&');
-  return `${base}?${q}`;
+export function buildOpenLink(base: string, cloudUrls: string[], lang?: 'en' | 'hu'): string {
+  const parts = cloudUrls.map((u) => `open=${encodeURIComponent(u.trim())}`);
+  if (lang) parts.push(`lang=${lang}`);
+  return `${base}?${parts.join('&')}`;
 }
 
 export function fileNameFromContentDisposition(header: string | null): string | null {

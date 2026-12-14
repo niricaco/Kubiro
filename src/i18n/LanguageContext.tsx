@@ -1,20 +1,13 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { en } from './en';
 import { hu } from './hu';
+import { readLangParam, readStoredLanguage, resolveInitialLanguage, storeLanguage, type LangCode } from './initialLanguage';
 
-export type Language = 'en' | 'hu';
+export type Language = LangCode;
 
-function getInitialLanguage(): Language {
-  try {
-    const saved = localStorage.getItem('kubiro_lang');
-    if (saved === 'en' || saved === 'hu') return saved;
-  } catch {
-    // ignore
-  }
-  if (typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('hu')) {
-    return 'hu';
-  }
-  return 'en';
+export function getInitialLanguage(): Language {
+  const search = typeof window !== 'undefined' ? window.location.search : '';
+  return resolveInitialLanguage(readStoredLanguage(), readLangParam(search));
 }
 
 interface LanguageContextType {
@@ -30,23 +23,21 @@ export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }
   const [lang, setLangState] = useState<Language>(getInitialLanguage);
 
   useEffect(() => {
-    try {
-      localStorage.setItem('kubiro_lang', lang);
-    } catch {
-      // ignore
-    }
     if (typeof document !== 'undefined') {
       document.documentElement.lang = lang;
     }
   }, [lang]);
 
   const setLang = useCallback((newLang: Language) => {
+    storeLanguage(newLang);
     setLangState(newLang);
   }, []);
 
   const toggleLang = useCallback(() => {
-    setLangState((prev) => (prev === 'en' ? 'hu' : 'en'));
-  }, []);
+    const next: Language = lang === 'en' ? 'hu' : 'en';
+    storeLanguage(next);
+    setLangState(next);
+  }, [lang]);
 
   const t = lang === 'hu' ? hu : en;
 

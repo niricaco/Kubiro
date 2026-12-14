@@ -69,7 +69,7 @@ import {
   WorkspaceMode,
 } from './utils/modelStorage';
 import { deleteViewpoint, loadViewpoints, parseViewpointsJson, putViewpoints } from './utils/viewpointStorage';
-import { useTranslation } from './i18n/useTranslation';
+import { useTranslation, type Language } from './i18n/useTranslation';
 
 /** At most this many individually hidden elements travel in a view link (each adds ~30 characters). */
 const LINK_MAX_HIDDEN = 200;
@@ -1442,7 +1442,7 @@ export default function App() {
     sv.files.length > 0
       ? t.inspector.viewLinkPending.replace('{files}', sv.files.join(', '))
       : t.inspector.viewLinkPendingNoNames;
-  const copyViewLink = async (includeFileNames = false) => {
+  const copyViewLink = async (includeFileNames = false, linkLang?: Language) => {
     const cam = cameraStateGetterRef.current?.();
     if (!cam) return;
     const sv: SharedView = {
@@ -1459,7 +1459,8 @@ export default function App() {
       files: includeFileNames ? models.map((m) => m.fileName) : [],
       xray: xrayMode,
     };
-    const url = `${window.location.origin}${window.location.pathname}#${encodeSharedView(sv)}`;
+    const langQuery = linkLang ? `?lang=${linkLang}` : '';
+    const url = `${window.location.origin}${window.location.pathname}${langQuery}#${encodeSharedView(sv)}`;
     try {
       await navigator.clipboard.writeText(url);
       setInfoMsg(

@@ -39,7 +39,8 @@ import { getIfcCategoryLabel } from '../utils/ifcCategories';
 import { formatDistance } from './BimViewport';
 import { formatAngle, formatArea, polygonPerimeter } from '../utils/measureMath';
 import { IMPERIAL_UNITS, METRIC_UNITS, isImperial } from '../utils/units';
-import { useTranslation } from '../i18n/useTranslation';
+import { useTranslation, type Language } from '../i18n/useTranslation';
+import { LangChoice } from './LangChoice';
 
 interface InspectorPanelProps {
   open: boolean;
@@ -91,7 +92,7 @@ interface InspectorPanelProps {
   viewpoints: SavedViewpoint[];
   onSaveViewpoint: (name: string) => void;
   onRestoreViewpoint: (id: string) => void;
-  onCopyViewLink?: (includeFileNames: boolean) => void;
+  onCopyViewLink?: (includeFileNames: boolean, linkLang: Language) => void;
   onRenameViewpoint: (id: string, name: string) => void;
   onDeleteViewpoint: (id: string) => void;
   onExportViewpoints: () => void;
@@ -215,6 +216,7 @@ export const clampSidebarWidth = (w: number) =>
 export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
   const { lang, t } = useTranslation();
   const [viewLinkNames, setViewLinkNames] = useState(false);
+  const [viewLinkLang, setViewLinkLang] = useState<Language | null>(null);
   const {
     open,
     activeTab,
@@ -1021,8 +1023,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                   />
                   <span>{t.inspector.viewLinkIncludeNames}</span>
                 </label>
+                <LangChoice value={viewLinkLang ?? lang} onChange={setViewLinkLang} label={t.inspector.viewLinkLanguage} testId="view-link-lang" />
                 <button
-                  onClick={() => onCopyViewLink(viewLinkNames)}
+                  onClick={() => onCopyViewLink(viewLinkNames, viewLinkLang ?? lang)}
                   data-testid="view-link-copy"
                   title={t.inspector.viewLinkHint}
                   className="w-full px-2.5 py-1.5 rounded-md bg-white/[0.06] hover:bg-white/[0.1] text-slate-200 text-xs font-medium"

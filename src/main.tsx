@@ -2,7 +2,7 @@ import './index.css';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
-import { LanguageProvider } from './i18n/useTranslation';
+import { LanguageProvider, getInitialLanguage } from './i18n/LanguageContext';
 import { migrateLocalStorage } from './utils/legacyMigration';
 import { flushSessionMeta, prepareSession } from './utils/modelStorage';
 
@@ -63,12 +63,7 @@ class AppErrorBoundary extends React.Component<
     if (this.state.error) {
       let isHu = false;
       try {
-        const saved = localStorage.getItem('kubiro_lang');
-        if (saved === 'hu') isHu = true;
-        else if (saved === 'en') isHu = false;
-        else if (typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('hu')) {
-          isHu = true;
-        }
+        isHu = getInitialLanguage() === 'hu';
       } catch {
         // ignore
       }

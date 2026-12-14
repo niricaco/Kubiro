@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## [1.40.0] - 2026-12-14
+
+### Added
+- Language can be set by link: `?lang=hu` or `?lang=en` opens the app in that language for this visit. A language picked in the app is remembered in this browser and wins over the link; without either, the app starts in English.
+- Cloud link and view link dialogs have an EN/HU choice that adds `lang` to the link they produce.
+
+### Changed
+- The app no longer picks Hungarian from the browser language. It starts in English unless a link or a stored pick says otherwise.
+- The language is stored only when chosen in the app, not on every visit.
+
 ## [1.39.1] - 2026-12-14
 
 ### Security

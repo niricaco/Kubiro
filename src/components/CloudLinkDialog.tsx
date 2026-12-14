@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Cloud, Copy, X } from 'lucide-react';
 import { buildOpenLink, parseCloudLink } from '../utils/cloudLink';
-import { useTranslation } from '../i18n/useTranslation';
+import { useTranslation, type Language } from '../i18n/useTranslation';
+import { LangChoice } from './LangChoice';
 
 interface Props {
   open: boolean;
@@ -15,12 +16,13 @@ interface Props {
 
 /** Open a file from a public cloud link, or turn such a link into a Kubiro link to send around. */
 export function CloudLinkDialog({ open, onClose, onOpenLink, baseUrl, hasDriveKey, onCopied }: Props) {
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
   const [openUrl, setOpenUrl] = useState('');
   const [shareUrl, setShareUrl] = useState('');
+  const [linkLang, setLinkLang] = useState<Language>(lang);
   const openSrc = useMemo(() => (openUrl.trim() ? parseCloudLink(openUrl) : null), [openUrl]);
   const shareSrc = useMemo(() => (shareUrl.trim() ? parseCloudLink(shareUrl) : null), [shareUrl]);
-  const kubiroLink = shareSrc ? buildOpenLink(baseUrl, [shareSrc.url]) : '';
+  const kubiroLink = shareSrc ? buildOpenLink(baseUrl, [shareSrc.url], linkLang) : '';
   if (!open) return null;
   const input =
     'w-full bg-white/[0.04] border border-white/10 rounded-lg px-2.5 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500/60';
@@ -66,6 +68,7 @@ export function CloudLinkDialog({ open, onClose, onOpenLink, baseUrl, hasDriveKe
           {shareUrl.trim() && !shareSrc && <p className="text-[11px] text-red-400">{t.cloud.invalid}</p>}
           {kubiroLink && (
             <div className="space-y-1.5">
+              <LangChoice value={linkLang} onChange={setLinkLang} label={t.cloud.linkLanguage} testId="cloud-link-lang" />
               <label className="text-[11px] text-slate-400">{t.cloud.kubiroLink}</label>
               <div className="flex gap-2">
                 <input readOnly value={kubiroLink} onFocus={(e) => e.currentTarget.select()} className={input} data-testid="cloud-kubiro-link" />
