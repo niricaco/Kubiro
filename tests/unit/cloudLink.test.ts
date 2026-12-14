@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildOpenLink,
   driveFileId,
+  driveFolderId,
   dropboxDirectUrl,
   extensionFromBytes,
   fileNameFromContentDisposition,
@@ -24,6 +25,18 @@ describe('cloudLink', () => {
     expect(driveFileId('https://drive.google.com/drive/folders/' + ID)).toBeNull();
     expect(driveFileId('https://example.com/file/d/' + ID)).toBeNull();
     expect(driveFileId('javascript:alert(1)')).toBeNull();
+  });
+  it('reads Drive folder links in every form and classifies them', () => {
+    for (const u of [
+      `https://drive.google.com/drive/folders/${ID}`,
+      `https://drive.google.com/drive/folders/${ID}?usp=sharing`,
+      `https://drive.google.com/drive/u/0/folders/${ID}`,
+    ]) {
+      expect(driveFolderId(u)).toBe(ID);
+      expect(parseCloudLink(u)).toMatchObject({ provider: 'drivefolder', folderId: ID });
+    }
+    expect(driveFolderId(`https://example.com/drive/folders/${ID}`)).toBeNull();
+    expect(driveFolderId(`https://drive.google.com/file/d/${ID}/view`)).toBeNull();
   });
   it('turns Dropbox share links into the direct-content host', () => {
     expect(dropboxDirectUrl('https://www.dropbox.com/s/abc123/plan.ifc?dl=0')).toBe('https://dl.dropboxusercontent.com/s/abc123/plan.ifc');

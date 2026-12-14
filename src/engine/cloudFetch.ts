@@ -4,6 +4,7 @@ import {
   fileNameFromUrl,
   oneDriveShareToken,
   resolveFileName,
+  SUPPORTED_NAME_RE,
   type CloudSource,
 } from '../utils/cloudLink';
 
@@ -27,6 +28,8 @@ export interface CloudFetchOptions {
   /** Asked once the size is known and larger than CONFIRM_BYTES; resolve false to cancel. */
   confirmLarge?: (name: string, bytes: number) => Promise<boolean>;
   signal?: AbortSignal;
+  /** Name and size already known (from a folder listing): skips the metadata request. */
+  known?: { name: string; size: number | null };
   fetchImpl?: typeof fetch;
 }
 
@@ -41,6 +44,13 @@ async function resolveSource(src: CloudSource, o: CloudFetchOptions, f: typeof f
     if (!o.googleApiKey) throw new CloudError('noKey');
     const id = encodeURIComponent(src.driveId ?? '');
     const key = encodeURIComponent(o.googleApiKey);
+    if (o.known) {
+      return {
+        url: `https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true&key=${key}`,
+        name: o.known.name,
+        size: o.known.size,
+      };
+    }
     let meta: Response;
     try {
       meta = await f(`https://www.googleapis.com/drive/v3/files/${id}?fields=name,size&supportsAllDrives=true&key=${key}`, { signal: o.signal });
@@ -147,4 +157,63 @@ export async function fetchCloudFile(src: CloudSource, o: CloudFetchOptions = {}
   if (/^\s*<(!doctype html|html)/i.test(new TextDecoder().decode(head.slice(0, 64)))) throw new CloudError('notPublic');
   name = resolveFileName(name, head);
   return new File(chunks as BlobPart[], name);
+}
+
+export interface DriveFolderEntry {
+  id: string;
+  name: string;
+  size: number | null;
+}
+export interface DriveFolderListing {
+  files: DriveFolderEntry[];
+  skipped: { name: string; reason: 'folder' | 'doc' | 'unsupported' | 'limit' }[];
+  totalBytes: number;
+}
+
+/** At most this many files are opened from one folder. */
+export const MAX_FOLDER_FILES = 40;
+/** Largest total opened from one folder. */
+export const MAX_FOLDER_BYTES = 2048 * 1024 * 1024;
+
+/** Lists a publicly shared Drive folder (not recursive) and sorts its entries into openable and skipped ones. */
+export async function listDriveFolder(
+  folderId: string,
+  o: Pick<CloudFetchOptions, 'googleApiKey' | 'signal' | 'fetchImpl'>,
+): Promise<DriveFolderListing> {
+  if (!o.googleApiKey) throw new CloudError('noKey');
+  const f = o.fetchImpl ?? fetch.bind(globalThis);
+  const out: DriveFolderListing = { files: [], skipped: [], totalBytes: 0 };
+  const q = encodeURIComponent(`'${folderId}' in parents and trashed=false`);
+  let pageToken = '';
+  for (let page = 0; page < 20; page++) {
+    let r: Response;
+    try {
+      r = await f(
+        `https://www.googleapis.com/drive/v3/files?q=${q}&pageSize=200&orderBy=name&fields=nextPageToken,files(id,name,mimeType,size)` +
+          `&supportsAllDrives=true&includeItemsFromAllDrives=true&key=${encodeURIComponent(o.googleApiKey)}` +
+          (pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''),
+        { signal: o.signal },
+      );
+    } catch {
+      throw new CloudError('network');
+    }
+    if (r.status === 401 || r.status === 403 || r.status === 404) throw new CloudError('notPublic');
+    if (!r.ok) throw new CloudError('blocked');
+    const j = (await r.json()) as { nextPageToken?: string; files?: { id: string; name: string; mimeType?: string; size?: string }[] };
+    for (const e of j.files ?? []) {
+      const mime = e.mimeType ?? '';
+      if (mime === 'application/vnd.google-apps.folder') out.skipped.push({ name: e.name, reason: 'folder' });
+      else if (mime.startsWith('application/vnd.google-apps.')) out.skipped.push({ name: e.name, reason: 'doc' });
+      else if (!SUPPORTED_NAME_RE.test(e.name)) out.skipped.push({ name: e.name, reason: 'unsupported' });
+      else if (out.files.length >= MAX_FOLDER_FILES) out.skipped.push({ name: e.name, reason: 'limit' });
+      else {
+        const size = e.size ? Number(e.size) : null;
+        out.files.push({ id: e.id, name: e.name, size });
+        out.totalBytes += size ?? 0;
+      }
+    }
+    if (!j.nextPageToken) break;
+    pageToken = j.nextPageToken;
+  }
+  return out;
 }

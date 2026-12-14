@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CloudError, fetchCloudFile } from '../../src/engine/cloudFetch';
+import { CloudError, fetchCloudFile, listDriveFolder } from '../../src/engine/cloudFetch';
 import { parseCloudLink } from '../../src/utils/cloudLink';
 
 const ID = '1AbCdEfGhIjKlMnOpQrStUvWxYz_-0123';
@@ -62,5 +62,34 @@ describe('fetchCloudFile', () => {
         fetchImpl: fakeFetch({ 'fields=name,size': () => new Response(JSON.stringify({ name: 'huge.ifc', size: String(3 * 1024 ** 3) })) }),
       }),
     ).rejects.toMatchObject({ code: 'tooBig' });
+  });
+  it('lists a Drive folder across pages and sorts out what cannot be opened', async () => {
+    const urls: string[] = [];
+    const f = (async (url: RequestInfo | URL) => {
+      const u = String(url);
+      urls.push(u);
+      if (!u.includes('pageToken')) {
+        return new Response(
+          JSON.stringify({
+            nextPageToken: 'P2',
+            files: [
+              { id: 'a', name: 'arch.ifc', mimeType: 'application/octet-stream', size: '1000' },
+              { id: 'b', name: 'Notes', mimeType: 'application/vnd.google-apps.document' },
+              { id: 'c', name: 'Sub', mimeType: 'application/vnd.google-apps.folder' },
+            ],
+          }),
+        );
+      }
+      return new Response(JSON.stringify({ files: [{ id: 'd', name: 'mep.IFC', size: '500' }, { id: 'e', name: 'photo.jpg', size: '9' }] }));
+    }) as typeof fetch;
+    const r = await listDriveFolder('FOLDER12345', { googleApiKey: 'K', fetchImpl: f });
+    expect(r.files.map((x) => x.name)).toEqual(['arch.ifc', 'mep.IFC']);
+    expect(r.totalBytes).toBe(1500);
+    expect(r.skipped.map((x) => x.reason).sort()).toEqual(['doc', 'folder', 'unsupported']);
+    expect(urls[0]).toContain(encodeURIComponent("'FOLDER12345' in parents and trashed=false"));
+    await expect(listDriveFolder('X', { fetchImpl: f })).rejects.toMatchObject({ code: 'noKey' });
+    await expect(
+      listDriveFolder('X', { googleApiKey: 'K', fetchImpl: (async () => new Response('{}', { status: 404 })) as typeof fetch }),
+    ).rejects.toMatchObject({ code: 'notPublic' });
   });
 });

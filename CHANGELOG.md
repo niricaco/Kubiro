@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.41.0] - 2026-12-14
+
+### Added
+- Open a whole publicly shared Google Drive folder from a cloud link (`?open=<folder link>` or the Cloud link dialog): the supported files directly inside are downloaded and opened one by one like several files opened from the app. Documents, subfolders and unsupported files are skipped and listed in a short summary; a confirmation appears above 100 MB in total (limits: 40 files, 2 GB).
+
 ## [1.40.1] - 2026-12-14
 
 ### Fixed

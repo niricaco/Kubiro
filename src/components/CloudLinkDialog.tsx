@@ -42,6 +42,7 @@ export function CloudLinkDialog({ open, onClose, onOpenLink, baseUrl, hasDriveKe
         <section className="space-y-2">
           <h3 className="text-xs font-semibold text-slate-200">{t.cloud.openTitle}</h3>
           <p className="text-[11px] text-slate-400">{t.cloud.openHelp}</p>
+          <p className="text-[11px] text-slate-500">{t.cloud.folderHint}</p>
           <div className="flex gap-2">
             <input value={openUrl} onChange={(e) => setOpenUrl(e.target.value)} placeholder={t.cloud.placeholder} className={input} data-testid="cloud-open-input" />
             <button
@@ -58,7 +59,7 @@ export function CloudLinkDialog({ open, onClose, onOpenLink, baseUrl, hasDriveKe
             </button>
           </div>
           {openUrl.trim() && !openSrc && <p className="text-[11px] text-red-400">{t.cloud.invalid}</p>}
-          {openSrc?.provider === 'drive' && !hasDriveKey && <p className="text-[11px] text-amber-400">{t.cloud.noKey}</p>}
+          {(openSrc?.provider === 'drive' || openSrc?.provider === 'drivefolder') && !hasDriveKey && <p className="text-[11px] text-amber-400">{t.cloud.noKey}</p>}
         </section>
 
         <section className="space-y-2 border-t border-white/[0.08] pt-4">

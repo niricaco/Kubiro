@@ -15,7 +15,7 @@ import { BimViewport, CameraCommand, formatDistance } from './components/BimView
 import { BottomDock } from './components/BottomDock';
 import { supportUrl, googleApiKey } from './config';
 import { CloudLinkDialog } from './components/CloudLinkDialog';
-import { fetchCloudFile, CloudError } from './engine/cloudFetch';
+import { fetchCloudFile, listDriveFolder, CloudError, CONFIRM_BYTES, MAX_FOLDER_BYTES } from './engine/cloudFetch';
 import { parseCloudLink, readOpenParams } from './utils/cloudLink';
 import { buildLabel } from './buildInfo';
 import { readWorkspaceState, writeWorkspaceState, type WorkspaceState } from './utils/workspaceState';
@@ -961,10 +961,70 @@ export default function App() {
   // browser and goes through the same loading as a local file; nothing is uploaded anywhere.
   const openCloudLinks = async (links: string[]) => {
     const files: File[] = [];
+    const folderNotes: string[] = [];
     for (const link of links) {
       const src = parseCloudLink(link);
       if (!src) {
         setCloudError(t.cloud.invalid);
+        continue;
+      }
+      if (src.provider === 'drivefolder') {
+        try {
+          const listing = await listDriveFolder(src.folderId ?? '', { googleApiKey });
+          const skipped = listing.skipped.map((s) => ({
+            name: s.name,
+            why: { folder: t.cloud.reasonFolder, doc: t.cloud.reasonDoc, unsupported: t.cloud.reasonUnsupported, limit: t.cloud.reasonLimit }[s.reason],
+          }));
+          if (listing.files.length === 0) {
+            setCloudError(t.cloud.folderEmpty);
+            continue;
+          }
+          if (listing.totalBytes > MAX_FOLDER_BYTES) {
+            setCloudError(t.cloud.tooBig);
+            continue;
+          }
+          if (
+            listing.totalBytes > CONFIRM_BYTES &&
+            !window.confirm(t.cloud.folderConfirm.replace('{n}', String(listing.files.length)).replace('{size}', String(Math.round(listing.totalBytes / 1048576))))
+          ) {
+            setCloudError(t.cloud.cancelled);
+            continue;
+          }
+          const got: File[] = [];
+          for (const [i, e] of listing.files.entries()) {
+            try {
+              got.push(
+                await fetchCloudFile(
+                  { provider: 'drive', url: src.url, driveId: e.id },
+                  {
+                    googleApiKey,
+                    known: { name: e.name, size: e.size },
+                    confirmLarge: async () => true, // the folder total was confirmed above
+                    onProgress: (name, loaded, total) => setCloudProgress({ name: `${name} (${i + 1}/${listing.files.length})`, loaded, total }),
+                  },
+                ),
+              );
+            } catch {
+              skipped.push({ name: e.name, why: t.cloud.reasonFailed });
+            }
+          }
+          setCloudProgress(null);
+          files.push(...got);
+          folderNotes.push(
+            t.cloud.folderOpened.replace('{n}', String(got.length)) +
+              (skipped.length > 0
+                ? ' ' +
+                  t.cloud.folderSkipped
+                    .replace('{k}', String(skipped.length))
+                    .replace('{list}', skipped.slice(0, 5).map((s) => `${s.name} (${s.why})`).join(', ') + (skipped.length > 5 ? ', …' : ''))
+                : ''),
+          );
+        } catch (e) {
+          const code = e instanceof CloudError ? e.code : 'network';
+          setCloudError(t.cloud[code === 'badLink' ? 'invalid' : code]);
+        } finally {
+          setCloudProgress(null);
+        }
         continue;
       }
       try {
@@ -982,6 +1042,7 @@ export default function App() {
       }
     }
     if (files.length > 0) await handleFilesSelected(files);
+    if (folderNotes.length > 0) setInfoMsg(folderNotes.join(' '));
   };
   const openCloudLinksRef = useRef(openCloudLinks);
   openCloudLinksRef.current = openCloudLinks;

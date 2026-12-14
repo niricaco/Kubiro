@@ -1187,9 +1187,12 @@ test("cloud link dialog builds a Kubiro link and warns when Drive has no key", a
   await page.getByTestId("cloud-share-input").fill(`https://drive.google.com/file/d/${id}/view?usp=sharing`);
   const link = await page.getByTestId("cloud-kubiro-link").inputValue();
   expect(link).toContain("?open=");
-  expect(decodeURIComponent(link.split("?open=")[1])).toBe(`https://drive.google.com/file/d/${id}/view?usp=sharing`);
+  expect(new URL(link).searchParams.get("open")).toBe(`https://drive.google.com/file/d/${id}/view?usp=sharing`);
   await page.getByTestId("cloud-open-input").fill(`https://drive.google.com/open?id=${id}`);
   await expect(page.getByText(/no Google Drive key/)).toBeVisible();
+  await page.getByTestId("cloud-open-input").fill(`https://drive.google.com/drive/folders/${id}?usp=sharing`);
+  await expect(page.getByText(/no Google Drive key/)).toBeVisible();
+  await expect(page.getByText(/folders work too/)).toBeVisible();
   await page.getByTestId("cloud-share-input").fill("javascript:alert(1)");
   await expect(page.getByText("This is not a valid http(s) link.").first()).toBeVisible();
 });

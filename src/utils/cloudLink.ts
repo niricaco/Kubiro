@@ -3,7 +3,7 @@
  * Everything here is pure string handling; the download itself lives in engine/cloudFetch.ts.
  */
 
-export type CloudProvider = 'drive' | 'dropbox' | 'onedrive' | 'direct';
+export type CloudProvider = 'drive' | 'drivefolder' | 'dropbox' | 'onedrive' | 'direct';
 
 export interface CloudSource {
   provider: CloudProvider;
@@ -11,6 +11,8 @@ export interface CloudSource {
   url: string;
   /** Google Drive file id. */
   driveId?: string;
+  /** Google Drive folder id (a shared folder is opened file by file). */
+  folderId?: string;
 }
 
 /** Formats the viewer can open, by file name. */
@@ -36,6 +38,14 @@ export function driveFileId(input: string): string | null {
   const m = u.pathname.match(/\/(?:file|document|spreadsheets|presentation)\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]+)/);
   const id = m?.[1] ?? u.searchParams.get('id');
   return id && DRIVE_ID_RE.test(id) ? id : null;
+}
+
+/** The folder id of a Drive folder link: /drive/folders/ID, /drive/u/0/folders/ID, ...?usp=sharing. */
+export function driveFolderId(input: string): string | null {
+  const u = asHttpUrl(input);
+  if (!u || u.hostname !== 'drive.google.com') return null;
+  const m = u.pathname.match(/\/folders\/([A-Za-z0-9_-]+)/);
+  return m && DRIVE_ID_RE.test(m[1]) ? m[1] : null;
 }
 
 /** Dropbox share link -> the direct-content host (the www.dropbox.com ?dl=1 redirect has no CORS headers). */
@@ -70,6 +80,8 @@ export function isOneDriveHost(host: string): boolean {
 export function parseCloudLink(input: string): CloudSource | null {
   const u = asHttpUrl(input);
   if (!u) return null;
+  const folderId = driveFolderId(input);
+  if (folderId) return { provider: 'drivefolder', url: u.toString(), folderId };
   const driveId = driveFileId(input);
   if (driveId) return { provider: 'drive', url: u.toString(), driveId };
   if (dropboxDirectUrl(input)) return { provider: 'dropbox', url: u.toString() };
