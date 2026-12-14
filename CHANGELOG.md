@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.45.3] - 2026-12-14
+
+### Changed
+- The cloud link dialog note says the recipient can also save the model to their own computer, so anyone with the link can keep a copy.
+
 ## [1.45.2] - 2026-12-14
 
 ### Fixed

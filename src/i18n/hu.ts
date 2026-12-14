@@ -30,7 +30,7 @@ export const hu = {
     msgEmail: 'Megnyitás e-mailben',
     msgReset: 'Visszaállítás alapértelmezettre',
     msgTooLong: 'Ez az üzenet hosszú egy e-mail linkhez, egyes levelezők levágják. Ha hiányosan jelenik meg, használd az „Összes másolása” gombot, és illeszd be a levélbe.',
-    shareNote: 'A fájlnak nyilvánosan megosztottnak kell lennie ("Bárki, akinek van linkje, megtekintheti"). A fájl a felhődben marad, csak a megnyitó gépére töltődik le.',
+    shareNote: 'A fájlnak nyilvánosan megosztottnak kell lennie ("Bárki, akinek van linkje, megtekintheti"). A fájl a felhődben marad, a megnyitó gépére töltődik le. A címzett a modellt a saját gépére is elmentheti.',
     placeholder: 'https://drive.google.com/file/d/…',
     kubiroLink: 'Kubiro link',
     copy: 'Másolás',
