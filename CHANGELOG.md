@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.44.3] - 2026-12-14
+
+### Fixed
+- WASD speed: a mouse wheel is still recognised as a mouse wheel with page zoom or display scaling (its step is then e.g. 90.9 or 125 px), so wheel forward keeps speeding up instead of slowing down.
+- Clash markers keep the same on-screen size on HiDPI / Retina screens (they were half as big there).
+
 ## [1.44.2] - 2026-12-14
 
 ### Fixed

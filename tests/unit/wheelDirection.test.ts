@@ -8,6 +8,9 @@ describe('wheel direction', () => {
     expect(isScrollUp(fwd)).toBe(true);
     expect(isScrollUp({ deltaY: 100, deltaMode: 0, wheelDeltaY: -120 })).toBe(false);
     expect(isScrollUp({ deltaY: -3, deltaMode: 1 })).toBe(true);
+    // page zoom 110 % / display scaling: the notch is still a mouse wheel
+    expect(isScrollUp({ deltaY: -90.90909, deltaMode: 0, wheelDeltaY: 120 })).toBe(true);
+    expect(isScrollUp({ deltaY: 125, deltaMode: 0, wheelDeltaY: -120 })).toBe(false);
   });
   it('touchpad: fingers moving up (deltaY > 0 with natural scrolling or Windows precision touchpad) is up', () => {
     const up = { deltaY: 7.5, deltaMode: 0, wheelDeltaY: -22.5 };

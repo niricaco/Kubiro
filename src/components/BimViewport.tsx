@@ -3246,7 +3246,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         dotGeom,
         new THREE.PointsMaterial({
           color: isFocused ? 0xfacc15 : 0xef4444,
-          size: isFocused ? 9 : 5,
+          // sizeAttenuation off = drawing-buffer pixels: scale by the pixel ratio so the dot is not half as big on HiDPI
+          size: (isFocused ? 9 : 5) * ref.renderer.getPixelRatio(),
           sizeAttenuation: false,
           depthTest: false,
           transparent: true,
