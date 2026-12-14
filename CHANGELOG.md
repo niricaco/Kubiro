@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.46.2] - 2026-12-14
+
+### Added
+- Drop a whole folder on Kubiro: it is read recursively (Chromium via file handles, other browsers via the entry API) and every supported file inside is opened; unsupported files are skipped quietly. A folder without any openable file shows a clear message instead of a format error. Files dropped next to a folder are handled as before.
+
 ## [1.46.1] - 2026-12-14
 
 ### Fixed

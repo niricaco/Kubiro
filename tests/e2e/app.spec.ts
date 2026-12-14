@@ -1823,3 +1823,15 @@ test("a model referenced by file handle waits for permission and is kept until i
   await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId("reopen-bar")).toHaveCount(0);
 });
+
+test("dropping a file still opens it", async ({ page }) => {
+  const fs = await import("node:fs");
+  const bytes = Array.from(fs.readFileSync("tests/fixtures/box.stl"));
+  await page.waitForSelector("canvas", { timeout: 30_000 });
+  await page.evaluate((arr) => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array(arr)], "box.stl"));
+    document.querySelector("canvas")!.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+  }, bytes);
+  await expect(page.getByText("box.stl").first()).toBeVisible({ timeout: 30_000 });
+});

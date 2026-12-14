@@ -432,6 +432,7 @@ export const hu = {
   },
   offline: 'Offline mód — helyi gyorsítótárból fut',
   error: {
+    folderEmpty: 'A mappában nincs olyan fájl, amit a Kubiro meg tud nyitni.',
     selectIfc: 'Kérlek válassz ki érvényes IFC, DWG/DXF, STEP/IGES/BREP, SKP, RVT (beta), PDF, GLB/GLTF, OBJ, STL, FBX, 3MF, DAE, PLY, 3DS, WRL, SVG vagy pontfelhő (LAS/LAZ, XYZ/PTS, PCD) fájlt.',
     largeModel: 'Ez a nagyméretű modell memóriakímélő módban töltődött be és nem található a gyorsítótárban.',
     parseFailed: 'Hiba a fájl feldolgozásakor:',

@@ -114,3 +114,110 @@ export async function saveBytesWithPicker(suggestedName: string, bytes: Uint8Arr
     return null;
   }
 }
+
+// ---- dropping files and folders ----
+
+interface DirHandleLike {
+  kind: 'directory';
+  name: string;
+  entries: () => AsyncIterable<[string, DiskHandle | DirHandleLike]>;
+}
+interface EntryLike {
+  isFile: boolean;
+  isDirectory: boolean;
+  name: string;
+  file?: (ok: (f: File) => void, err: (e: unknown) => void) => void;
+  createReader?: () => { readEntries: (ok: (e: EntryLike[]) => void, err: (e: unknown) => void) => void };
+}
+
+export interface DroppedFiles {
+  /** Files dropped directly, plus the supported files found inside dropped folders. */
+  files: File[];
+  /** At least one folder was dropped. */
+  hadFolder: boolean;
+}
+
+const MAX_FOLDER_FILES = 300;
+const MAX_FOLDER_DEPTH = 8;
+
+async function walkHandle(dir: DirHandleLike, accept: (name: string) => boolean, out: File[], depth: number): Promise<void> {
+  if (depth > MAX_FOLDER_DEPTH) return;
+  for await (const [name, h] of dir.entries()) {
+    if (out.length >= MAX_FOLDER_FILES) return;
+    if (name.startsWith('.')) continue;
+    if (h.kind === 'directory') await walkHandle(h as unknown as DirHandleLike, accept, out, depth + 1);
+    else if (accept(name)) {
+      registerFileHandle(name, h as DiskHandle);
+      out.push(await (h as DiskHandle).getFile());
+    }
+  }
+}
+
+function readAllEntries(reader: NonNullable<ReturnType<NonNullable<EntryLike['createReader']>>>): Promise<EntryLike[]> {
+  // readEntries returns the entries in batches until an empty one comes back
+  return new Promise((resolve, reject) => {
+    const all: EntryLike[] = [];
+    const next = () =>
+      reader.readEntries((batch) => {
+        if (batch.length === 0) resolve(all);
+        else {
+          all.push(...batch);
+          next();
+        }
+      }, reject);
+    next();
+  });
+}
+
+async function walkEntry(entry: EntryLike, accept: (name: string) => boolean, out: File[], depth: number): Promise<void> {
+  if (out.length >= MAX_FOLDER_FILES || depth > MAX_FOLDER_DEPTH || entry.name.startsWith('.')) return;
+  if (entry.isFile) {
+    if (!accept(entry.name) || !entry.file) return;
+    const f = await new Promise<File>((ok, err) => entry.file?.(ok, err));
+    out.push(f);
+  } else if (entry.isDirectory && entry.createReader) {
+    for (const child of await readAllEntries(entry.createReader())) await walkEntry(child, accept, out, depth + 1);
+  }
+}
+
+/**
+ * Reads everything dropped on the page: files and whole folders (recursively; unsupported files inside folders are
+ * skipped quietly). Chromium gives file handles, other browsers the older entry API. Call synchronously in the drop
+ * event: the items are only valid until the first await.
+ */
+export function collectDropped(dt: DataTransfer, accept: (name: string) => boolean): Promise<DroppedFiles> {
+  const jobs: Promise<File[]>[] = [];
+  let hadFolder = false;
+  const plain = Array.from(dt.files);
+  for (const item of Array.from(dt.items ?? [])) {
+    if (item.kind !== 'file') continue;
+    const getHandle = (item as unknown as { getAsFileSystemHandle?: () => Promise<DiskHandle | DirHandleLike | null> }).getAsFileSystemHandle;
+    const getEntry = (item as unknown as { webkitGetAsEntry?: () => EntryLike | null }).webkitGetAsEntry;
+    const entry = typeof getEntry === 'function' ? getEntry.call(item) : null;
+    const handlePromise = typeof getHandle === 'function' ? getHandle.call(item).catch(() => null) : null;
+    const isDir = entry?.isDirectory === true;
+    if (isDir) hadFolder = true;
+    jobs.push(
+      (async () => {
+        const out: File[] = [];
+        const h = handlePromise ? await handlePromise : null;
+        if (h && h.kind === 'directory') {
+          await walkHandle(h as DirHandleLike, accept, out, 0);
+        } else if (isDir && entry) {
+          await walkEntry(entry, accept, out, 0);
+        } else if (h && h.kind === 'file') {
+          registerFileHandle(h.name, h as DiskHandle);
+          out.push(await (h as DiskHandle).getFile());
+        } else if (entry?.isFile && entry.file) {
+          out.push(await new Promise<File>((ok, err) => entry.file?.(ok, err)));
+        }
+        return out;
+      })().catch(() => [] as File[]),
+    );
+  }
+  return Promise.all(jobs).then((lists) => {
+    const files = lists.flat();
+    // browsers without the item APIs: fall back to the plain file list
+    return { files: files.length > 0 || hadFolder ? files : plain, hadFolder };
+  });
+}

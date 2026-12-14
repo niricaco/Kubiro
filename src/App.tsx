@@ -19,7 +19,7 @@ import { useBackdropDismiss } from './hooks/useBackdropDismiss';
 import { CloudLinkDialog } from './components/CloudLinkDialog';
 import { fetchCloudFile, listDriveFolder, CloudError, CONFIRM_BYTES, MAX_FOLDER_BYTES } from './engine/cloudFetch';
 import { parseCloudLink, readOpenParams } from './utils/cloudLink';
-import { canPickFiles, canSaveToDisk, collectDroppedHandles, fileHandleOf, pickFilesWithHandles, registerFileHandle, saveBytesWithPicker } from './utils/fileHandles';
+import { canPickFiles, canSaveToDisk, collectDropped, fileHandleOf, pickFilesWithHandles, registerFileHandle, saveBytesWithPicker } from './utils/fileHandles';
 import { clearCloudOrigin } from './utils/cloudOrigin';
 import { buildLabel } from './buildInfo';
 import { readWorkspaceState, writeWorkspaceState, type WorkspaceState } from './utils/workspaceState';
@@ -1262,6 +1262,7 @@ export default function App() {
     setClashes((prev) => prev.filter((c) => c.modelAId !== modelId && c.modelBId !== modelId));
   };
 
+  const FOLDER_FILE_RE = /\.(ifc|gltf|glb|obj|stl|fbx|3mf|dae|ply|3ds|wrl|vrml|svg|las|laz|xyz|pts|pcd|skp|pdf|stp|step|igs|iges|brep|brp|dwg|dxf|rvt)$/i;
   const FILE_EXTENSIONS = ['.ifc', '.gltf', '.glb', '.obj', '.stl', '.fbx', '.3mf', '.dae', '.ply', '.3ds', '.wrl', '.vrml', '.svg', '.las', '.laz', '.xyz', '.pts', '.pcd', '.skp', '.pdf', '.stp', '.step', '.igs', '.iges', '.brep', '.dwg', '.dxf', '.nwd', '.nwc', '.rvt'];
   /** Opens files with the system picker where it gives file handles (the app then references the files instead of copying them). */
   const openFilePicker = async () => {
@@ -2049,8 +2050,10 @@ export default function App() {
       onDrop={(e) => {
         e.preventDefault();
         setIsDraggingFiles(false);
-        const dropped = e.dataTransfer.files;
-        void collectDroppedHandles(e.dataTransfer.items).then(() => handleFilesSelected(dropped));
+        void collectDropped(e.dataTransfer, (name) => FOLDER_FILE_RE.test(name)).then(({ files, hadFolder }) => {
+          if (files.length === 0 && hadFolder) setErrorMsg(t.error.folderEmpty);
+          else void handleFilesSelected(files);
+        });
       }}
     >
       {/* Hidden input of the document panel: PDFs opened here always become documents */}
