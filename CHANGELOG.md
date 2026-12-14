@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## [1.42.0] - 2026-12-14
+
+### Added
+- Cloud files are cached: a Google Drive file (or folder entry) that is unchanged since the last download opens from the browser, also in another tab, without downloading it again. A changed file is downloaded again and replaces the old copy, so there is never more than one version. Other providers have no cheap version marker and are downloaded each time.
+- Files opened from a cloud link expire after 7 days (local files after 30). The expiry runs at start-up and every few minutes.
+- Storage panel: lists the cloud files held in the browser with their size and expiry, lets you delete each one, and "Delete stored data" clears the cache too.
+
+### Changed
+- The download confirmation now says that the files are kept in the browser for 7 days and where to delete them.
+- The Storage figures refresh by themselves whenever a model is stored or removed (before, they were only current when the panel was opened).
+- Note: a cached cloud file and the copy saved with the tab each hold the bytes, so it takes about twice the file size.
+
 ## [1.41.4] - 2026-12-14
 
 ### Changed

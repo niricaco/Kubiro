@@ -9,6 +9,7 @@ import {
   type SessionRecord,
 } from './session';
 import { WORKSPACE_STATE_KEY } from './workspaceState';
+import { cloudExpired, cloudOriginAt, CLOUD_TTL_MS } from './cloudOrigin';
 
 /** Marks stored files that belong to the document panel (text PDFs), not to the 3D workspace. */
 export const DOC_FILE_PREFIX = 'doc::';
@@ -20,6 +21,8 @@ export interface SavedWorkspaceModel {
   fileName: string;
   buffer: Uint8Array;
   addedAt: number;
+  /** Set when the file came from a cloud link: when it was downloaded. Such models expire after 7 days. */
+  cloudAt?: number;
 }
 
 // The workspace mode is per tab (sessionStorage). Until the pre-session data is claimed, the old
@@ -27,7 +30,7 @@ export interface SavedWorkspaceModel {
 const MODE_SESSION_KEY = 'kubiro_workspace_mode_s';
 const MODE_LEGACY_KEY = 'kubiro_workspace_mode';
 const DB_NAME = 'kubiro_workspace_db';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 // v2 stores: shared by all tabs, kept only so old data can be moved into the first tab's session
 const LEGACY_MODELS = 'user_models';
 export const LEGACY_VIEWPOINTS = 'viewpoints';
@@ -35,6 +38,8 @@ export const LEGACY_VIEWPOINTS = 'viewpoints';
 export const MODEL_STORE = 'models_s';
 export const VIEWPOINT_STORE = 'viewpoints_s';
 export const SESSION_STORE = 'sessions';
+/** Downloaded cloud files, shared by all tabs, keyed by provider + file id. */
+export const CLOUD_STORE = 'cloud_cache';
 export const VIEWPOINT_STORE_NAME = VIEWPOINT_STORE;
 /** Saved viewpoints are shared by all tabs and never removed with a session. */
 export const GLOBAL_VIEWPOINTS = 'global';
@@ -103,11 +108,19 @@ async function initSessionData(db: IDBDatabase): Promise<void> {
   await copySession(db, getDuplicatedFrom(), sid);
   await mergeViewpointsToGlobal(db);
   await cleanupOrphans(db, sid);
+  await purgeExpiredCloud(db);
   if (isFreshTab()) await adoptLastClosedSession(db, sid);
   sessionReady = true;
   await touchSession(db, await ensureSession());
   window.setInterval(() => flushSessionMeta(), HEARTBEAT_MS);
-  window.setInterval(() => void withDb(async (d) => cleanupOrphans(d, await ensureSession())), CLEANUP_MS);
+  window.setInterval(
+    () =>
+      void withDb(async (d) => {
+        await cleanupOrphans(d, await ensureSession());
+        await purgeExpiredCloud(d);
+      }),
+    CLEANUP_MS,
+  );
 }
 
 let sessionReady = false;
@@ -289,6 +302,7 @@ function openWorkspaceDbRaw(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(MODEL_STORE)) db.createObjectStore(MODEL_STORE, { keyPath: ['sessionId', 'id'] });
       if (!db.objectStoreNames.contains(VIEWPOINT_STORE)) db.createObjectStore(VIEWPOINT_STORE, { keyPath: ['sessionId', 'id'] });
       if (!db.objectStoreNames.contains(SESSION_STORE)) db.createObjectStore(SESSION_STORE, { keyPath: 'sessionId' });
+      if (!db.objectStoreNames.contains(CLOUD_STORE)) db.createObjectStore(CLOUD_STORE, { keyPath: 'key' });
     };
     req.onblocked = () => reject(new Error('IndexedDB upgrade blocked by another open tab'));
     req.onsuccess = () => {
@@ -313,10 +327,12 @@ export async function saveWorkspaceModels(
     const store = tx.objectStore(MODEL_STORE);
     if (replaceExisting) store.delete(sessionRange(sid));
     for (const entry of entries) {
-      store.put({ sessionId: sid, id: entry.id, fileName: entry.fileName, buffer: entry.buffer, addedAt: entry.addedAt });
+      const cloudAt = entry.cloudAt ?? cloudOriginAt(entry.fileName);
+      store.put({ sessionId: sid, id: entry.id, fileName: entry.fileName, buffer: entry.buffer, addedAt: entry.addedAt, ...(cloudAt ? { cloudAt } : {}) });
     }
     await done(tx);
     db.close();
+    notifyStorageChanged();
     return true;
   } catch {
     // Ignore quota / private-browsing IndexedDB restrictions gracefully
@@ -330,14 +346,18 @@ export async function loadSavedWorkspaceModels(): Promise<SavedWorkspaceModel[]>
     const db = await openWorkspaceDb();
     const raw = (await reqResult(
       db.transaction(MODEL_STORE, 'readonly').objectStore(MODEL_STORE).getAll(sessionRange(sid))
-    )) as Array<{ id: string; fileName: string; buffer: Uint8Array | ArrayBuffer; addedAt: number }>;
+    )) as Array<{ id: string; fileName: string; buffer: Uint8Array | ArrayBuffer; addedAt: number; cloudAt?: number }>;
     db.close();
+    const expired = raw.filter((m) => cloudExpired(m.cloudAt));
+    for (const m of expired) void removeSavedWorkspaceModel(m.id);
     return raw
+      .filter((m) => !cloudExpired(m.cloudAt))
       .map((item) => ({
         id: item.id,
         fileName: item.fileName,
         buffer: item.buffer instanceof Uint8Array ? item.buffer : new Uint8Array(item.buffer),
         addedAt: item.addedAt || 0,
+        ...(item.cloudAt ? { cloudAt: item.cloudAt } : {}),
       }))
       .sort((a, b) => a.addedAt - b.addedAt);
   } catch {
@@ -353,6 +373,7 @@ export async function removeSavedWorkspaceModel(id: string): Promise<void> {
     tx.objectStore(MODEL_STORE).delete([sid, id]);
     await done(tx);
     db.close();
+    notifyStorageChanged();
   } catch {
     // ignore
   }
@@ -373,6 +394,7 @@ export async function clearSavedWorkspaceModels(): Promise<void> {
     };
     await done(tx);
     db.close();
+    notifyStorageChanged();
   } catch {
     // ignore
   }
@@ -453,6 +475,7 @@ export async function getStorageInfo(): Promise<StorageInfo> {
     )) as SessionRecord[];
     const counts = await countByPrefix(db);
     for (const v of counts.values()) info.dataBytes += v.bytes;
+    info.dataBytes += (await listCloudCacheBytes(db));
     info.viewpoints = await reqResult(db.transaction(VIEWPOINT_STORE, 'readonly').objectStore(VIEWPOINT_STORE).count());
     db.close();
     const own = counts.get(sid);
@@ -503,13 +526,167 @@ export async function clearStoredData(): Promise<void> {
     const sid = await ensureSession();
     const db = await openWorkspaceDb();
     await cleanupOrphans(db, sid, 0);
-    const tx = db.transaction([MODEL_STORE, VIEWPOINT_STORE], 'readwrite');
+    const tx = db.transaction([MODEL_STORE, VIEWPOINT_STORE, CLOUD_STORE], 'readwrite');
+    tx.objectStore(CLOUD_STORE).clear();
     tx.objectStore(MODEL_STORE).delete(sessionRange(sid));
     tx.objectStore(VIEWPOINT_STORE).delete(sessionRange(GLOBAL_VIEWPOINTS));
     await done(tx);
     db.close();
     setWorkspaceMode('empty');
+    notifyStorageChanged();
   } catch {
     // ignore
   }
+}
+
+/** The storage panel listens to this to refresh its figures after anything was stored or removed. */
+export const STORAGE_CHANGED_EVENT = 'kubiro-storage-changed';
+export function notifyStorageChanged(): void {
+  try {
+    window.dispatchEvent(new Event(STORAGE_CHANGED_EVENT));
+  } catch {
+    // ignore
+  }
+}
+
+// ---- downloaded cloud files ----
+
+export interface CloudCacheRecord {
+  key: string;
+  fileName: string;
+  /** Provider version marker (Drive: md5Checksum, else modifiedTime + size). */
+  version: string;
+  buffer: Uint8Array;
+  cachedAt: number;
+  size: number;
+}
+
+export async function getCloudCached(key: string): Promise<CloudCacheRecord | null> {
+  try {
+    const db = await openWorkspaceDb();
+    const rec = (await reqResult(db.transaction(CLOUD_STORE, 'readonly').objectStore(CLOUD_STORE).get(key))) as CloudCacheRecord | undefined;
+    db.close();
+    if (!rec || cloudExpired(rec.cachedAt)) return null;
+    return { ...rec, buffer: rec.buffer instanceof Uint8Array ? rec.buffer : new Uint8Array(rec.buffer) };
+  } catch {
+    return null;
+  }
+}
+
+/** Stores (or overwrites) a downloaded file, so there is never more than one version of it. */
+export async function putCloudCached(rec: CloudCacheRecord): Promise<void> {
+  try {
+    const db = await openWorkspaceDb();
+    const tx = db.transaction(CLOUD_STORE, 'readwrite');
+    tx.objectStore(CLOUD_STORE).put(rec);
+    await done(tx);
+    db.close();
+    notifyStorageChanged();
+  } catch {
+    // quota or private mode: the file simply is not cached
+  }
+}
+
+/** Deletes cache entries and per-tab saved models of cloud origin that are older than 7 days. */
+export async function purgeExpiredCloud(db: IDBDatabase): Promise<void> {
+  try {
+    const tx = db.transaction([CLOUD_STORE, MODEL_STORE], 'readwrite');
+    const now = Date.now();
+    const sweep = (name: string, at: (v: Record<string, unknown>) => number | undefined) => {
+      const req = tx.objectStore(name).openCursor();
+      req.onsuccess = () => {
+        const c = req.result;
+        if (!c) return;
+        if (cloudExpired(at(c.value as Record<string, unknown>), now)) c.delete();
+        c.continue();
+      };
+    };
+    sweep(CLOUD_STORE, (v) => v.cachedAt as number | undefined);
+    sweep(MODEL_STORE, (v) => v.cloudAt as number | undefined);
+    await done(tx);
+    notifyStorageChanged();
+  } catch {
+    // best effort
+  }
+}
+
+export interface CloudStoredItem {
+  fileName: string;
+  /** Bytes held in the browser for this file (cache copy plus the copy saved with the tab, if any). */
+  bytes: number;
+  expiresAt: number;
+}
+
+/** Everything of cloud origin held in the browser, one row per file name, with its expiry. */
+export async function listCloudStored(): Promise<CloudStoredItem[]> {
+  const out = new Map<string, CloudStoredItem>();
+  const add = (name: string, bytes: number, at: number) => {
+    const e = out.get(name);
+    if (e) {
+      e.bytes += bytes;
+      e.expiresAt = Math.min(e.expiresAt, at + CLOUD_TTL_MS);
+    } else out.set(name, { fileName: name, bytes, expiresAt: at + CLOUD_TTL_MS });
+  };
+  try {
+    const db = await openWorkspaceDb();
+    const tx = db.transaction([CLOUD_STORE, MODEL_STORE], 'readonly');
+    const walk = (name: string, fn: (v: Record<string, unknown>) => void) =>
+      new Promise<void>((resolve) => {
+        const req = tx.objectStore(name).openCursor();
+        req.onsuccess = () => {
+          const c = req.result;
+          if (!c) return resolve();
+          fn(c.value as Record<string, unknown>);
+          c.continue();
+        };
+        req.onerror = () => resolve();
+      });
+    const len = (v: Record<string, unknown>) => (v.buffer as { byteLength?: number } | undefined)?.byteLength ?? 0;
+    await walk(CLOUD_STORE, (v) => add(String(v.fileName), len(v), Number(v.cachedAt)));
+    await walk(MODEL_STORE, (v) => {
+      if (typeof v.cloudAt === 'number') add(String(v.fileName), len(v), v.cloudAt);
+    });
+    db.close();
+  } catch {
+    // ignore
+  }
+  return [...out.values()].sort((a, b) => a.expiresAt - b.expiresAt);
+}
+
+/** Deletes a cloud file everywhere: the cache entry and the copies saved with any tab. */
+export async function deleteCloudStored(fileName: string): Promise<void> {
+  try {
+    const db = await openWorkspaceDb();
+    const tx = db.transaction([CLOUD_STORE, MODEL_STORE], 'readwrite');
+    for (const name of [CLOUD_STORE, MODEL_STORE]) {
+      const req = tx.objectStore(name).openCursor();
+      req.onsuccess = () => {
+        const c = req.result;
+        if (!c) return;
+        const v = c.value as { fileName?: string; cloudAt?: number };
+        if (v.fileName === fileName && (name === CLOUD_STORE || typeof v.cloudAt === 'number')) c.delete();
+        c.continue();
+      };
+    }
+    await done(tx);
+    db.close();
+    notifyStorageChanged();
+  } catch {
+    // ignore
+  }
+}
+
+async function listCloudCacheBytes(db: IDBDatabase): Promise<number> {
+  let total = 0;
+  await new Promise<void>((resolve) => {
+    const req = db.transaction(CLOUD_STORE, 'readonly').objectStore(CLOUD_STORE).openCursor();
+    req.onsuccess = () => {
+      const c = req.result;
+      if (!c) return resolve();
+      total += (c.value as { buffer?: { byteLength?: number } }).buffer?.byteLength ?? 0;
+      c.continue();
+    };
+    req.onerror = () => resolve();
+  });
+  return total;
 }

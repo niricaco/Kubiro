@@ -121,4 +121,32 @@ describe('fetchCloudFile', () => {
       }),
     ).rejects.toMatchObject({ code: 'isFolder', detail: ID });
   });
+  it('opens an unchanged Drive file from the cache and downloads a changed one again', async () => {
+    const entries = new Map<string, import('../../src/engine/cloudFetch').CloudCacheEntry>();
+    const cache = {
+      get: async (k: string) => entries.get(k) ?? null,
+      put: async (e: import('../../src/engine/cloudFetch').CloudCacheEntry) => void entries.set(e.key, e),
+    };
+    let downloads = 0;
+    const mk = (md5: string, content: string) =>
+      fakeFetch({
+        [`files/${ID}?fields`]: () => new Response(JSON.stringify({ name: 'a.stl', size: String(content.length), md5Checksum: md5 })),
+        [`files/${ID}?alt=media`]: () => {
+          downloads++;
+          return new Response(content);
+        },
+      });
+    const f1 = await fetchCloudFile(drive, { googleApiKey: 'k', cache, fetchImpl: mk('m1', 'solid a\nendsolid a') });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(downloads).toBe(1);
+    expect(entries.get(`drive:${ID}`)?.version).toBe('m1');
+    const f2 = await fetchCloudFile(drive, { googleApiKey: 'k', cache, fetchImpl: mk('m1', 'solid a\nendsolid a') });
+    expect(downloads).toBe(1);
+    expect(f2.name).toBe(f1.name);
+    await fetchCloudFile(drive, { googleApiKey: 'k', cache, fetchImpl: mk('m2', 'solid b\nendsolid b') });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(downloads).toBe(2);
+    expect(entries.size).toBe(1);
+    expect(entries.get(`drive:${ID}`)?.version).toBe('m2');
+  });
 });

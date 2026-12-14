@@ -7,6 +7,7 @@ import {
   SUPPORTED_NAME_RE,
   type CloudSource,
 } from '../utils/cloudLink';
+import { markCloudOrigin } from '../utils/cloudOrigin';
 
 /** Above this size the user is asked before the download starts; above the hard limit it is refused. */
 export const CONFIRM_BYTES = 100 * 1024 * 1024;
@@ -61,6 +62,19 @@ export async function googleApiError(res: Response): Promise<CloudError> {
   return new CloudError('blocked', detail);
 }
 
+export interface CloudCacheEntry {
+  key: string;
+  fileName: string;
+  version: string;
+  buffer: Uint8Array;
+  cachedAt: number;
+  size: number;
+}
+export interface CloudCacheApi {
+  get: (key: string) => Promise<CloudCacheEntry | null>;
+  put: (entry: CloudCacheEntry) => Promise<void>;
+}
+
 export interface CloudFetchOptions {
   googleApiKey?: string | null;
   onProgress?: (name: string, loaded: number, total: number | null) => void;
@@ -68,11 +82,16 @@ export interface CloudFetchOptions {
   confirmLarge?: (name: string, bytes: number) => Promise<boolean>;
   signal?: AbortSignal;
   /** Name and size already known (from a folder listing): skips the metadata request. */
-  known?: { name: string; size: number | null };
+  known?: { name: string; size: number | null; version?: string };
+  /** Cache of downloaded files (Drive only: it is the one provider with a cheap version marker). */
+  cache?: CloudCacheApi;
   fetchImpl?: typeof fetch;
 }
 
 interface Resolved {
+  /** Cache key and provider version of the file, when the provider has them. */
+  cacheKey?: string;
+  version?: string;
   url: string;
   name: string | null;
   size: number | null;
@@ -88,21 +107,25 @@ async function resolveSource(src: CloudSource, o: CloudFetchOptions, f: typeof f
         url: `https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true&key=${key}`,
         name: o.known.name,
         size: o.known.size,
+        cacheKey: `drive:${src.driveId}`,
+        version: o.known.version,
       };
     }
     let meta: Response;
     try {
-      meta = await f(`https://www.googleapis.com/drive/v3/files/${id}?fields=name,size,mimeType&supportsAllDrives=true&key=${key}`, { signal: o.signal });
+      meta = await f(`https://www.googleapis.com/drive/v3/files/${id}?fields=name,size,mimeType,modifiedTime,md5Checksum&supportsAllDrives=true&key=${key}`, { signal: o.signal });
     } catch {
       throw new CloudError('network');
     }
     if (!meta.ok) throw await googleApiError(meta);
-    const j = (await meta.json()) as { name?: string; size?: string; mimeType?: string };
+    const j = (await meta.json()) as { name?: string; size?: string; mimeType?: string; modifiedTime?: string; md5Checksum?: string };
     if (j.mimeType === 'application/vnd.google-apps.folder') throw new CloudError('isFolder', decodeURIComponent(id));
     return {
       url: `https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true&key=${key}`,
       name: j.name ?? null,
       size: j.size ? Number(j.size) : null,
+      cacheKey: `drive:${src.driveId}`,
+      version: j.md5Checksum ?? (j.modifiedTime ? `${j.modifiedTime}|${j.size ?? ''}` : undefined),
     };
   }
   if (src.provider === 'dropbox') {
@@ -132,6 +155,14 @@ async function resolveSource(src: CloudSource, o: CloudFetchOptions, f: typeof f
 export async function fetchCloudFile(src: CloudSource, o: CloudFetchOptions = {}): Promise<File> {
   const f = o.fetchImpl ?? fetch.bind(globalThis);
   const r = await resolveSource(src, o, f);
+  if (o.cache && r.cacheKey && r.version) {
+    const hit = await o.cache.get(r.cacheKey).catch(() => null);
+    if (hit && hit.version === r.version) {
+      markCloudOrigin(hit.fileName, hit.cachedAt);
+      o.onProgress?.(hit.fileName, hit.size, hit.size);
+      return new File([hit.buffer as BlobPart], hit.fileName);
+    }
+  }
   if (r.size !== null && r.size > MAX_BYTES) throw new CloudError('tooBig');
   const label = r.name ?? 'file';
   if (r.size !== null && r.size > CONFIRM_BYTES && o.confirmLarge && !(await o.confirmLarge(label, r.size))) throw new CloudError('cancelled');
@@ -196,13 +227,24 @@ export async function fetchCloudFile(src: CloudSource, o: CloudFetchOptions = {}
   // an HTML page here means a login or "can't scan for viruses" page, not the file
   if (/^\s*<(!doctype html|html)/i.test(new TextDecoder().decode(head.slice(0, 64)))) throw new CloudError('notPublic');
   name = resolveFileName(name, head);
-  return new File(chunks as BlobPart[], name);
+  const file = new File(chunks as BlobPart[], name);
+  const now = Date.now();
+  markCloudOrigin(name, now);
+  if (o.cache && r.cacheKey && r.version) {
+    // one entry per file: a changed file overwrites the old version
+    void file
+      .arrayBuffer()
+      .then((ab) => o.cache?.put({ key: r.cacheKey as string, fileName: name as string, version: r.version as string, buffer: new Uint8Array(ab), cachedAt: now, size: ab.byteLength }))
+      .catch(() => undefined);
+  }
+  return file;
 }
 
 export interface DriveFolderEntry {
   id: string;
   name: string;
   size: number | null;
+  version?: string;
 }
 export interface DriveFolderListing {
   files: DriveFolderEntry[];
@@ -229,7 +271,7 @@ export async function listDriveFolder(
     let r: Response;
     try {
       r = await f(
-        `https://www.googleapis.com/drive/v3/files?q=${q}&pageSize=200&orderBy=name&fields=nextPageToken,files(id,name,mimeType,size)` +
+        `https://www.googleapis.com/drive/v3/files?q=${q}&pageSize=200&orderBy=name&fields=nextPageToken,files(id,name,mimeType,size,modifiedTime,md5Checksum)` +
           `&supportsAllDrives=true&includeItemsFromAllDrives=true&key=${encodeURIComponent(o.googleApiKey)}` +
           (pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''),
         { signal: o.signal },
@@ -238,7 +280,7 @@ export async function listDriveFolder(
       throw new CloudError('network');
     }
     if (!r.ok) throw await googleApiError(r);
-    const j = (await r.json()) as { nextPageToken?: string; files?: { id: string; name: string; mimeType?: string; size?: string }[] };
+    const j = (await r.json()) as { nextPageToken?: string; files?: { id: string; name: string; mimeType?: string; size?: string; modifiedTime?: string; md5Checksum?: string }[] };
     for (const e of j.files ?? []) {
       const mime = e.mimeType ?? '';
       if (mime === 'application/vnd.google-apps.folder') out.skipped.push({ name: e.name, reason: 'folder' });
@@ -247,7 +289,7 @@ export async function listDriveFolder(
       else if (out.files.length >= MAX_FOLDER_FILES) out.skipped.push({ name: e.name, reason: 'limit' });
       else {
         const size = e.size ? Number(e.size) : null;
-        out.files.push({ id: e.id, name: e.name, size });
+        out.files.push({ id: e.id, name: e.name, size, version: e.md5Checksum ?? (e.modifiedTime ? `${e.modifiedTime}|${e.size ?? ''}` : undefined) });
         out.totalBytes += size ?? 0;
       }
     }

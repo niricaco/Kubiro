@@ -627,6 +627,23 @@ test("storage panel shows usage and can delete stored data", async ({
   await expect(page.getByTestId("storage-panel")).toContainText("0 ×");
 });
 
+test("cloud-opened files are listed in Storage with an expiry, can be deleted one by one, and the figures refresh", async ({ page }) => {
+  const fs = await import("node:fs");
+  const body = fs.readFileSync("tests/fixtures/box.stl");
+  await page.route("https://files.example.com/**", (route) =>
+    route.fulfill({ status: 200, body, headers: { "access-control-allow-origin": "*", "content-type": "model/stl" } }),
+  );
+  page.on("dialog", (d) => void d.accept());
+  await page.goto("/?open=" + encodeURIComponent("https://files.example.com/shared/box.stl"));
+  await expect(page.getByText("box.stl").first()).toBeVisible({ timeout: 30_000 });
+  await page.getByText("Storage", { exact: true }).click();
+  // no manual refresh: the entry appears once the model has been stored
+  await expect(page.getByTestId("cloud-stored-item")).toContainText("box.stl", { timeout: 15_000 });
+  await expect(page.getByTestId("cloud-stored-item")).toContainText("expires");
+  await page.getByTestId("cloud-stored-delete").click();
+  await expect(page.getByTestId("cloud-stored-item")).toHaveCount(0);
+});
+
 test("pre-session saved models move into the first tab session", async ({
   page,
 }) => {

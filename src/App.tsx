@@ -62,6 +62,8 @@ import {
   DOC_FILE_PREFIX,
   getWorkspaceMode,
   loadSavedWorkspaceModels,
+  getCloudCached,
+  putCloudCached,
   removeSavedWorkspaceModel,
   saveWorkspaceModels,
   setWorkspaceMode,
@@ -959,6 +961,7 @@ export default function App() {
 
   // Open files from public cloud links (?open=<link> or the Cloud link dialog). The file is downloaded into this
   // browser and goes through the same loading as a local file; nothing is uploaded anywhere.
+  const cloudCache = { get: getCloudCached, put: putCloudCached };
   const openCloudLinks = async (links: string[]) => {
     const files: File[] = [];
     const folderNotes: string[] = [];
@@ -1000,7 +1003,8 @@ export default function App() {
                   { provider: 'drive', url: src.url, driveId: e.id },
                   {
                     googleApiKey,
-                    known: { name: e.name, size: e.size },
+                    known: { name: e.name, size: e.size, version: e.version },
+                    cache: cloudCache,
                     confirmLarge: async () => true, // the folder total was confirmed above
                     onProgress: (name, loaded, total) => setCloudProgress({ name: `${name} (${i + 1}/${listing.files.length})`, loaded, total }),
                   },
@@ -1032,6 +1036,7 @@ export default function App() {
       try {
         const file = await fetchCloudFile(src, {
           googleApiKey,
+          cache: cloudCache,
           onProgress: (name, loaded, total) => setCloudProgress({ name, loaded, total }),
           confirmLarge: async (name, bytes) => window.confirm(t.cloud.confirmBig.replace('{name}', name).replace('{size}', String(Math.round(bytes / 1048576)))),
         });

@@ -1,5 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { clearStoredData, deleteClosedSession, getStorageInfo, restoreClosedSession, type StorageInfo } from '../utils/modelStorage';
+import {
+  clearStoredData,
+  deleteClosedSession,
+  deleteCloudStored,
+  getStorageInfo,
+  listCloudStored,
+  restoreClosedSession,
+  STORAGE_CHANGED_EVENT,
+  type CloudStoredItem,
+  type StorageInfo,
+} from '../utils/modelStorage';
 import { useTranslation } from '../i18n/useTranslation';
 
 export function formatBytes(n: number): string {
@@ -13,12 +23,27 @@ export function formatBytes(n: number): string {
 export const StoragePanel: React.FC = () => {
   const { t } = useTranslation();
   const [info, setInfo] = useState<StorageInfo | null>(null);
+  const [cloud, setCloud] = useState<CloudStoredItem[]>([]);
   const [confirming, setConfirming] = useState(false);
 
   const refresh = useCallback(() => {
     void getStorageInfo().then(setInfo);
+    void listCloudStored().then(setCloud);
   }, []);
   useEffect(refresh, [refresh]);
+  // figures follow every store/remove, not only opening the panel
+  useEffect(() => {
+    let timer: number | undefined;
+    const onChange = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(refresh, 300);
+    };
+    window.addEventListener(STORAGE_CHANGED_EVENT, onChange);
+    return () => {
+      window.removeEventListener(STORAGE_CHANGED_EVENT, onChange);
+      window.clearTimeout(timer);
+    };
+  }, [refresh]);
 
   const clear = async () => {
     await clearStoredData();
@@ -46,6 +71,31 @@ export const StoragePanel: React.FC = () => {
             </div>
             <div>
               {t.storage.otherTabs}: {info.otherLive} · {t.storage.viewpoints}: {info.viewpoints}
+            </div>
+            <div className="space-y-1" data-testid="cloud-stored">
+              <div className="text-slate-400">{t.storage.cloudTitle}</div>
+              {cloud.length === 0 ? (
+                <div className="text-slate-500">{t.storage.cloudNone}</div>
+              ) : (
+                cloud.map((c) => (
+                  <div key={c.fileName} className="flex items-center justify-between gap-2 rounded bg-white/[0.04] px-2 py-1" data-testid="cloud-stored-item">
+                    <span className="truncate" title={c.fileName}>
+                      {c.fileName} · {formatBytes(c.bytes)} · {t.storage.cloudExpires.replace('{date}', new Date(c.expiresAt).toLocaleString())}
+                    </span>
+                    <button
+                      onClick={async () => {
+                        await deleteCloudStored(c.fileName);
+                        refresh();
+                      }}
+                      data-testid="cloud-stored-delete"
+                      className="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 shrink-0"
+                    >
+                      {t.storage.delete}
+                    </button>
+                  </div>
+                ))
+              )}
+              <p className="text-slate-500">{t.storage.cloudNote}</p>
             </div>
             {info.closed.length > 0 && (
               <div className="space-y-1" data-testid="closed-sessions">
