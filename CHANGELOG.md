@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.42.0] - 2026-12-14
+
+### Added
+- The share dialog has a ready-to-send message under the Kubiro link: subject and message, in the language of the link switch, with the link inserted. Each part has its own copy button, there is "Copy all" and "Open in email". The text is editable and the edited version is kept per language in this browser; "Reset to default" brings back the standard text.
+
 ## [1.41.4] - 2026-12-14
 
 ### Changed
