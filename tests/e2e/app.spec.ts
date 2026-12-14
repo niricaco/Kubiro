@@ -1159,6 +1159,34 @@ test("switching between orbit and walk and dragging causes no errors", async ({ 
   expect(errors).toEqual([]);
 });
 
+test("?open=<link> downloads a public file and shows it; blocked links give a clear message", async ({ page }) => {
+  const fs = await import("node:fs");
+  const body = fs.readFileSync("tests/fixtures/box.stl");
+  await page.route("https://files.example.com/**", (route) =>
+    route.fulfill({ status: 200, body, headers: { "access-control-allow-origin": "*", "content-type": "model/stl" } }),
+  );
+  await page.route("https://blocked.example.com/**", (route) => route.abort());
+  await page.goto("/?open=" + encodeURIComponent("https://files.example.com/shared/box.stl"));
+  await expect(page.getByText("box.stl").first()).toBeVisible({ timeout: 30_000 });
+  expect(page.url()).not.toContain("open=");
+  // a link the browser cannot fetch
+  await page.goto("/?open=" + encodeURIComponent("https://blocked.example.com/x.ifc"));
+  await expect(page.getByText(/did not allow the browser/)).toBeVisible({ timeout: 15_000 });
+});
+
+test("cloud link dialog builds a Kubiro link and warns when Drive has no key", async ({ page }) => {
+  await page.getByTestId("cloud-button").click();
+  const id = "1AbCdEfGhIjKlMnOpQrStUvWxYz_-0123";
+  await page.getByTestId("cloud-share-input").fill(`https://drive.google.com/file/d/${id}/view?usp=sharing`);
+  const link = await page.getByTestId("cloud-kubiro-link").inputValue();
+  expect(link).toContain("?open=");
+  expect(decodeURIComponent(link.split("?open=")[1])).toBe(`https://drive.google.com/file/d/${id}/view?usp=sharing`);
+  await page.getByTestId("cloud-open-input").fill(`https://drive.google.com/open?id=${id}`);
+  await expect(page.getByText(/no Google Drive key/)).toBeVisible();
+  await page.getByTestId("cloud-share-input").fill("javascript:alert(1)");
+  await expect(page.getByText("This is not a valid http(s) link.").first()).toBeVisible();
+});
+
 test("measuring still finds drawing lines after zooming in a lot (pick radius follows the drawing depth)", async ({
   page,
 }) => {

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.39.0] - 2026-12-14
+
+### Added
+- Open from a cloud link: `?open=<link>` downloads a publicly shared file (Google Drive with an API key, Dropbox, OneDrive, or any CORS-enabled URL) into the browser and opens it like a local file, with a progress bar, clear errors and a confirmation above 100 MB. A cloud button in the header opens a dialog to open such a link or to build the Kubiro link to send. The file is never uploaded anywhere.
+
 ## [1.38.4] - 2026-12-13
 
 ### Fixed

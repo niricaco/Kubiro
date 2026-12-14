@@ -1,0 +1,95 @@
+import { useMemo, useState } from 'react';
+import { Cloud, Copy, X } from 'lucide-react';
+import { buildOpenLink, parseCloudLink } from '../utils/cloudLink';
+import { useTranslation } from '../i18n/useTranslation';
+
+interface Props {
+  open: boolean;
+  onClose: () => void;
+  onOpenLink: (url: string) => void;
+  /** Link of this app without query or hash. */
+  baseUrl: string;
+  hasDriveKey: boolean;
+  onCopied: (text: string) => void;
+}
+
+/** Open a file from a public cloud link, or turn such a link into a Kubiro link to send around. */
+export function CloudLinkDialog({ open, onClose, onOpenLink, baseUrl, hasDriveKey, onCopied }: Props) {
+  const { t } = useTranslation();
+  const [openUrl, setOpenUrl] = useState('');
+  const [shareUrl, setShareUrl] = useState('');
+  const openSrc = useMemo(() => (openUrl.trim() ? parseCloudLink(openUrl) : null), [openUrl]);
+  const shareSrc = useMemo(() => (shareUrl.trim() ? parseCloudLink(shareUrl) : null), [shareUrl]);
+  const kubiroLink = shareSrc ? buildOpenLink(baseUrl, [shareSrc.url]) : '';
+  if (!open) return null;
+  const input =
+    'w-full bg-white/[0.04] border border-white/10 rounded-lg px-2.5 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500/60';
+  return (
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4" onClick={onClose} data-testid="cloud-dialog">
+      <div className="w-full max-w-lg rounded-2xl bg-[#11151c] border border-white/10 shadow-2xl p-5 space-y-5" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
+            <Cloud className="w-4 h-4 text-sky-400" />
+            {t.cloud.title}
+          </h2>
+          <button onClick={onClose} aria-label="Close" className="p-1 rounded text-slate-400 hover:text-white">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <section className="space-y-2">
+          <h3 className="text-xs font-semibold text-slate-200">{t.cloud.openTitle}</h3>
+          <p className="text-[11px] text-slate-400">{t.cloud.openHelp}</p>
+          <div className="flex gap-2">
+            <input value={openUrl} onChange={(e) => setOpenUrl(e.target.value)} placeholder={t.cloud.placeholder} className={input} data-testid="cloud-open-input" />
+            <button
+              disabled={!openSrc}
+              onClick={() => {
+                if (!openSrc) return;
+                onOpenLink(openSrc.url);
+                onClose();
+              }}
+              data-testid="cloud-open-go"
+              className="px-3 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 disabled:opacity-40 text-white text-xs font-medium whitespace-nowrap"
+            >
+              {t.cloud.openAction}
+            </button>
+          </div>
+          {openUrl.trim() && !openSrc && <p className="text-[11px] text-red-400">{t.cloud.invalid}</p>}
+          {openSrc?.provider === 'drive' && !hasDriveKey && <p className="text-[11px] text-amber-400">{t.cloud.noKey}</p>}
+        </section>
+
+        <section className="space-y-2 border-t border-white/[0.08] pt-4">
+          <h3 className="text-xs font-semibold text-slate-200">{t.cloud.shareTitle}</h3>
+          <p className="text-[11px] text-slate-400">{t.cloud.shareHelp}</p>
+          <input value={shareUrl} onChange={(e) => setShareUrl(e.target.value)} placeholder={t.cloud.placeholder} className={input} data-testid="cloud-share-input" />
+          {shareUrl.trim() && !shareSrc && <p className="text-[11px] text-red-400">{t.cloud.invalid}</p>}
+          {kubiroLink && (
+            <div className="space-y-1.5">
+              <label className="text-[11px] text-slate-400">{t.cloud.kubiroLink}</label>
+              <div className="flex gap-2">
+                <input readOnly value={kubiroLink} onFocus={(e) => e.currentTarget.select()} className={input} data-testid="cloud-kubiro-link" />
+                <button
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(kubiroLink);
+                      onCopied(t.cloud.copied);
+                    } catch {
+                      /* the link stays selectable in the field */
+                    }
+                  }}
+                  data-testid="cloud-copy"
+                  className="px-3 py-2 rounded-lg bg-white/[0.08] hover:bg-white/[0.16] text-slate-100 text-xs font-medium flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  {t.cloud.copy}
+                </button>
+              </div>
+            </div>
+          )}
+          <p className="text-[11px] text-slate-500">{t.cloud.shareNote}</p>
+        </section>
+      </div>
+    </div>
+  );
+}

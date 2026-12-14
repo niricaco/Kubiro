@@ -18,5 +18,17 @@ export function parseSupportUrl(raw: unknown): string | null {
   }
 }
 
+/**
+ * VITE_GOOGLE_API_KEY  Browser key for the Google Drive API (restricted to the Drive API and to this site's
+ *                      HTTP referrer). Needed only to open publicly shared Drive files via ?open=<link>.
+ */
+export function parseApiKey(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const v = raw.trim();
+  return /^[A-Za-z0-9_-]{20,80}$/.test(v) ? v : null;
+}
+
+export const googleApiKey: string | null = parseApiKey(import.meta.env.VITE_GOOGLE_API_KEY);
+
 export const supportUrl: string | null =
   parseSupportUrl(import.meta.env.VITE_SUPPORT_URL) ?? DEFAULT_SUPPORT_URL;

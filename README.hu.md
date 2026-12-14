@@ -57,6 +57,15 @@ A kész indítófájlok a **[GitHub Releases](https://github.com/niricaco/Kubiro
 
 ---
 
+## Fájl megnyitása felhő-linkről
+
+Fájl helyett linket küldhetsz: `https://<ez az oldal>/?open=<nyilvános fájl linkje>` a fájlt a megnyitó böngészőjébe tölti és azonnal megjeleníti. Nem kell telepíteni semmit, a fájl sehova nincs feltöltve.
+A fejléc felhő gombjával egy Google Drive, Dropbox vagy OneDrive linkből ilyen Kubiro linket készíthetsz (a fájlnak "Bárki, akinek van linkje" megosztásúnak kell lennie).
+
+- **Google Drive** fordításkor böngészős API-kulcsot kér (`VITE_GOOGLE_API_KEY`, a deploy workflow a `GOOGLE_API_KEY` repository változót használja). Google Cloud Console: *Google Drive API* engedélyezése, API-kulcs létrehozása, korlátozás a *Google Drive API*-ra és az oldal HTTP referrerére (pl. `nev.github.io/*`).
+- A **Dropbox** és **OneDrive** linkeket közvetlen letöltéssé alakítjuk; hogy a böngésző letöltheti-e, a szolgáltató CORS-szabályától függ. Ha tiltja, a Kubiro szól; ilyenkor nyisd meg a gépedről, vagy oszd meg Drive-on.
+- Bármely közvetlen link működik, ha a szerver küld CORS fejléceket. 100 MB fölött megerősítést kér, a határ 1,5 GB.
+
 ## Támogatott formátumok
 
 Minden **helyben, a böngészőben** fut (semmi sem töltődik fel). A nehéz értelmezők csak az adott fájl megnyitásakor töltődnek be.

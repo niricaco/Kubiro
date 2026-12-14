@@ -9,11 +9,14 @@ import { viewerToFile } from './utils/coords';
 import { decodeSharedView, encodeSharedView, type SharedView } from './utils/viewLink';
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Box, Camera, Table2, MapPin, FilePlus2, Grid3x3, Keyboard, PanelLeftOpen, Square, WifiOff, X } from 'lucide-react';
+import { Box, Camera, Cloud, Table2, MapPin, FilePlus2, Grid3x3, Keyboard, PanelLeftOpen, Square, WifiOff, X } from 'lucide-react';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { BimViewport, CameraCommand, formatDistance } from './components/BimViewport';
 import { BottomDock } from './components/BottomDock';
-import { supportUrl } from './config';
+import { supportUrl, googleApiKey } from './config';
+import { CloudLinkDialog } from './components/CloudLinkDialog';
+import { fetchCloudFile, CloudError } from './engine/cloudFetch';
+import { parseCloudLink, readOpenParams } from './utils/cloudLink';
 import { buildLabel } from './buildInfo';
 import { readWorkspaceState, writeWorkspaceState, type WorkspaceState } from './utils/workspaceState';
 import { readEdgesSetting, writeEdgesSetting } from './utils/edgesSetting';
@@ -145,6 +148,10 @@ export default function App() {
   const [treeOpen, setTreeOpen] = useState<Set<string>>(() => new Set());
   const [dockCollapsed, setDockCollapsed] = useState(initialStateRef.current?.dockCollapsed ?? false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [cloudOpen, setCloudOpen] = useState(false);
+  // kept apart from errorMsg: the start-up load of the workspace clears errorMsg, which would swallow a fast failure
+  const [cloudError, setCloudError] = useState<string | null>(null);
+  const [cloudProgress, setCloudProgress] = useState<{ name: string; loaded: number; total: number | null } | null>(null);
 
   // Navigation & Viewport tools
   const [navMode, setNavMode] = useState<NavMode>(initialStateRef.current?.navMode ?? 'orbit');
@@ -950,8 +957,47 @@ export default function App() {
     };
   }, [scheduleStateSave, saveStateNow]);
 
+  // Open files from public cloud links (?open=<link> or the Cloud link dialog). The file is downloaded into this
+  // browser and goes through the same loading as a local file; nothing is uploaded anywhere.
+  const openCloudLinks = async (links: string[]) => {
+    const files: File[] = [];
+    for (const link of links) {
+      const src = parseCloudLink(link);
+      if (!src) {
+        setCloudError(t.cloud.invalid);
+        continue;
+      }
+      try {
+        const file = await fetchCloudFile(src, {
+          googleApiKey,
+          onProgress: (name, loaded, total) => setCloudProgress({ name, loaded, total }),
+          confirmLarge: async (name, bytes) => window.confirm(t.cloud.confirmBig.replace('{name}', name).replace('{size}', String(Math.round(bytes / 1048576)))),
+        });
+        files.push(file);
+      } catch (e) {
+        const code = e instanceof CloudError ? e.code : 'network';
+        setCloudError(t.cloud[code === 'badLink' ? 'invalid' : code]);
+      } finally {
+        setCloudProgress(null);
+      }
+    }
+    if (files.length > 0) await handleFilesSelected(files);
+  };
+  const openCloudLinksRef = useRef(openCloudLinks);
+  openCloudLinksRef.current = openCloudLinks;
+  useEffect(() => {
+    const links = readOpenParams(window.location.search);
+    if (links.length === 0) return;
+    // drop ?open from the address so a reload restores the workspace instead of downloading again
+    const url = new URL(window.location.href);
+    url.searchParams.delete('open');
+    history.replaceState(null, '', url.pathname + url.search + url.hash);
+    void openCloudLinksRef.current(links);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleFilesSelected = useCallback(
-    async (fileList: FileList | null) => {
+    async (fileList: FileList | File[] | null) => {
       if (!fileList || fileList.length === 0) return;
       const filesArray = Array.from(fileList);
 
@@ -2046,6 +2092,15 @@ export default function App() {
             </button>
           )}
           <button
+            onClick={() => setCloudOpen(true)}
+            className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-xs font-semibold text-slate-200 transition-colors shrink-0 flex items-center gap-1.5"
+            title={t.cloud.title}
+            aria-label={t.cloud.title}
+            data-testid="cloud-button"
+          >
+            <Cloud className="w-3.5 h-3.5" />
+          </button>
+          <button
             onClick={exportViewPng}
             className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-xs font-semibold text-slate-200 transition-colors shrink-0 flex items-center gap-1.5"
             title={t.viewport.exportPng}
@@ -2712,16 +2767,42 @@ export default function App() {
       )}
 
       {/* Error Toast */}
-      {errorMsg && (
+      {(errorMsg ?? cloudError) && (
         <div className="fixed top-16 right-5 z-40 px-4 py-2.5 rounded-lg bg-red-950 border border-red-500/40 text-xs text-red-100 flex items-center gap-3 shadow-xl">
-          <span>{errorMsg}</span>
-          <button onClick={() => setErrorMsg(null)} className="text-red-300 hover:text-white">
+          <span>{errorMsg ?? cloudError}</span>
+          <button onClick={() => { setErrorMsg(null); setCloudError(null); }} className="text-red-300 hover:text-white">
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
 
       {/* Help / Shortcuts Modal */}
+      <CloudLinkDialog
+        open={cloudOpen}
+        onClose={() => setCloudOpen(false)}
+        onOpenLink={(u) => void openCloudLinks([u])}
+        baseUrl={`${window.location.origin}${window.location.pathname}`}
+        hasDriveKey={!!googleApiKey}
+        onCopied={setInfoMsg}
+      />
+      {cloudProgress && (
+        <div
+          data-testid="cloud-progress"
+          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[60] w-72 rounded-xl bg-[#11151c]/95 border border-white/10 shadow-lg px-3 py-2.5 space-y-1.5"
+        >
+          <div className="text-[11px] text-slate-200 truncate">{t.cloud.downloading.replace('{name}', cloudProgress.name)}</div>
+          <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div
+              className="h-full bg-sky-500 transition-all"
+              style={{ width: cloudProgress.total ? `${Math.min(100, (cloudProgress.loaded / cloudProgress.total) * 100)}%` : '35%' }}
+            />
+          </div>
+          <div className="text-[10px] text-slate-500 tabular-nums">
+            {(cloudProgress.loaded / 1048576).toFixed(1)}
+            {cloudProgress.total ? ` / ${(cloudProgress.total / 1048576).toFixed(1)}` : ''} MB
+          </div>
+        </div>
+      )}
       {helpOpen && (
         <div
           className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"

@@ -57,6 +57,15 @@ Ready-to-run builds are available on the **[GitHub Releases](https://github.com/
 
 ---
 
+## Open a file from a cloud link
+
+Send a link instead of a file: `https://<this site>/?open=<link of a public file>` downloads the file into the viewer's browser and shows it at once. Nothing is installed and the file is never uploaded anywhere.
+Use the cloud button in the header to turn a Google Drive, Dropbox or OneDrive link into such a Kubiro link (the file must be shared as "Anyone with the link").
+
+- **Google Drive** needs a browser API key at build time (`VITE_GOOGLE_API_KEY`, a repository variable `GOOGLE_API_KEY` in the deploy workflow). Create it in Google Cloud Console: enable *Google Drive API*, create an API key, restrict it to the *Google Drive API* and to the HTTP referrer of your site (e.g. `yourname.github.io/*`).
+- **Dropbox** and **OneDrive** links are converted to direct downloads; whether a browser may fetch them depends on the provider's CORS policy. If a download is blocked, Kubiro says so; open the file from your computer or share it through Drive instead.
+- Any direct link works if the server sends CORS headers. Files over 100 MB ask for confirmation; the limit is 1.5 GB.
+
 ## Supported formats
 
 Everything is read **locally in your browser** (nothing is uploaded). Heavy parsers are loaded only when such a file is opened.
