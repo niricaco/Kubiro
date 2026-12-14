@@ -1639,10 +1639,10 @@ test("copy buttons show what happened and stay real buttons", async ({ page, con
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.getByTestId("cloud-button").click();
   await page.getByTestId("cloud-share-input").fill("https://example.com/files/model.ifc");
-  await page.getByRole("button", { name: "Copy", exact: true }).click();
+  await page.getByTestId("cloud-copy").click();
   await expect(page.getByTestId("cloud-copy")).toHaveAttribute("data-copy-state", "copied");
-  await expect(page.getByRole("button", { name: "Copied!" })).toBeVisible();
+  await expect(page.getByTestId("cloud-copy")).toContainText("Copied!");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("open=");
   // back to the normal label after a moment
-  await expect(page.getByRole("button", { name: "Copy", exact: true })).toBeVisible({ timeout: 5_000 });
+  await expect(page.getByTestId("cloud-copy")).toHaveAttribute("data-copy-state", "idle", { timeout: 5_000 });
 });

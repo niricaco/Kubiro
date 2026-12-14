@@ -2111,8 +2111,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             lastHitDepth = depth;
           }
         } else {
-          ensureTargetDepth(camera.getWorldDirection(new THREE.Vector3()), camera.position.distanceTo(controls.target));
-          retargetToContent(e);
+          ensureTargetDepth(camera.getWorldDirection(new THREE.Vector3()), camera.position.distanceTo(controls.target), e.clientX, e.clientY, true);
         }
       }
       if (e.pointerType === 'touch') {
@@ -2587,18 +2586,47 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         }
         return true;
       }
-      ensureTargetDepth(fwd, dist);
+      ensureTargetDepth(fwd, dist, me.clientX, me.clientY);
       return false;
     };
-    // Nothing under the pointer (empty background): zoom and pan speed must not collapse. Keep the target at least as
-    // far as the last surface that was hit, and never nearer than a small share of the model size.
-    const ensureTargetDepth = (fwd: THREE.Vector3, dist: number) => {
+    // Nothing under the pointer (empty ground or background): zoom and pan speed must be the same as over the model.
+    // The depth is taken from the ground under the cursor (plane at the lowest point of the content), else from the
+    // content box under the ray, else from the box centre, else from the last surface that was hit.
+    const emptyDepth = (clientX: number, clientY: number, fwd: THREE.Vector3): number | null => {
+      const box = new THREE.Box3();
+      for (const m of stateRef.current.models) {
+        if (m.visible && !m.worldBox.isEmpty()) box.union(sheetBoxOf(m));
+      }
+      if (box.isEmpty()) return lastHitDepth > 0 ? lastHitDepth : null;
+      const rect = renderer.domElement.getBoundingClientRect();
+      const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+      const rc = new THREE.Raycaster();
+      rc.setFromCamera(ndc, camera);
+      const diag = box.getSize(new THREE.Vector3()).length();
+      const depthOf = (pt: THREE.Vector3 | null) => (pt ? pt.clone().sub(camera.position).dot(fwd) : NaN);
+      const ground = depthOf(rc.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -box.min.y), new THREE.Vector3()));
+      if (ground > camera.near && ground < diag * 6) return ground;
+      const inBox = depthOf(rc.ray.intersectBox(box, new THREE.Vector3()));
+      if (inBox > camera.near) return inBox;
+      const centre = depthOf(box.getCenter(new THREE.Vector3()));
+      if (centre > camera.near) return centre;
+      return lastHitDepth > 0 ? lastHitDepth : null;
+    };
+    const ensureTargetDepth = (fwd: THREE.Vector3, dist: number, clientX?: number, clientY?: number, force = false) => {
+      // never nearer than a small share of the model size or half the last surface depth: speed must not collapse
       let floor = 0;
       for (const m of stateRef.current.models) {
         if (m.visible && !m.worldBox.isEmpty()) floor = Math.max(floor, m.worldBox.getSize(new THREE.Vector3()).length() * 0.02);
       }
       floor = Math.max(floor, lastHitDepth * 0.5);
-      if (dist < floor) controls.target.copy(camera.position).addScaledVector(fwd, floor);
+      const found = clientX === undefined || clientY === undefined ? null : emptyDepth(clientX, clientY, fwd);
+      if (found === null) {
+        if (dist < floor) controls.target.copy(camera.position).addScaledVector(fwd, floor);
+        return;
+      }
+      const depth = Math.max(found, floor);
+      // wheel: only ever push the target farther (a near ground point must not make zoom-out crawl); pan: exact
+      if (force || depth > dist * 1.25) controls.target.copy(camera.position).addScaledVector(fwd, depth);
     };
     const retargetToContent = (ev: Event) => {
       if (stateRef.current.navMode === 'walk') return;

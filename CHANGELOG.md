@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.43.1] - 2026-12-14
+
+### Fixed
+- Zoom and pan feel the same over empty ground as over the model: when the cursor is not on geometry, the depth now comes from the ground plane under the cursor (else the content box, else the last surface hit) instead of a short default, so a right-drag or wheel step beside the model moves as much as on it. All formats.
+
 ## [1.43.0] - 2026-12-14
 
 ### Added
