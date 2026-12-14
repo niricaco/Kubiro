@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.40.1] - 2026-12-14
+
+### Fixed
+- The language choice is stored under a new key, so the value written on every visit by earlier versions no longer makes a `?lang=` link ineffective. The old key is removed on startup.
+
 ## [1.40.0] - 2026-12-14
 
 ### Added

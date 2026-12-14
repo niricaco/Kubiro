@@ -4,7 +4,10 @@
  */
 export type LangCode = 'en' | 'hu';
 
-export const LANG_STORAGE_KEY = 'kubiro_lang';
+/** Only explicit picks in the app are stored here. */
+export const LANG_STORAGE_KEY = 'kubiro_lang_user';
+/** Written on every visit by 1.39 and earlier, so it cannot tell a real pick from the default. Removed on startup. */
+export const LEGACY_LANG_KEY = 'kubiro_lang';
 
 export function parseLang(value: string | null | undefined): LangCode | null {
   return value === 'en' || value === 'hu' ? value : null;
@@ -31,6 +34,14 @@ export function readStoredLanguage(): LangCode | null {
 }
 
 /** Called only for an explicit choice in the app, never for the default or for a `?lang=` link. */
+export function removeLegacyLanguage(): void {
+  try {
+    localStorage.removeItem(LEGACY_LANG_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 export function storeLanguage(lang: LangCode): void {
   try {
     localStorage.setItem(LANG_STORAGE_KEY, lang);

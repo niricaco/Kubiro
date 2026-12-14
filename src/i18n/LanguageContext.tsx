@@ -1,11 +1,12 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { en } from './en';
 import { hu } from './hu';
-import { readLangParam, readStoredLanguage, resolveInitialLanguage, storeLanguage, type LangCode } from './initialLanguage';
+import { readLangParam, readStoredLanguage, removeLegacyLanguage, resolveInitialLanguage, storeLanguage, type LangCode } from './initialLanguage';
 
 export type Language = LangCode;
 
 export function getInitialLanguage(): Language {
+  removeLegacyLanguage();
   const search = typeof window !== 'undefined' ? window.location.search : '';
   return resolveInitialLanguage(readStoredLanguage(), readLangParam(search));
 }
