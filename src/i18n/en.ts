@@ -340,6 +340,7 @@ export const en = {
     exportCsv: 'Export CSV',
     clashResults: 'Clash Results',
     noClashesRun: "Click 'Run Clash Detection' to find geometric intersections.",
+    clashShowMore: "Show {n} more ({left} left)",
     noClashesFound: 'No clashes found with current settings!',
     measureTitle: '3D Point-to-Point Measurements',
     unitSystem: 'Units:',

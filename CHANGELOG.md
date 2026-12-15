@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.46.8] - 2026-12-15
+
+### Fixed
+- Viewport froze for seconds after a big clash run. A browser trace showed the cause: a browser extension (password-manager autofill) rescanned the page for about 3 s on every change, because the clash list put hundreds of dropdowns into the page. The list now shows 60 rows at a time ("Show more" for the rest) and the per-row dropdown became a small button that cycles Open → Fix → Approved.
+
 ## [1.46.7] - 2026-12-15
 
 ### Fixed

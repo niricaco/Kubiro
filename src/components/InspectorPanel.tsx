@@ -220,6 +220,8 @@ export const SIDEBAR_MIN_WIDTH = 280;
 export const clampSidebarWidth = (w: number) =>
   Math.round(Math.max(SIDEBAR_MIN_WIDTH, Math.min(w, 720, window.innerWidth * 0.6)));
 
+const CLASH_PAGE = 60;
+
 type ClashHandlers = { current: { select: (c: ClashRecord) => void; status: (id: string, s: ClashStatus) => void } };
 
 /**
@@ -228,9 +230,17 @@ type ClashHandlers = { current: { select: (c: ClashRecord) => void; status: (id:
  */
 const ClashRows = React.memo(
   function ClashRows({ clashes, activeClashId, t, onSelectRef }: { clashes: ClashRecord[]; activeClashId: string | null; t: ReturnType<typeof useTranslation>['t']; onSelectRef: ClashHandlers }) {
+    // Hundreds of rows with their own controls made browser extensions (password managers) rescan the page for
+    // seconds on every change: only a page of rows is in the DOM at a time.
+    const [shown, setShown] = React.useState(CLASH_PAGE);
+    React.useEffect(() => setShown(CLASH_PAGE), [clashes]);
+    React.useEffect(() => {
+      const i = clashes.findIndex((c) => c.id === activeClashId);
+      if (i >= shown) setShown(i + 1);
+    }, [activeClashId]); // eslint-disable-line react-hooks/exhaustive-deps
     return (
       <>
-    {clashes.map((c) => {
+    {clashes.slice(0, shown).map((c) => {
                   const active = c.id === activeClashId;
                   return (
                     <div
@@ -247,18 +257,25 @@ const ClashRows = React.memo(
                             ? `${t.clashSeverity.hard} ${c.penetrationMm} mm`
                             : `${t.clashSeverity.clearance} ${Math.abs(c.penetrationMm)} mm`}
                         </span>
-                        <select
-                          value={c.status}
-                          onClick={(e) => e.stopPropagation()}
-                          onChange={(e) =>
-                            onSelectRef.current.status(c.id, e.target.value as ClashStatus)
-                          }
-                          className="bg-[#0E1116] border border-white/10 rounded px-1.5 py-0.5 text-[11px] text-slate-300"
+                        <button
+                          type="button"
+                          data-testid="clash-status"
+                          title="Open → Fix → Approved"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const next: ClashStatus = c.status === 'open' ? 'fix' : c.status === 'fix' ? 'approved' : 'open';
+                            onSelectRef.current.status(c.id, next);
+                          }}
+                          className={`border rounded px-1.5 py-0.5 text-[11px] ${
+                            c.status === 'approved'
+                              ? 'border-emerald-500/40 text-emerald-300 bg-emerald-500/10'
+                              : c.status === 'fix'
+                                ? 'border-amber-500/40 text-amber-300 bg-amber-500/10'
+                                : 'border-white/10 text-slate-300 bg-[#0E1116]'
+                          }`}
                         >
-                          <option value="open">Open</option>
-                          <option value="fix">Fix</option>
-                          <option value="approved">Approved</option>
-                        </select>
+                          {c.status === 'approved' ? 'Approved' : c.status === 'fix' ? 'Fix' : 'Open'}
+                        </button>
                       </div>
                       <div className="text-xs text-red-300 truncate">
                         A: {c.elementAName}
@@ -280,6 +297,16 @@ const ClashRows = React.memo(
                     </div>
                   );
                 })}
+        {clashes.length > shown && (
+          <button
+            type="button"
+            data-testid="clash-show-more"
+            onClick={() => setShown((n) => n + CLASH_PAGE)}
+            className="w-full py-2 text-xs text-sky-300 hover:text-sky-200"
+          >
+            {t.inspector.clashShowMore.replace('{n}', String(Math.min(CLASH_PAGE, clashes.length - shown))).replace('{left}', String(clashes.length - shown))}
+          </button>
+        )}
       </>
     );
   },

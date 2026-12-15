@@ -340,6 +340,7 @@ export const hu = {
     exportCsv: 'CSV Export',
     clashResults: 'Talált ütközések',
     noClashesRun: "Kattints az 'Ütközésvizsgálat futtatása' gombra az átfedések kereséséhez.",
+    clashShowMore: "Még {n} mutatása ({left} maradt)",
     noClashesFound: 'Nem található ütközés a megadott beállításokkal!',
     measureTitle: '3D Pont-Pont Mérések',
     unitSystem: 'Egységrendszer:',
