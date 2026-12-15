@@ -35,7 +35,8 @@ export const ScaleControl: React.FC<Props> = ({ ratio, lastMeasured, unit, onApp
     setActual(String(Number((lastMeasured / METRES_PER_UNIT[unit]).toFixed(3))));
     // after the field shows the measured value: select it, so typing replaces it and Enter confirms
     const id = window.setTimeout(() => {
-      actualRef.current?.focus();
+      // keyboard focus only: no scrolling of the side panel, and the mouse pointer stays where it is
+      actualRef.current?.focus({ preventScroll: true });
       actualRef.current?.select();
     }, 0);
     return () => window.clearTimeout(id);

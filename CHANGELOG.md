@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.48.1] - 2026-12-15
+
+### Fixed
+- The scale auto-focus after a PDF measurement moves only keyboard focus: the side panel does not scroll and the mouse pointer is not moved.
+
 ## [1.48.0] - 2026-12-15
 
 ### Added
