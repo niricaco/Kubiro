@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.47.2] - 2026-12-15
+
+### Changed
+- PDF drawing scale in the Files panel: hidden files show no scale block. Visible files show it as a collapsible section, closed by default, with the current scale (for example 1:50) in its header.
+
 ## [1.47.1] - 2026-12-15
 
 ### Fixed

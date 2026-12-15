@@ -665,7 +665,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                         </div>
                       </div>
                     )}
-                    {m.drawingScale && onRescaleModel && (
+                    {m.drawingScale && onRescaleModel && m.visible && (
                       <ScaleControl
                         ratio={m.drawingScale.ratio}
                         lastMeasured={(() => { const d = measurements.filter((x) => !x.kind || x.kind === 'distance'); return d.length > 0 ? d[d.length - 1].distance : null; })()}
