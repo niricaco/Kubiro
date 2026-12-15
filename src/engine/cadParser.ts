@@ -41,6 +41,8 @@ export interface CadBuildOptions {
   image?: { canvas: HTMLCanvasElement; layer: string; width: number; height: number };
   /** Rendered picture of a vector PDF page (tiles with their corners in drawing units) under the lines of the named layer. */
   picture?: { layer: string; tiles: { canvas: HTMLCanvasElement | null; quad: [number, number][] }[] };
+  /** Vector PDF page: line and text colours follow the viewport background (see linkPdfContrast). */
+  autoContrast?: boolean;
   /** Called on the finished model so the caller can offer re-scaling. */
   rescale?: (ratio: number) => Promise<{ model: LoadedIfcModel; modelOffset: THREE.Vector3; notice?: string }>;
 }
@@ -311,7 +313,8 @@ export async function parseCadFile(
     storeys: [{ name: storeyName, elevation: 0, count: elements.size }],
     rawBuffer: buffer.byteLength <= 64 * 1024 * 1024 ? buffer : undefined,
   };
-  if (options?.picture) linkPictureLayer(group, `cad:${fileName}|${options.picture.layer}`);
+  if (options?.picture || options?.autoContrast)
+    linkPdfContrast(group, options.picture ? `cad:${fileName}|${options.picture.layer}` : null);
   // Tell the user what is not shown (text, hatches, ... or a truncated huge drawing)
   const skippedList = Object.entries(result.skipped)
     .sort((a, b) => b[1] - a[1])
@@ -342,42 +345,61 @@ export async function parseCadFile(
 }
 
 /**
- * A vector PDF page with its rendered picture: while the picture layer is shown, the lines keep their real colours
- * (black on the white page) and the text labels are not drawn (the picture already shows the text; they stay
- * pickable). With the picture layer hidden, dark lines are lifted so they read on the dark background, and the labels
- * are drawn again. Checked each frame from the picture tiles' visibility, so the layer toggle needs no extra wiring.
+ * Colours of a vector PDF page follow what is behind them. While the page picture is shown, lines keep their real
+ * colours and the text labels are not drawn (the picture already shows the text; they stay pickable). Otherwise the
+ * colours are adjusted to the viewport background, in the shader (a uniform set right before drawing, nothing to
+ * re-upload): on a dark background dark colours are lifted (luminance below 70/255 -> 225/255), on a light one (a PDF
+ * turns the viewport white) light colours are darkened (above 185/255 -> 40/255), so nothing vanishes either way.
  */
-function linkPictureLayer(group: THREE.Group, pictureKey: string): void {
-  const tiles = group.children.filter((c) => (c as THREE.Mesh).isMesh && c.userData.cadLayer === pictureKey && !c.userData.cadTexts);
-  if (tiles.length === 0) return;
-  const pictureShown = () => tiles[0].visible;
+function linkPdfContrast(group: THREE.Group, pictureKey: string | null): void {
+  const tiles = pictureKey
+    ? group.children.filter((c) => (c as THREE.Mesh).isMesh && c.userData.cadLayer === pictureKey && !c.userData.cadTexts)
+    : [];
+  const pictureShown = () => tiles.length > 0 && tiles[0].visible;
+  const hsl = { h: 0, s: 0, l: 0 };
+  /** 0: real colours, 1: lift dark ones (dark background), 2: darken light ones (light background) */
+  const modeFor = (scene: THREE.Scene): number => {
+    if (pictureShown()) return 0;
+    const bg = scene.background;
+    if (!(bg instanceof THREE.Color)) return 1;
+    bg.getHSL(hsl);
+    return hsl.l > 0.52 ? 2 : 1; // the same light/dark split the viewport uses for its grid
+  };
+  const adjust = (mat: THREE.Material) => {
+    const mode = { value: 0 };
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uContrastMode = mode;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('void main() {', 'uniform float uContrastMode;\nvoid main() {')
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+  {
+    float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+    if (uContrastMode > 0.5 && uContrastMode < 1.5 && lum < 70.0 / 255.0) diffuseColor.rgb = vec3(225.0 / 255.0);
+    if (uContrastMode > 1.5 && lum > 185.0 / 255.0) diffuseColor.rgb = vec3(40.0 / 255.0);
+  }`,
+        );
+    };
+    mat.customProgramCacheKey = () => 'kubiro-pdf-contrast';
+    mat.needsUpdate = true;
+    return mode;
+  };
   for (const child of group.children) {
-    if (child.userData.cadLayer === pictureKey) continue;
+    if (pictureKey && child.userData.cadLayer === pictureKey) continue;
     if ((child as THREE.LineSegments).isLineSegments) {
-      // dark colours are lifted in the shader (a uniform set right before drawing), so no second colour buffer and
-      // nothing to re-upload; the same rule as liftDarkColours (luminance below 70/255 -> 225/255)
-      const mat = (child as THREE.LineSegments).material as THREE.Material;
-      const lift = { value: 0 };
-      mat.onBeforeCompile = (shader) => {
-        shader.uniforms.uLiftDark = lift;
-        shader.fragmentShader = shader.fragmentShader
-          .replace('void main() {', 'uniform float uLiftDark;\nvoid main() {')
-          .replace(
-            '#include <color_fragment>',
-            '#include <color_fragment>\n  if (uLiftDark > 0.5 && dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)) < 70.0 / 255.0) diffuseColor.rgb = vec3(225.0 / 255.0);',
-          );
-      };
-      mat.customProgramCacheKey = () => 'kubiro-lift-dark';
-      mat.needsUpdate = true;
-      child.onBeforeRender = () => {
-        lift.value = pictureShown() ? 0 : 1;
+      const mode = adjust((child as THREE.LineSegments).material as THREE.Material);
+      child.onBeforeRender = (_r, scene) => {
+        mode.value = modeFor(scene as THREE.Scene);
       };
     } else if (child.userData.cadTexts) {
       const mat = (child as THREE.Mesh).material as THREE.Material;
-      child.onBeforeRender = () => {
+      const mode = adjust(mat);
+      child.onBeforeRender = (_r, scene) => {
+        const m = modeFor(scene as THREE.Scene);
         mat.colorWrite = !pictureShown();
+        mode.value = m;
       };
     }
   }
 }
-

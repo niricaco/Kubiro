@@ -2113,3 +2113,48 @@ test("markup: draw, add a note, undo, keep it per file, export BCF/PDF", async (
   await expect(again.getByTestId("scale-control")).toBeVisible({ timeout: 30_000 });
   await expect(again.getByTestId("markup-open")).toContainText("3");
 });
+
+test("file cards can be reordered by dragging the grip (mouse) and with the arrow keys", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", ["tests/fixtures/red-box.glb", "tests/fixtures/box.stl", "tests/fixtures/two-boxes.obj"]);
+  await expect(page.getByTestId("file-name")).toHaveCount(3, { timeout: 30_000 });
+  const names = async () => (await page.getByTestId("file-name").allInnerTexts()).map((s) => s.trim());
+  const start = await names();
+  // drag the last card above the first
+  const handles = page.getByTestId("file-drag-handle");
+  const from = (await handles.nth(2).boundingBox())!;
+  const firstCard = (await page.locator("[data-entry-key]").first().boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2, firstCard.y + 4, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(names).toEqual([start[2], start[0], start[1]]);
+  // keyboard: the focused grip moves its card down one place, and keeps the focus
+  await page.getByTestId("file-drag-handle").first().focus();
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(names).toEqual([start[0], start[2], start[1]]);
+  await expect(page.getByTestId("file-drag-handle").nth(1)).toBeFocused();
+  // kept for the session (reload restores the same order)
+  await page.reload();
+  await expect(page.getByTestId("file-name")).toHaveCount(3, { timeout: 30_000 });
+  await expect.poll(names).toEqual([start[0], start[2], start[1]]);
+});
+
+test("cancel on the loading screen drops the files still loading and keeps the ones already open (and saved)", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByTestId("file-name")).toHaveCount(1, { timeout: 20_000 });
+  await page.waitForTimeout(1200); // saved
+  await page.setInputFiles("input[type=file]", ["tests/fixtures/room.las", "tests/fixtures/room.pts", "tests/fixtures/room.ply", "tests/fixtures/room.xyz", "tests/fixtures/room.pcd"]);
+  const cancel = page.getByTestId("load-cancel");
+  await expect(cancel).toBeVisible({ timeout: 20_000 });
+  await cancel.click();
+  await expect(cancel).toHaveCount(0, { timeout: 30_000 });
+  const names = async () => (await page.getByTestId("file-name").allInnerTexts()).map((s) => s.trim());
+  // the load stopped before the end of the queue; the file that was already open stays
+  expect((await names()).length).toBeLessThan(6);
+  expect(await names()).toContain("red-box.glb");
+  await page.waitForTimeout(1200);
+  await page.reload();
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 30_000 });
+});

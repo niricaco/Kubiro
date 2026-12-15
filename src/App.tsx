@@ -719,7 +719,9 @@ export default function App() {
             if (o.userData.cadLayer !== undefined) {
               const ls = o as THREE.LineSegments;
               ls.geometry?.dispose();
-              (ls.material as THREE.Material | undefined)?.dispose();
+              const mat = ls.material as (THREE.Material & { map?: THREE.Texture | null }) | undefined;
+              mat?.map?.dispose(); // the picture tiles of a PDF page
+              mat?.dispose();
             }
           });
           if (persistAction !== 'none' && m.storageId) void removeSavedWorkspaceModel(m.storageId);
@@ -1021,6 +1023,7 @@ export default function App() {
     inspectorOpen,
     dockCollapsed,
     selectedElement,
+    fileOrder,
   ]);
   useEffect(() => {
     // camera moves do not change React state: save after the user stops moving it

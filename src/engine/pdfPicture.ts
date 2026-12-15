@@ -19,6 +19,7 @@ export interface PagePicture {
 }
 
 const TILE = 2048;
+const BLANK_CHECK = 256;
 
 /**
  * Longest side of the page picture in pixels. Weak machines (little memory) get a smaller picture: 8192 x 5800 px is
@@ -34,17 +35,20 @@ export function pictureMaxSide(coarsePointer: boolean, deviceMemoryGb?: number):
   return 8192;
 }
 
-/** True when a tile holds nothing but white paper (a margin): it needs no texture at all. */
+/**
+ * True when a tile holds nothing but white paper (a margin): it needs no texture at all. Checked on a 256 px copy
+ * (8 x 8 pixels averaged): a single dark pixel still shows (about 251), where a 48 px copy averaged it away.
+ */
 function isBlank(cv: HTMLCanvasElement): boolean {
   const s = document.createElement('canvas');
-  s.width = 48;
-  s.height = 48;
+  s.width = BLANK_CHECK;
+  s.height = BLANK_CHECK;
   const c = s.getContext('2d', { willReadFrequently: true });
   if (!c) return false;
   c.imageSmoothingEnabled = true;
   c.imageSmoothingQuality = 'high';
-  c.drawImage(cv, 0, 0, 48, 48);
-  const d = c.getImageData(0, 0, 48, 48).data;
+  c.drawImage(cv, 0, 0, BLANK_CHECK, BLANK_CHECK);
+  const d = c.getImageData(0, 0, BLANK_CHECK, BLANK_CHECK).data;
   for (let i = 0; i < d.length; i += 4) if (d[i] < 254 || d[i + 1] < 254 || d[i + 2] < 254 || d[i + 3] < 254) return false;
   return true;
 }

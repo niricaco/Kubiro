@@ -3,7 +3,7 @@ import * as THREE from "three";
 import type { LoadedIfcModel } from "../types/bim";
 import type { Language } from "../i18n/LanguageContext";
 import { parseCadFile } from "./cadParser";
-import { extractPdfPage, liftDarkColours } from "./pdfExtract";
+import { extractPdfPage } from "./pdfExtract";
 import { pictureMaxSide, renderPagePicture, type PicturePlacement } from "./pdfPicture";
 import type { CadLayerResult } from "./cadWorker";
 // pdf.js (Apache-2.0) is loaded on first use; its worker is a separate hashed file.
@@ -217,7 +217,7 @@ export async function parsePdfFile(
         } catch {
           pictureFailed = true; // very large page or no canvas: the vector view alone is shown
         }
-        if (!picture) liftDarkColours(done.layers);
+        // without a picture the colours follow the viewport background (cadParser, autoContrast)
       }
       // the page's operator list is released after each use (hundreds of MB for a plan with outlined text)
       (page as unknown as { cleanup?: () => void }).cleanup?.();
@@ -237,6 +237,7 @@ export async function parsePdfFile(
             modelId,
             image,
             picture,
+            autoContrast: !image,
             rescale: undefined,
           },
         );
@@ -254,6 +255,7 @@ export async function parsePdfFile(
           scaleRatio: remembered ?? DEFAULT_SCALE,
           image,
           picture,
+          autoContrast: !image,
           rescale: async (ratio) => {
             const id = (first as PdfModelResult).model.id;
             const r = await build(ratio, id);

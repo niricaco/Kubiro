@@ -577,6 +577,19 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     next.splice(to, 0, key);
     setEntryOrder(next);
   };
+  const moveByOne = (key: string, delta: number) => {
+    const keys = orderedEntries.map(entryKeyOf);
+    const from = keys.indexOf(key);
+    const to = from + delta;
+    if (from < 0 || to < 0 || to >= keys.length) return;
+    keys.splice(from, 1);
+    keys.splice(to, 0, key);
+    setEntryOrder(keys);
+    // the handle is re-created in its new place: keep the keyboard focus on it
+    requestAnimationFrame(() =>
+      listRef.current?.querySelector<HTMLElement>(`:scope > [data-entry-key="${CSS.escape(key)}"] [data-testid="file-drag-handle"]`)?.focus(),
+    );
+  };
   const dragHandle = (key: string) => (
     <button
       type="button"
@@ -593,6 +606,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
       }}
       onPointerUp={() => setDragKey(null)}
       onPointerCancel={() => setDragKey(null)}
+      onKeyDown={(e) => {
+        // keyboard: arrow up / down moves the card one place
+        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+        e.preventDefault();
+        moveByOne(key, e.key === 'ArrowUp' ? -1 : 1);
+      }}
       className={`shrink-0 touch-none p-0.5 -ml-1 text-slate-500 hover:text-slate-200 ${dragKey === key ? 'cursor-grabbing' : 'cursor-grab'}`}
     >
       <GripVertical className="w-3.5 h-3.5" />
@@ -954,7 +973,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
               <div className="space-y-2" ref={listRef}>
                 {orderedEntries.map((entry) =>
                   entry.kind === 'single' ? (
-                    <div key={entry.model.fileName} data-entry-key={entry.model.fileName}>
+                    <div key={entry.model.id} data-entry-key={entry.model.fileName}>
                       {renderModelCard(entry.model, dragHandle(entry.model.fileName))}
                     </div>
                   ) : (

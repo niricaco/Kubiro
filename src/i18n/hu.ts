@@ -302,7 +302,7 @@ export const hu = {
     viewLinkCopy: 'Link másolása erről a nézetről',
     viewLinkIncludeNames: 'Fájlnevek mellékelése',
     viewLinkLanguage: 'A link nyelve:',
-    dragToReorder: 'Húzd a sorrend megváltoztatásához',
+    dragToReorder: 'Húzd a sorrend megváltoztatásához (vagy a nyílbillentyűkkel)',
     shortNameHint: 'Windows rövid név, a nevet a dokumentum címe adja',
     viewLinkNamesHint: 'A fájlnevek ügyfél- vagy projektneveket árulhatnak el. Alapból kikapcsolva.',
     viewLinkPendingNoNames: 'Töltsd be ugyanazokat a fájlokat ugyanebben a sorrendben; a nézet a megnyitáskor áll be.',

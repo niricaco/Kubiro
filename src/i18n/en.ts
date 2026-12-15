@@ -302,7 +302,7 @@ export const en = {
     viewLinkCopy: 'Copy link to this view',
     viewLinkIncludeNames: 'Include file names',
     viewLinkLanguage: 'Language the link opens in:',
-    dragToReorder: 'Drag to reorder',
+    dragToReorder: 'Drag to reorder (or use the arrow keys)',
     shortNameHint: 'Windows short name, the name is taken from the document title',
     viewLinkNamesHint: 'File names can reveal client or project names. Off by default.',
     viewLinkPendingNoNames: 'Load the same files in the same order; the view is applied when they are open.',

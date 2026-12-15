@@ -24,7 +24,8 @@ const STANDARD_SCALES = [1, 2, 5, 10, 20, 25, 50, 75, 100, 125, 150, 200, 250, 3
 export function formatScaleRatio(r: number): string {
   const std = STANDARD_SCALES.find((s) => Math.abs(r - s) / s <= 0.001);
   if (std !== undefined) return String(std);
-  return String(Math.round(r * 100) / 100);
+  // enlargements (2:1 details, ratio below 1) keep four significant digits, so 1:0.004 does not show as 1:0
+  return String(r >= 1 ? Math.round(r * 100) / 100 : Number(r.toPrecision(4)));
 }
 
 const METRES_PER_UNIT: Record<UnitSystem, number> = { m: 1, cm: 0.01, mm: 0.001, ft: 0.3048, in: 0.0254 };
