@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.47.1] - 2026-12-15
+
+### Fixed
+- Problem report: the "open an issue" address is now kept under GitHub's limit by its encoded length. The old 6000-character cap was on the text, but accented letters and line breaks grow 3–6 times when encoded, so a long Hungarian report made an address GitHub refuses. The cut also never splits an emoji (which made the link fail).
+- Removed the unused "show more" text of the paged clash list (the list is virtualised since 1.47.0).
+
 ## [1.47.0] - 2026-12-15
 
 ### Added

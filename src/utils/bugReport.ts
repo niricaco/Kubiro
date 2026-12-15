@@ -94,9 +94,25 @@ export function buildReport(note: string, opts: ReportOptions, ctx: ReportContex
 export const ISSUE_URL = 'https://github.com/niricaco/Kubiro/issues/new';
 /** Browsers and GitHub cut very long addresses: longer reports are copied instead. */
 export const MAX_URL_BODY = 6000;
+/** GitHub answers 414 above about 8 KB of address; the limit is on the encoded address, not the text. */
+export const MAX_ISSUE_URL = 7500;
+const CUT_NOTE = '\n\n_(cut: paste the full copied report here)_';
 
 export function issueUrl(title: string, body: string): { url: string; truncated: boolean } {
-  const truncated = body.length > MAX_URL_BODY;
-  const b = truncated ? `${body.slice(0, MAX_URL_BODY)}\n\n_(cut: paste the full copied report here)_` : body;
-  return { url: `${ISSUE_URL}?title=${encodeURIComponent(title)}&body=${encodeURIComponent(b)}`, truncated };
+  const make = (b: string) => `${ISSUE_URL}?title=${encodeURIComponent(title)}&body=${encodeURIComponent(b)}`;
+  // whole characters only: cutting inside an emoji's surrogate pair would make encodeURIComponent throw
+  const chars = Array.from(body);
+  if (chars.length <= MAX_URL_BODY) {
+    const full = make(body);
+    if (full.length <= MAX_ISSUE_URL) return { url: full, truncated: false };
+  }
+  // accents and line breaks grow 3-6x when encoded: find the longest prefix whose address still fits
+  let lo = 0;
+  let hi = Math.min(chars.length, MAX_URL_BODY);
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (make(chars.slice(0, mid).join('') + CUT_NOTE).length <= MAX_ISSUE_URL) lo = mid;
+    else hi = mid - 1;
+  }
+  return { url: make(chars.slice(0, lo).join('') + CUT_NOTE), truncated: true };
 }
