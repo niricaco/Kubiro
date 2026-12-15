@@ -2113,3 +2113,21 @@ test("markup: draw, add a note, undo, keep it per file, export BCF/PDF", async (
   await expect(again.getByTestId("scale-control")).toBeVisible({ timeout: 30_000 });
   await expect(again.getByTestId("markup-open")).toContainText("3");
 });
+
+test("closing and reopening the side panel keeps working, also with markup and a PDF open", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 1300, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/plan.pdf");
+  await expect(page.getByTestId("scale-control")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("markup-open").click();
+  for (let i = 0; i < 2; i++) {
+    await page.getByRole("button", { name: "Close panel" }).click();
+    await expect(page.getByTestId("sidebar-reopen")).toBeVisible();
+    await expect(page.getByText("Application Startup Error")).toHaveCount(0);
+    await page.getByTestId("sidebar-reopen").click();
+    await expect(page.getByTestId("file-name")).toBeVisible();
+  }
+  await expect(page.getByTestId("markup-bar")).toBeVisible();
+  expect(errors).toEqual([]);
+});

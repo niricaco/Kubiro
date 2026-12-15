@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.52.6] - 2026-12-15
+
+### Fixed
+- Closing the left panel crashed the whole app ("Application Startup Error", React error #300): the Files card code (v1.48.5 onwards) used hooks after the early return that hides the closed panel. The return now comes after every hook; a test closes and reopens the panel with a PDF and the markup bar open.
+- The error screen now has "Try again (keeps the session)" next to the page reload: the open files, views and markup are kept in the browser, so showing the app again restores them.
+
 ## [1.52.5] - 2026-12-15
 
 ### Fixed

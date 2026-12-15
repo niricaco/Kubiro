@@ -2775,6 +2775,7 @@ export default function App() {
           {/* Reopen Inspector Button when collapsed */}
           {!inspectorOpen && (
             <button
+              data-testid="sidebar-reopen"
               onClick={() => setInspectorOpen(true)}
               className="absolute top-4 left-4 z-20 px-3 py-2 rounded-lg bg-[#141922]/95 border border-white/10 text-xs font-medium text-slate-200 hover:text-white flex items-center gap-2 shadow-lg"
             >
