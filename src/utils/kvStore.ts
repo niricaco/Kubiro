@@ -14,8 +14,8 @@ export interface KvStore {
   get<T>(key: string): Promise<T | undefined>;
   put(key: string, value: unknown): Promise<void>;
   del(key: string): Promise<void>;
-  /** All entries, in key order. */
-  all<T>(): Promise<{ key: string; value: T }[]>;
+  /** All entries, in key order; with a prefix, only the keys that start with it. */
+  all<T>(prefix?: string): Promise<{ key: string; value: T }[]>;
 }
 
 export function kvStore(db: string, store = 'kv'): KvStore {
@@ -41,12 +41,12 @@ export function kvStore(db: string, store = 'kv'): KvStore {
     del: async (key) => {
       await run('readwrite', (s) => s.delete(key));
     },
-    all: async <T,>() => {
+    all: async <T,>(prefix?: string) => {
       const d = await open(db, store);
       try {
         return await new Promise<{ key: string; value: T }[]>((resolve, reject) => {
           const out: { key: string; value: T }[] = [];
-          const req = d.transaction(store, 'readonly').objectStore(store).openCursor();
+          const req = d.transaction(store, 'readonly').objectStore(store).openCursor(prefix ? IDBKeyRange.bound(prefix, `${prefix}\uffff`) : undefined);
           req.onsuccess = () => {
             const c = req.result;
             if (c) {

@@ -5,6 +5,7 @@ import type { Annotation } from './annotations';
 
 const store = kvStore('kubiro_markup_history', 'states');
 const KEEP = 30;
+const COALESCE_MS = 60_000;
 const FLAGS = 'kubiro_markup_flags';
 
 export interface HistoryEntry {
@@ -19,10 +20,17 @@ const entryKey = (file: string, t: number) => `${file}\u0000${String(t).padStart
 /** Remember the current state of a file's markup (skipped when it equals the newest entry). */
 export async function pushHistory(file: string, items: Annotation[]): Promise<void> {
   try {
-    const mine = (await store.all<HistoryEntry>()).filter((e) => e.key.startsWith(`${file}\u0000`));
-    const last = mine[mine.length - 1]?.value;
+    const mine = (await store.all<HistoryEntry>(`${file}\u0000`)).filter((e) => e.key.startsWith(`${file}\u0000`));
+    const newest = mine[mine.length - 1];
+    const last = newest?.value;
     if (last && JSON.stringify(last.items) === JSON.stringify(items)) return;
     const t = Date.now();
+    // strokes drawn within a minute of each other replace the newest state, so the kept states span more time;
+    // a state with fewer marks (something erased or cleared) always starts a new entry, so the one before stays
+    if (newest && t - last!.t < COALESCE_MS && items.length >= last!.count && mine.length > 1) {
+      await store.del(newest.key);
+      mine.pop();
+    }
     await store.put(entryKey(file, t), { key: file, t, count: items.length, items } satisfies HistoryEntry);
     for (const old of mine.slice(0, Math.max(0, mine.length + 1 - KEEP))) await store.del(old.key);
   } catch {
@@ -32,7 +40,7 @@ export async function pushHistory(file: string, items: Annotation[]): Promise<vo
 
 export async function listHistory(file: string): Promise<HistoryEntry[]> {
   try {
-    return (await store.all<HistoryEntry>())
+    return (await store.all<HistoryEntry>(`${file}\u0000`))
       .filter((e) => e.key.startsWith(`${file}\u0000`))
       .map((e) => e.value)
       .sort((a, b) => b.t - a.t);

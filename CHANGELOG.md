@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## [1.57.1] - 2026-12-15
+
+### Added
+- Files > Storage lists the copies kept of every export (newest first, up to 40), with "Save again" (share sheet or download) and remove. Before, the copies were kept but could not be reached.
+
+### Fixed
+- Closing the share sheet without saving no longer clears the "not exported yet" mark of the markup.
+- Drive back-up: the waiting markup of one drawing no longer replaces the waiting markup of another (each drawing, and each file of the same name, keeps its own entry and its own Drive file).
+- Drive back-up: a rate limit or a Google server error (429, 5xx) keeps the file waiting for the next pass instead of marking it failed at once.
+- Drive back-up: the markup is queued at once but uploaded a few seconds after the last stroke, not after every stroke; a renewal of the Google sign-in without a tap is tried at most once every 10 minutes (it can be blocked as a pop-up, especially in Safari).
+- Markup history reads only the drawing's own entries (it read every drawing's history on each stroke, slow on a tablet), and strokes made within a minute of each other update the newest entry, so the 30 kept states span more time; an erase or a clear always starts a new entry.
+
 ## [1.57.0] - 2026-12-15
 
 ### Added

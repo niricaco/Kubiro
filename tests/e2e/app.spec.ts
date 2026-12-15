@@ -2353,6 +2353,47 @@ test("markup safety net: pending badge, history, a kept copy of every export, sh
   await expect(page.getByTestId("markup-bar")).toContainText("1 marks");
 });
 
+test("markup: a closed share sheet keeps the markup marked as not exported, and the kept copy can be saved again", async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __kubiroShareSheet: boolean; __cancel: boolean; __shared: string[] };
+    w.__kubiroShareSheet = true;
+    w.__cancel = true;
+    w.__shared = [];
+    Object.defineProperty(navigator, "canShare", { value: () => true, configurable: true });
+    Object.defineProperty(navigator, "share", {
+      value: async (d: { files: File[] }) => {
+        if (w.__cancel) throw new DOMException("closed", "AbortError");
+        d.files.forEach((f) => w.__shared.push(f.name));
+      },
+      configurable: true,
+    });
+  });
+  await page.reload();
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/plan.pdf");
+  await expect(page.getByTestId("scale-control")).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(1500);
+  await page.getByTestId("markup-open").click();
+  const box = (await page.getByTestId("markup-canvas").boundingBox())!;
+  await page.mouse.move(box.x + 300, box.y + 300);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 420, box.y + 340, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.getByTestId("markup-pending")).toBeVisible();
+  await page.getByTestId("markup-export-pdf").click();
+  await expect(page.getByTestId("markup-delivered")).toContainText("share sheet was closed");
+  await expect(page.getByTestId("markup-pending")).toBeVisible();
+  // the copy is listed under Storage and goes out again with one tap
+  await page.getByTestId("markup-close").click();
+  await page.getByText("Storage", { exact: true }).click();
+  const kept = page.getByTestId("kept-export");
+  await expect(kept).toHaveCount(1);
+  await expect(kept).toContainText(/kubiro-markup-.*\.pdf/);
+  await page.evaluate(() => ((window as unknown as { __cancel: boolean }).__cancel = false));
+  await kept.getByTestId("kept-export-save").click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __shared: string[] }).__shared.length)).toBe(1);
+});
+
 test("the Google Drive back-up block stays hidden when the build has no client ID", async ({ page }) => {
   await page.setViewportSize({ width: 1300, height: 800 });
   await page.setInputFiles("input[type=file]", "tests/fixtures/plan.pdf");

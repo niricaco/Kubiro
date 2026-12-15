@@ -48,6 +48,8 @@ const safeName = (s: string) => s.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').tri
 const escapeQ = (s: string) => s.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
 class AuthError extends Error {}
+/** Rate limit or a Google server error: the item stays queued and goes up on a later pass. */
+class TransientError extends Error {}
 
 export class DriveBackup {
   private status: DriveStatus = { connected: false, needsAuth: false, queued: 0, failed: 0, busy: false };
@@ -75,7 +77,8 @@ export class DriveBackup {
   }
 
   async enqueue(item: Omit<QueueItem, 'id' | 't' | 'tries'>): Promise<void> {
-    const id = item.replaceKey ? `r:${item.replaceKey}` : `${this.d.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    // (one waiting entry per drawing and replace key: a newer state of the same drawing replaces the older one)
+    const id = item.replaceKey ? `r:${item.source}\u0000${item.replaceKey}` : `${this.d.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     await this.d.queue.put(id, { ...item, id, t: this.d.now(), tries: 0 } satisfies QueueItem);
     await this.refreshCounts();
   }
@@ -130,6 +133,7 @@ export class DriveBackup {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, mimeType: FOLDER_MIME, ...(parent ? { parents: [parent] } : {}) }),
     });
+    if (made.status === 429 || made.status >= 500) throw new TransientError(`folder: ${made.status}`);
     if (!made.ok) throw new Error(`folder: ${made.status}`);
     const id = ((await made.json()) as { id: string }).id;
     this.d.meta.set(cacheKey, id);
@@ -160,6 +164,7 @@ export class DriveBackup {
       for (const k of [`folder:root:Kubiro`, `folder:${root}:${safeName(item.source)}`, ...(fileKey ? [fileKey] : [])]) this.d.meta.remove(k);
       return this.upload(tok, item, true);
     }
+    if (r.status === 429 || r.status >= 500) throw new TransientError(`upload: ${r.status}`);
     if (!r.ok) throw new Error(`upload: ${r.status}`);
     if (fileKey && !existing) this.d.meta.set(fileKey, ((await r.json()) as { id: string }).id);
   }
@@ -196,6 +201,10 @@ export class DriveBackup {
         }
         const offline = e instanceof TypeError; // fetch failed: no network, try again later
         if (offline) break;
+        if (e instanceof TransientError && item.tries < 8) {
+          await this.d.queue.put(item.id, { ...item, tries: item.tries + 1 });
+          break;
+        }
         await this.d.queue.put(item.id, { ...item, tries: item.tries + 1, error: (e as Error).message });
       }
     }

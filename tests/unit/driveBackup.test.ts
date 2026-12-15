@@ -105,6 +105,23 @@ describe('Drive back-up', () => {
     const ups = calls.filter((c) => c.url.includes('/upload/'));
     expect(ups.map((c) => c.method)).toEqual(['POST', 'PATCH']);
   });
+  it('keeps the waiting markup of two drawings apart (one does not replace the other)', async () => {
+    const { drive, calls } = setup({ isOnline: () => false });
+    await drive.enqueue(file('a.kubiro-markup.json', { source: 'a.pdf', replaceKey: 'markup:a.pdf|1' }));
+    await drive.enqueue(file('b.kubiro-markup.json', { source: 'b.pdf', replaceKey: 'markup:b.pdf|2' }));
+    expect(drive.getStatus().queued).toBe(2);
+    expect(calls).toHaveLength(0);
+  });
+  it('keeps a file queued (not failed) on a rate limit or a Google server error', async () => {
+    let busy = true;
+    const { drive } = setup({}, (c) => (busy && c.url.includes('/upload/') ? new Response('', { status: 503 }) : undefined));
+    await drive.enqueue(file('a.pdf'));
+    await drive.flush();
+    expect(drive.getStatus()).toMatchObject({ failed: 0, queued: 1 });
+    busy = false;
+    await drive.flush();
+    expect(drive.getStatus()).toMatchObject({ failed: 0, queued: 0 });
+  });
   it('starts again once when a remembered folder is gone (404)', async () => {
     let first = true;
     const { drive, m } = setup({}, (c) => {

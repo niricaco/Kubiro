@@ -264,7 +264,7 @@ export const AnnotationLayer: React.FC<Props> = ({ apiRef, models, ready, onExpo
     for (const k of dirty.current) {
       ok = saveAnnotations(k, byKey.current[k] ?? []) && ok;
       void pushHistory(k, byKey.current[k] ?? []);
-      backupMarkupState(k.split('|')[0], byKey.current[k] ?? []);
+      backupMarkupState(k.split('|')[0], byKey.current[k] ?? [], k);
     }
     dirty.current.clear();
     markChanged();
@@ -478,9 +478,10 @@ export const AnnotationLayer: React.FC<Props> = ({ apiRef, models, ready, onExpo
   };
   /** Keeps a copy in the browser, opens the share sheet on a tablet (Files, Google Drive app) or downloads. */
   const save = async (blob: Blob, name: string) => {
-    markExported();
-    setPending(hasPending());
     const r = await deliverFile(blob, name, sourceName());
+    // a closed share sheet saved nothing: the markup stays marked as not exported
+    if (r !== 'cancelled') markExported();
+    setPending(hasPending());
     setDelivered(r === 'cancelled' ? t.markup.keptInApp : t.markup.delivered);
     window.setTimeout(() => setDelivered(null), 6000);
   };

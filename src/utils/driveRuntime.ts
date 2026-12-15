@@ -68,6 +68,7 @@ const metaStore = {
 
 let token: { value: string; exp: number } | null = null;
 let client: TokenClient | null = null;
+let lastSilent = 0;
 let pending: { resolve: (t: string | null) => void } | null = null;
 
 function loadGis(): Promise<boolean> {
@@ -119,7 +120,14 @@ async function requestToken(interactive: boolean): Promise<string | null> {
 
 const backup = new DriveBackup({
   fetch: (...a) => fetch(...a),
-  getToken: async () => (token && token.exp - 60_000 > Date.now() ? token.value : driveEnabled() ? requestToken(false) : null),
+  getToken: async () => {
+    if (token && token.exp - 60_000 > Date.now()) return token.value;
+    // a renewal without a click may open (or be blocked as) a pop-up: tried at most once every 10 minutes,
+    // otherwise the status asks for a tap on "Sign in again"
+    if (!driveEnabled() || Date.now() - lastSilent < 600_000) return null;
+    lastSilent = Date.now();
+    return requestToken(false);
+  },
   clearToken: () => {
     token = null;
   },
@@ -186,8 +194,13 @@ export function initDrive(): void {
 }
 
 /** The current markup of one drawing, kept up to date in Drive as a small JSON file (replaced in place). */
-export function backupMarkupState(source: string, items: unknown[]): void {
+// (queued at once, so nothing is lost; uploaded a few seconds after the last stroke, not after every one)
+let markupTimer: number | undefined;
+export function backupMarkupState(source: string, items: unknown[], key = source): void {
   if (!googleClientId || !driveEnabled()) return;
   const blob = new Blob([JSON.stringify({ kubiro: 'markup', source, savedAt: new Date().toISOString(), items })], { type: 'application/json' });
-  void backup.enqueue({ name: `${source}.kubiro-markup.json`, mime: 'application/json', blob, source, replaceKey: 'markup' }).then(() => backup.flush());
+  void backup.enqueue({ name: `${source}.kubiro-markup.json`, mime: 'application/json', blob, source, replaceKey: `markup:${key}` }).then(() => {
+    window.clearTimeout(markupTimer);
+    markupTimer = window.setTimeout(() => void backup.flush(), document.visibilityState === 'hidden' ? 0 : 4000);
+  });
 }

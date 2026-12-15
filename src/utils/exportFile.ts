@@ -79,6 +79,23 @@ const download = (blob: Blob, name: string) => {
   window.setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 };
 
+/** A kept copy, handed out again (share sheet or download); it is not copied or queued a second time. Call from a click. */
+export async function deliverAgain(f: ExportedFile): Promise<DeliverResult> {
+  const file = new File([f.blob], f.name, { type: f.mime });
+  if (!canShareFiles(file)) {
+    download(f.blob, f.name);
+    return 'downloaded';
+  }
+  try {
+    await navigator.share({ files: [file], title: f.name });
+    return 'shared';
+  } catch (e) {
+    if ((e as DOMException)?.name === 'AbortError') return 'cancelled';
+    download(f.blob, f.name);
+    return 'downloaded';
+  }
+}
+
 /** Keep a copy, queue it for backup, and hand the file to the user (share sheet or download). Call from a click. */
 export async function deliverFile(blob: Blob, name: string, source?: string): Promise<DeliverResult> {
   const f: ExportedFile = { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name, mime: blob.type || 'application/octet-stream', blob, t: Date.now(), source };
