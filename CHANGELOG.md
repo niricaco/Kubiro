@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.46.6] - 2026-12-15
+
+### Changed
+- When models from the last visit need permission to reopen, the centre empty card and the Files panel show the Reopen prompt as the first action, above Open Model and Sample Project. The top bar stays.
+
 ## [1.46.5] - 2026-12-15
 
 ### Fixed

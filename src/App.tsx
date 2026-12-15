@@ -16,6 +16,7 @@ import { BottomDock } from './components/BottomDock';
 import { supportUrl, googleApiKey } from './config';
 import { initialViewportBg, storeViewportBg } from './utils/viewportBackground';
 import { useBackdropDismiss } from './hooks/useBackdropDismiss';
+import { ReopenPrompt } from './components/ReopenPrompt';
 import { CloudLinkDialog } from './components/CloudLinkDialog';
 import { fetchCloudFile, listDriveFolder, CloudError, CONFIRM_BYTES, MAX_FOLDER_BYTES } from './engine/cloudFetch';
 import { parseCloudLink, readOpenParams } from './utils/cloudLink';
@@ -165,6 +166,11 @@ export default function App() {
   // kept apart from errorMsg: the start-up load of the workspace clears errorMsg, which would swallow a fast failure
   const [cloudError, setCloudError] = useState<string | null>(null);
   const [pendingFiles, setPendingFiles] = useState<string[]>([]);
+  const reopenPending = async () => {
+    const items = await reopenPendingHandleModels();
+    if (items.length > 0) await loadFilesBuffers(items.map((m) => ({ fileName: m.fileName, buffer: m.buffer, storageId: m.id })), false, 'none');
+    setPendingFiles(getPendingHandleModels().map((p) => p.fileName));
+  };
   const [cloudProgress, setCloudProgress] = useState<{ name: string; loaded: number; total: number | null } | null>(null);
 
   // Navigation & Viewport tools
@@ -2287,6 +2293,8 @@ export default function App() {
           onToggleAlignSharedOrigin={() => setAlignToSharedOrigin((v) => !v)}
           onOpenFilePicker={() => void openFilePicker()}
           onLoadDemoModels={handleLoadDemoModels}
+          pendingReopenCount={pendingFiles.length}
+          onReopenPending={() => void reopenPending()}
           onToggleModelVisibility={toggleModelVisibility}
           onSoloModel={soloModel}
           onModelOpacityChange={changeModelOpacity}
@@ -2672,6 +2680,9 @@ export default function App() {
               <div className="pointer-events-auto rounded-xl bg-[#141922]/92 border border-white/10 p-5 max-w-sm w-full text-center space-y-3 shadow-2xl">
                 <p className="text-sm font-semibold text-white">{t.viewport.emptyTitle}</p>
                 <p className="text-xs text-slate-400">{t.viewport.emptyDesc}</p>
+                {pendingFiles.length > 0 && (
+                  <ReopenPrompt count={pendingFiles.length} onReopen={() => void reopenPending()} />
+                )}
                 <div className="flex items-center justify-center gap-2 pt-1">
                   <button
                     onClick={() => void openFilePicker()}
@@ -2894,11 +2905,7 @@ export default function App() {
           <span className="truncate">{t.storage.reopenText.replace('{n}', String(pendingFiles.length))}</span>
           <button
             data-testid="reopen-files"
-            onClick={async () => {
-              const items = await reopenPendingHandleModels();
-              if (items.length > 0) await loadFilesBuffers(items.map((m) => ({ fileName: m.fileName, buffer: m.buffer, storageId: m.id })), false, 'none');
-              setPendingFiles(getPendingHandleModels().map((p) => p.fileName));
-            }}
+            onClick={() => void reopenPending()}
             className="px-2.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold whitespace-nowrap"
           >
             {t.storage.reopen}

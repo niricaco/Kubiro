@@ -42,6 +42,7 @@ import { IMPERIAL_UNITS, METRIC_UNITS, isImperial } from '../utils/units';
 import { useTranslation, type Language } from '../i18n/useTranslation';
 import { LangChoice } from './LangChoice';
 import { CopyButton } from './CopyButton';
+import { ReopenPrompt } from './ReopenPrompt';
 
 interface InspectorPanelProps {
   open: boolean;
@@ -55,6 +56,9 @@ interface InspectorPanelProps {
   onToggleAlignSharedOrigin: () => void;
   onOpenFilePicker: () => void;
   onLoadDemoModels: () => void;
+  /** Models remembered from the last visit that need the browser's permission to reopen. */
+  pendingReopenCount?: number;
+  onReopenPending?: () => void;
   onToggleModelVisibility: (modelId: string) => void;
   onSoloModel: (modelId: string) => void;
   onModelOpacityChange: (modelId: string, opacity: number) => void;
@@ -298,6 +302,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     onToggleAlignSharedOrigin,
     onOpenFilePicker,
     onLoadDemoModels,
+    pendingReopenCount = 0,
+    onReopenPending,
     onToggleModelVisibility,
     onSoloModel,
     onModelOpacityChange,
@@ -749,6 +755,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
         {/* 1. MODELS TAB */}
         {activeTab === 'models' && (
           <div className="space-y-4">
+            {models.length === 0 && pendingReopenCount > 0 && onReopenPending && (
+              <ReopenPrompt count={pendingReopenCount} onReopen={onReopenPending} />
+            )}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <button
                 onClick={onOpenFilePicker}
