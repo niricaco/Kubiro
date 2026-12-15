@@ -71,6 +71,7 @@ class AppErrorBoundary extends React.Component<
       const title = isHu ? 'Alkalmazás indítási hiba' : 'Application Startup Error';
       const message = this.state.error.message || (isHu ? 'Ismeretlen hiba történt a 3D nézet betöltése közben.' : 'An unknown error occurred while loading the 3D view.');
       const btnText = isHu ? 'Oldal újratöltése' : 'Reload Page';
+      const retryText = isHu ? 'Újra (a munkamenet megmarad)' : 'Try again (keeps the session)';
 
       return (
         <div className="min-h-screen w-full bg-[#0E1116] text-slate-100 flex items-center justify-center p-6">
@@ -81,12 +82,22 @@ class AppErrorBoundary extends React.Component<
             <p className="text-xs text-slate-300 leading-relaxed font-mono break-words">
               {message}
             </p>
-            <button
-              onClick={() => window.location.reload()}
-              className="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-semibold transition-colors"
-            >
-              {btnText}
-            </button>
+            <div className="flex flex-wrap gap-2">
+              {/* the saved session (open files, views, markup) lives in the browser storage, so showing the app again restores it */}
+              <button
+                data-testid="error-retry"
+                onClick={() => this.setState({ error: null })}
+                className="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-semibold transition-colors"
+              >
+                {retryText}
+              </button>
+              <button
+                onClick={() => window.location.reload()}
+                className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-100 text-xs font-semibold transition-colors"
+              >
+                {btnText}
+              </button>
+            </div>
           </div>
         </div>
       );

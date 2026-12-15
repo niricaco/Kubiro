@@ -5,11 +5,8 @@
 ## [1.52.6] - 2026-12-15
 
 ### Fixed
-- PDF on the new white background: with the page picture hidden (or not made), the lines and texts were lifted to light grey for a dark background and vanished on white. Their colours now follow the actual background: dark colours are lifted on a dark background, light ones darkened on a light one, and with the picture shown the real colours stay.
-- File cards: the grip also works from the keyboard (arrow up / down moves the card one place, the focus stays on it); the card order is saved as soon as it changes; two loaded files with the same name no longer share one card identity.
-- PDF page pictures: a margin tile counts as blank only when it really is (checked on a 256 px copy instead of 48 px), so a small mark in a margin is no longer dropped.
-- Cancelling a load also frees the page-picture textures of PDF pages read so far.
-- Scale field: an enlargement (ratio below 1, e.g. a 250:1 detail) no longer shows as 1:0.
+- Closing the left panel crashed the whole app ("Application Startup Error", React error #300): the Files card code (v1.48.5 onwards) used hooks after the early return that hides the closed panel. The return now comes after every hook; a test closes and reopens the panel with a PDF and the markup bar open.
+- The error screen now has "Try again (keeps the session)" next to the page reload: the open files, views and markup are kept in the browser, so showing the app again restores them.
 
 ## [1.52.5] - 2026-12-15
 

@@ -483,7 +483,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     return Array.from(map.values()).sort((a, b) => a.elevation - b.elevation);
   }, [models]);
 
-  if (!open) return null;
 
   /** Marks a row as a navigation target; the flashed one scrolls into view. */
   const navAttrs = (key: string) => ({
@@ -814,6 +813,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                   </div>
   );
 
+
+  // after every hook: returning earlier changes the number of hooks between renders (React error #300)
+  if (!open) return null;
 
   return (
     <aside
