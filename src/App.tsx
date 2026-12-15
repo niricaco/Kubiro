@@ -179,6 +179,8 @@ export default function App() {
   const ocrStartedRef = useRef<Set<string>>(new Set());
   const ocrChainRef = useRef<Promise<void>>(Promise.resolve());
   const modelIdsRef = useRef<Set<string>>(new Set());
+  // latest rescale function, for the text recognition chain (which runs after the render that started it)
+  const rescaleRef = useRef<(modelId: string, ratio: number, auto?: boolean) => Promise<void>>(async () => {});
   const [fileOrder, setFileOrder] = useState<string[]>(() => initialStateRef.current?.fileOrder ?? []);
   // the scale block is offered once per PDF page: its focused field turns the viewport shortcuts (WASD, Esc, M) off,
   // so doing it on every measurement would get in the way of someone who simply keeps measuring
@@ -2017,6 +2019,8 @@ export default function App() {
           found = []; // recognition files not reachable (offline first use): the scale stays manual
         }
         setScaleHints((h) => ({ ...h, [id]: { scanning: false, found } }));
+        // the best scale read from the sheet is applied at once, unless the user has set one meanwhile
+        if (found.length > 0 && modelIdsRef.current.has(id)) await rescaleRef.current(id, found[0].ratio, true);
       });
     }
   }, [models]);
@@ -2132,14 +2136,16 @@ export default function App() {
     for (const id of same) removeModel(id);
   };
 
-  const rescaleModel = async (modelId: string, ratio: number) => {
+  const rescaleModel = async (modelId: string, ratio: number, auto = false) => {
     const m = models.find((x) => x.id === modelId);
     if (!m?.drawingScale || !(ratio > 0)) return;
+    // a scale the user has set or calibrated is never replaced by a detected one
+    if (auto && m.drawingScale.userSet) return;
     try {
-      const r = await m.drawingScale.rescale(ratio);
+      const r = await m.drawingScale.rescale(ratio, !auto);
       const next = r.model;
       next.visible = m.visible;
-      if (next.drawingScale) next.drawingScale = { ...next.drawingScale, ratio, userSet: true };
+      if (next.drawingScale) next.drawingScale = { ...next.drawingScale, ratio, userSet: !auto, autoApplied: auto, detected: m.drawingScale.detected };
       next.opacity = m.opacity;
       next.tintColor = m.tintColor;
       next.storageId = m.storageId;
@@ -2154,13 +2160,19 @@ export default function App() {
           mat?.dispose();
         }
       });
-      setMeasurements([]);
-      setSelectedElement(null);
-      window.setTimeout(() => issueCameraCommand({ type: 'fit' }), 50);
+      if (auto) {
+        // the detected scale arrives later: only this file's measurements are invalid, the camera stays where it is
+        setMeasurements((prev) => prev.filter((x) => !x.modelIds?.includes(modelId)));
+      } else {
+        setMeasurements([]);
+        setSelectedElement(null);
+        window.setTimeout(() => issueCameraCommand({ type: 'fit' }), 50);
+      }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
     }
   };
+  rescaleRef.current = rescaleModel;
 
   const selectSheet = (modelId: string, sheetId: string | null) => {
     setActiveSheets((prev) => ({ ...prev, [modelId]: sheetId }));

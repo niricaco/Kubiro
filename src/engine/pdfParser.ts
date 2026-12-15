@@ -254,11 +254,11 @@ export async function parsePdfFile(
         undefined,
         {
           prebuilt: done,
-          scaleRatio: remembered ?? DEFAULT_SCALE,
+          scaleRatio: remembered ?? scales[0]?.ratio ?? DEFAULT_SCALE,
           image,
           picture,
           autoContrast: !image,
-          rescale: async (ratio) => {
+          rescale: async (ratio, remember = true) => {
             const id = (first as PdfModelResult).model.id;
             const r = await build(ratio, id);
             r.model.schema = "PDF";
@@ -266,13 +266,18 @@ export async function parsePdfFile(
               ratio,
               rescale: first.model.drawingScale!.rescale,
             };
-            rememberPdfScale(name, buffer.byteLength, ratio);
+            // a detected scale is not a user decision: only a set or calibrated one is remembered
+            if (remember) rememberPdfScale(name, buffer.byteLength, ratio);
             return r;
           },
         },
       );
       if (remembered && first.model.drawingScale) first.model.drawingScale.userSet = true; // calibrated before: no prompt
-      else if (scales.length > 0 && first.model.drawingScale) first.model.drawingScale.detected = scales; // offered, not applied
+      else if (scales.length > 0 && first.model.drawingScale) {
+        // the sheet's own scale is applied at once (the best one); the others stay as quick buttons
+        first.model.drawingScale.detected = scales;
+        first.model.drawingScale.autoApplied = true;
+      }
       else if (picture && pictureFrame && first.model.drawingScale) {
         // no scale in the text (letters drawn as outlines?): the bottom strip of the picture can be read on demand
         const tiles = picture.tiles;

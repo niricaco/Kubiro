@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.55.0] - 2026-12-15
+
+### Changed
+- The scale a PDF sheet states (in its text, or read by text recognition when the letters are outlines) is now applied automatically: no Enter or Set needed. The best one is used (the title block first, then the bottom edge), the header shows it as "1:100 (detected)", and the other scales found on the sheet stay as quick buttons; one click on a button switches to that scale.
+- A scale the user has set or calibrated is never replaced by a detected one, and only that user-set or calibrated scale is remembered for the file. Detection alone is not remembered.
+
 ## [1.54.0] - 2026-12-15
 
 ### Added

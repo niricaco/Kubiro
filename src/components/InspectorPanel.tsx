@@ -779,7 +779,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                     {m.drawingScale && onRescaleModel && m.visible && (
                       <ScaleControl
                         ratio={m.drawingScale.ratio}
-                        detected={m.drawingScale.userSet ? undefined : (m.drawingScale.detected ?? (scaleHints?.[m.id]?.found?.length ? scaleHints[m.id].found : undefined))}
+                        detected={m.drawingScale.detected ?? (scaleHints?.[m.id]?.found?.length ? scaleHints[m.id].found : undefined)}
+                        autoApplied={m.drawingScale.autoApplied === true && !m.drawingScale.userSet}
                         scanning={!m.drawingScale.userSet && scaleHints?.[m.id]?.scanning === true}
                         lastMeasured={(() => { const d = measurements.filter((x) => !x.kind || x.kind === 'distance'); return d.length > 0 ? d[d.length - 1].distance : null; })()}
                         unit={unitSystem}

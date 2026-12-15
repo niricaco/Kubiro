@@ -44,7 +44,7 @@ export interface CadBuildOptions {
   /** Vector PDF page: line and text colours follow the viewport background (see linkPdfContrast). */
   autoContrast?: boolean;
   /** Called on the finished model so the caller can offer re-scaling. */
-  rescale?: (ratio: number) => Promise<{ model: LoadedIfcModel; modelOffset: THREE.Vector3; notice?: string }>;
+  rescale?: (ratio: number, remember?: boolean) => Promise<{ model: LoadedIfcModel; modelOffset: THREE.Vector3; notice?: string }>;
 }
 
 export interface CadProgress {
