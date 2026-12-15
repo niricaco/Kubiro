@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Box,
@@ -60,6 +60,8 @@ interface InspectorPanelProps {
   /** Models remembered from the last visit that need the browser's permission to reopen. */
   pendingReopenCount?: number;
   onReopenPending?: () => void;
+  /** A PDF whose scale was never set, to open with the measured length ready (n changes on each measurement). */
+  scaleFocus?: { modelId: string; n: number } | null;
   onToggleModelVisibility: (modelId: string) => void;
   onSoloModel: (modelId: string) => void;
   onModelOpacityChange: (modelId: string, opacity: number) => void;
@@ -342,6 +344,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     onLoadDemoModels,
     pendingReopenCount = 0,
     onReopenPending,
+    scaleFocus,
     onToggleModelVisibility,
     onSoloModel,
     onModelOpacityChange,
@@ -495,6 +498,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
 
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
   const [confirmRemoveAll, setConfirmRemoveAll] = useState(false);
+  useEffect(() => {
+    if (!scaleFocus) return;
+    const target = models.find((x) => x.id === scaleFocus.modelId);
+    const base = target?.fileName.match(/^(.*) · p\.\d+$/)?.[1];
+    if (base) setOpenGroups((prev) => (prev.has(base) ? prev : new Set(prev).add(base)));
+  }, [scaleFocus]);
   const toggleGroupOpen = (base: string) =>
     setOpenGroups((prev) => {
       const next = new Set(prev);
@@ -670,6 +679,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                         ratio={m.drawingScale.ratio}
                         lastMeasured={(() => { const d = measurements.filter((x) => !x.kind || x.kind === 'distance'); return d.length > 0 ? d[d.length - 1].distance : null; })()}
                         unit={unitSystem}
+                        focusKey={scaleFocus?.modelId === m.id ? scaleFocus.n : undefined}
                         onApply={(r) => onRescaleModel(m.id, r)}
                         onOpenAsDocument={onOpenModelAsDocument ? () => onOpenModelAsDocument(m.id) : undefined}
                       />

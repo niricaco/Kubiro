@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.48.0] - 2026-12-15
+
+### Added
+- Measuring on a PDF whose drawing scale was never set: the Files tab opens, that file's scale block opens too, and the measured length is filled into the "actual length" field, selected. Enter calibrates. Files whose scale is already set are left alone.
+
 ## [1.47.7] - 2026-12-15
 
 ### Changed

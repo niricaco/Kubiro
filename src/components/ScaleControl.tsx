@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { useTranslation } from '../i18n/useTranslation';
 import { formatDistance } from '../utils/units';
@@ -14,15 +14,32 @@ interface Props {
   onApply: (ratio: number) => void;
   /** Moves the PDF to the document panel. */
   onOpenAsDocument?: () => void;
+  /** Changes on each measurement that should open this block with the measured length ready to confirm. */
+  focusKey?: number;
 }
 
+const METRES_PER_UNIT: Record<UnitSystem, number> = { m: 1, cm: 0.01, mm: 0.001, ft: 0.3048, in: 0.0254 };
+
 /** Scale of a PDF drawing: type a ratio (1:50) or calibrate from a measured known distance. */
-export const ScaleControl: React.FC<Props> = ({ ratio, lastMeasured, unit, onApply, onOpenAsDocument }) => {
+export const ScaleControl: React.FC<Props> = ({ ratio, lastMeasured, unit, onApply, onOpenAsDocument, focusKey }) => {
   const { t } = useTranslation();
   const [value, setValue] = useState(String(Math.round(ratio * 1000) / 1000));
   const [actual, setActual] = useState('');
   const unitLabel = unit;
-  const toMetres = (v: number) => v * { m: 1, cm: 0.01, mm: 0.001, ft: 0.3048, in: 0.0254 }[unit];
+  const toMetres = (v: number) => v * METRES_PER_UNIT[unit];
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+  const actualRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!focusKey || lastMeasured === null) return;
+    if (detailsRef.current) detailsRef.current.open = true;
+    setActual(String(Number((lastMeasured / METRES_PER_UNIT[unit]).toFixed(3))));
+    // after the field shows the measured value: select it, so typing replaces it and Enter confirms
+    const id = window.setTimeout(() => {
+      actualRef.current?.focus();
+      actualRef.current?.select();
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [focusKey]);
   const parse = (s: string) => parseFloat(s.replace(',', '.'));
   const inputCls = 'w-20 px-1.5 py-1 rounded bg-[#0E1116] border border-white/10 text-xs font-mono text-slate-100';
   const btnCls = 'px-2 py-1 rounded bg-sky-500 hover:bg-sky-400 text-slate-950 text-[11px] font-semibold disabled:opacity-40';
@@ -44,7 +61,7 @@ export const ScaleControl: React.FC<Props> = ({ ratio, lastMeasured, unit, onApp
     }
   };
   return (
-    <details className="group mt-2 rounded-md border border-white/10 bg-white/[0.03] px-2.5 py-2" data-testid="scale-control">
+    <details ref={detailsRef} className="group mt-2 rounded-md border border-white/10 bg-white/[0.03] px-2.5 py-2" data-testid="scale-control">
       {/* closed by default; the chevron says it opens (list-none hides the browser marker; Safari needs the webkit rule too) */}
       <summary
         data-testid="scale-control-toggle"
@@ -82,7 +99,7 @@ export const ScaleControl: React.FC<Props> = ({ ratio, lastMeasured, unit, onApp
         </div>
         <div className="flex items-center gap-1.5 text-xs text-slate-300">
           <span className="text-[10px] text-slate-400 whitespace-nowrap">{t.pdfScale.actualIs}</span>
-          <input aria-label={t.pdfScale.actual} placeholder={t.pdfScale.actual} className={inputCls} value={actual} onChange={(e) => setActual(e.target.value)} onKeyDown={enterPresses(calibrate)} />
+          <input ref={actualRef} aria-label={t.pdfScale.actual} placeholder={t.pdfScale.actual} className={inputCls} value={actual} onChange={(e) => setActual(e.target.value)} onKeyDown={enterPresses(calibrate)} />
           <span>{unitLabel}</span>
           <button
             className={btnCls}

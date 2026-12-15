@@ -169,6 +169,7 @@ export default function App() {
   // kept apart from errorMsg: the start-up load of the workspace clears errorMsg, which would swallow a fast failure
   const [cloudError, setCloudError] = useState<string | null>(null);
   const [pendingFiles, setPendingFiles] = useState<string[]>([]);
+  const [scaleFocus, setScaleFocus] = useState<{ modelId: string; n: number } | null>(null);
   const reopenPending = async () => {
     const items = await reopenPendingHandleModels();
     if (items.length > 0) await loadFilesBuffers(items.map((m) => ({ fileName: m.fileName, buffer: m.buffer, storageId: m.id })), false, 'none');
@@ -1926,6 +1927,15 @@ export default function App() {
           return pts.some((p) => b.containsPoint(p));
         })
         .map((mm) => mm.id);
+      // a PDF whose scale the user has never set: open its scale block with the measured length ready to confirm
+      if (!m.kind || m.kind === 'distance') {
+        const target = modelIds.map((mid) => models.find((x) => x.id === mid)).find((x) => x?.drawingScale && !x.drawingScale.userSet);
+        if (target) {
+          setInspectorOpen(true);
+          setActiveTab('models');
+          setScaleFocus({ modelId: target.id, n: Date.now() });
+        }
+      }
       setMeasurements((prev) => [
         ...prev,
         {
@@ -2000,6 +2010,7 @@ export default function App() {
       const r = await m.drawingScale.rescale(ratio);
       const next = r.model;
       next.visible = m.visible;
+      if (next.drawingScale) next.drawingScale = { ...next.drawingScale, ratio, userSet: true };
       next.opacity = m.opacity;
       next.tintColor = m.tintColor;
       next.storageId = m.storageId;
@@ -2297,6 +2308,7 @@ export default function App() {
           onOpenFilePicker={() => void openFilePicker()}
           onLoadDemoModels={handleLoadDemoModels}
           pendingReopenCount={pendingFiles.length}
+          scaleFocus={scaleFocus}
           onReopenPending={() => void reopenPending()}
           onToggleModelVisibility={toggleModelVisibility}
           onSoloModel={soloModel}

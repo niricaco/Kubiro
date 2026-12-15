@@ -151,7 +151,8 @@ export interface LoadedIfcModel {
   /** Point clouds (LAS/LAZ/XYZ/PTS/PCD/PLY): display settings; changing them updates the points in place. */
   pointCloud?: PointCloudInfo;
   /** PDF pages: the real-world scale (1:N, paper = 1) and a way to rebuild the model at another scale. */
-  drawingScale?: { ratio: number; rescale: (ratio: number) => Promise<{ model: LoadedIfcModel }> };
+  /** userSet: the user has typed or calibrated the scale (the default 1:50 is not user-set). */
+  drawingScale?: { ratio: number; userSet?: boolean; rescale: (ratio: number) => Promise<{ model: LoadedIfcModel }> };
   storeys: { name: string; elevation: number; count: number }[];
   rawBuffer?: Uint8Array;
   storageId?: string;
