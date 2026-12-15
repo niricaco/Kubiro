@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.47.3] - 2026-12-15
+
+### Changed
+- The fine background grid appears later when zooming in: its lines show only once they are at least about 8 px apart, and are fully drawn from about 20 px. The view stays calmer at close zoom.
+
 ## [1.47.2] - 2026-12-15
 
 ### Changed
