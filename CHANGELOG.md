@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.48.4] - 2026-12-15
+
+### Changed
+- Long file names in the Files panel: the full name is in the tooltip, and a click shows it in full (wrapped). A second click cuts it again.
+
 ## [1.48.3] - 2026-12-15
 
 ### Changed

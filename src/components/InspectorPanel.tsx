@@ -497,6 +497,15 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
 
 
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
+  // file names shown in full (click to toggle); long names are cut with the full name in the tooltip
+  const [fullNames, setFullNames] = useState<Set<string>>(new Set());
+  const toggleFullName = (id: string) =>
+    setFullNames((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   const [confirmRemoveAll, setConfirmRemoveAll] = useState(false);
   useEffect(() => {
     if (!scaleFocus) return;
@@ -539,9 +548,16 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                   <div key={m.id + (flashNav?.key === `model:${m.id}` ? `:${flashNav.n}` : '')} {...navAttrs(`model:${m.id}`)} className={`rounded-lg border border-l-2 border-white/20 border-l-sky-500/60 bg-white/[0.06] shadow-sm p-2.5 space-y-2 transition-opacity ${m.visible ? '' : 'opacity-60'} ${flashNav?.key === `model:${m.id}` ? 'kubiro-flash' : ''}`}>
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="text-xs font-semibold text-slate-100 truncate">
+                        <button
+                          type="button"
+                          onClick={() => toggleFullName(m.id)}
+                          title={m.fileName}
+                          aria-expanded={fullNames.has(m.id)}
+                          data-testid="file-name"
+                          className={`block w-full text-left text-xs font-semibold text-slate-100 ${fullNames.has(m.id) ? 'whitespace-normal break-all' : 'truncate'}`}
+                        >
                           {m.fileName}
-                        </div>
+                        </button>
                         {m.georef && (
                           <div className="text-[10px] text-sky-300/90 font-mono tabular-nums mt-0.5" data-testid="georef-info">
                             {t.inspector.georef}: {m.georef.crs ? `${m.georef.crs} · ` : ''}E {m.georef.eastings.toFixed(2)} · N {m.georef.northings.toFixed(2)} · H {m.georef.height.toFixed(2)}
