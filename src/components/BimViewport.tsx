@@ -3257,8 +3257,10 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     };
     addLines(linePos, 0xef4444, 950);
     addLines(activeLine ?? [], 0xfef08a, 952);
-    addDots(dotPos, 0xef4444, 5, 951);
-    addDots(activeDot ?? [], 0xfacc15, 9, 953);
+    // sizeAttenuation off = drawing-buffer pixels: scale by the pixel ratio so the dots are not half as big on HiDPI
+    const pr = ref.renderer.getPixelRatio();
+    addDots(dotPos, 0xef4444, 5 * pr, 951);
+    addDots(activeDot ?? [], 0xfacc15, 9 * pr, 953);
     ref.renderer.domElement.dataset.clashObjects = String(ref.clashGroup.children.length);
 
     ref.requestRender();

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [1.46.7] - 2026-12-15
+
+### Fixed
+- Clash groups matrix fits the side panel again: with full names as column headers (1.46.4) it grew to about 730 px and needed sideways scrolling at the default panel width. Columns are now numbered (1, 2, 3 …) like the rows, and the row names use all the remaining width; full names stay in the tooltips.
+- Clash dots keep their size on HiDPI / Retina screens again (the merged markers of 1.46.5 dropped the pixel-ratio scaling of 1.44.3).
+- The Reopen action of the empty workspace card is covered by an end-to-end test.
+
 ## [1.46.6] - 2026-12-15
 
 ### Changed

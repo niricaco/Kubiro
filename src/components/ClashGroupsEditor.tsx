@@ -184,13 +184,14 @@ export const ClashGroupsEditor: React.FC<Props> = ({ config, onChange, modelFile
         <div className="text-[11px] font-medium text-slate-300">{g.matrixTitle}</div>
         <p className="text-[11px] text-slate-500">{g.matrixHint}</p>
         <div className="overflow-x-auto">
-          <table className="text-[11px] border-collapse" data-testid="clash-matrix">
+          <table className="w-full text-[11px] border-collapse" data-testid="clash-matrix">
             <thead>
               <tr>
                 <th />
-                {columns.map((c) => (
-                  <th key={c.id} className="px-1.5 pb-1 align-bottom font-medium text-slate-400 max-w-[10rem] whitespace-normal break-words text-left" title={c.name}>
-                    {c.name}
+                {/* columns are numbered like the rows, so the matrix fits a narrow panel; the name is in the row and the tooltip */}
+                {columns.map((c, ci) => (
+                  <th key={c.id} className="w-7 min-w-7 px-1 pb-1 align-bottom text-center font-medium tabular-nums text-slate-400" title={c.name}>
+                    {ci + 1}
                   </th>
                 ))}
               </tr>
@@ -198,7 +199,8 @@ export const ClashGroupsEditor: React.FC<Props> = ({ config, onChange, modelFile
             <tbody>
               {columns.map((row, ri) => (
                 <tr key={row.id}>
-                  <th className="pr-2 py-0.5 text-left font-medium text-slate-400 max-w-[12rem] whitespace-nowrap truncate" title={row.name}>
+                  <th className="w-full max-w-0 pr-2 py-0.5 text-left font-medium text-slate-400 whitespace-nowrap truncate" title={row.name}>
+                    <span className="inline-block w-4 text-slate-500 tabular-nums">{ri + 1}</span>
                     {row.name}
                   </th>
                   {columns.map((col, ci) => {

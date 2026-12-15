@@ -1819,9 +1819,13 @@ test("a model referenced by file handle waits for permission and is kept until i
     await expect(page.getByTestId("reopen-bar")).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId("reopen-bar")).toContainText("1");
   }
-  await page.getByTestId("reopen-files").click();
+  // the empty workspace card offers the same action first
+  await expect(page.getByRole("complementary").getByTestId("reopen-prompt-button")).toBeVisible();
+  await expect(page.getByRole("main").getByTestId("reopen-prompt-button")).toBeVisible();
+  await page.getByRole("main").getByTestId("reopen-prompt-button").click();
   await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId("reopen-bar")).toHaveCount(0);
+  await expect(page.getByTestId("reopen-prompt")).toHaveCount(0);
 });
 
 test("dropping a file still opens it", async ({ page }) => {
