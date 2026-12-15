@@ -548,7 +548,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
   const renderModelCard = (m: LoadedIfcModel) => (
                   <div key={m.id + (flashNav?.key === `model:${m.id}` ? `:${flashNav.n}` : '')} {...navAttrs(`model:${m.id}`)} className={`rounded-lg border border-l-2 border-white/20 border-l-sky-500/60 bg-white/[0.06] shadow-sm p-2.5 space-y-2 transition-opacity ${m.visible ? '' : 'opacity-60'} ${flashNav?.key === `model:${m.id}` ? 'kubiro-flash' : ''}`}>
                     <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
+                      {/* flex-1: the name column takes the free width, so the middle cut follows the panel width (also when it grows) */}
+                      <div className="min-w-0 flex-1">
                         <button
                           type="button"
                           onClick={() => toggleFullName(m.id)}

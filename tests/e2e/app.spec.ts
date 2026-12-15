@@ -2015,3 +2015,29 @@ test("a PDF scale set once is remembered when the same drawing is opened again",
   await again.getByTestId("scale-control").locator("summary").click();
   await expect(again.getByLabel("Scale denominator")).toHaveValue("125");
 });
+
+test("a long file name is cut in the middle, follows the panel width and shows in full on click", async ({ page }) => {
+  const fs = await import("node:fs");
+  await page.setViewportSize({ width: 1400, height: 800 });
+  const name = "Building-Part-Structural-Model-Revision-C-final-v2.glb";
+  await page.setInputFiles("input[type=file]", {
+    name,
+    mimeType: "model/gltf-binary",
+    buffer: fs.readFileSync("tests/fixtures/red-box.glb"),
+  });
+  const fn = page.getByTestId("file-name");
+  await expect(fn).toBeVisible({ timeout: 20_000 });
+  await expect(fn).toHaveAttribute("title", name);
+  await expect(fn).toHaveText(/^Build.*….*v2\.glb$/);
+  const narrow = (await fn.innerText()).length;
+  // a wider panel shows more of the name
+  const sb = (await page.getByRole("separator").boundingBox())!;
+  await page.mouse.move(sb.x + sb.width / 2, sb.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(sb.x + sb.width / 2 + 250, sb.y + 200, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await fn.innerText()).length).toBeGreaterThan(narrow + 10);
+  await fn.click();
+  await expect(fn).toHaveText(name);
+  await expect(fn).toHaveAttribute("aria-expanded", "true");
+});

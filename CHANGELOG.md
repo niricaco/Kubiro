@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.48.7] - 2026-12-15
+
+### Fixed
+- Files panel: the shortened file name now uses all the free width next to the buttons and grows again when the side panel is widened. Before, the name column was only as wide as its own (already shortened) text, so a wider panel never showed more of the name.
+
 ## [1.48.6] - 2026-12-15
 
 ### Added
