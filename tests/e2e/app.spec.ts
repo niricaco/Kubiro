@@ -2049,3 +2049,66 @@ test("a vector PDF page keeps its rendered picture as a layer under the lines", 
   await page.getByRole("complementary").getByRole("button", { name: /^Layers \d/ }).click();
   await expect(page.getByText("Original picture").first()).toBeVisible();
 });
+
+test("markup: draw, add a note, undo, keep it per file, export BCF/PDF", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/plan.pdf");
+  await expect(page.getByTestId("scale-control")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("markup-open").click();
+  await expect(page.getByTestId("markup-bar")).toBeVisible();
+  const box = (await page.getByTestId("markup-canvas").boundingBox())!;
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  // pen stroke
+  await page.mouse.move(cx - 80, cy - 40);
+  await page.mouse.down();
+  await page.mouse.move(cx, cy, { steps: 8 });
+  await page.mouse.move(cx + 80, cy - 40, { steps: 8 });
+  await page.mouse.up();
+  // cloud
+  await page.getByTestId("markup-tool-cloud").click();
+  await page.mouse.move(cx - 100, cy + 40);
+  await page.mouse.down();
+  await page.mouse.move(cx + 60, cy + 120, { steps: 6 });
+  await page.mouse.up();
+  // text note
+  await page.getByTestId("markup-tool-text").click();
+  await page.mouse.click(cx + 100, cy + 150);
+  await page.getByTestId("markup-text-input").fill("Check pipe route");
+  await page.getByTestId("markup-text-input").press("Enter");
+  await expect(page.getByTestId("markup-bar")).toContainText("3 marks");
+  // the overlay really has pixels
+  const painted = () =>
+    page.getByTestId("markup-canvas").evaluate((c: HTMLCanvasElement) => {
+      const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+      let n = 0;
+      for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++;
+      return n;
+    });
+  expect(await painted()).toBeGreaterThan(300);
+  await page.getByTestId("markup-undo").click();
+  await expect(page.getByTestId("markup-bar")).toContainText("2 marks");
+  await page.getByTestId("markup-redo").click();
+  await expect(page.getByTestId("markup-bar")).toContainText("3 marks");
+  // erase the pen stroke by tapping it
+  await page.getByTestId("markup-tool-erase").click();
+  await page.mouse.click(cx, cy);
+  await expect(page.getByTestId("markup-bar")).toContainText("2 marks");
+  await page.getByTestId("markup-undo").click();
+  // exports
+  const pdf = page.waitForEvent("download");
+  await page.getByTestId("markup-export-pdf").click();
+  const pdfFile = await pdf;
+  expect(pdfFile.suggestedFilename()).toMatch(/\.pdf$/);
+  const bcf = page.waitForEvent("download");
+  await page.getByTestId("markup-export-bcf").click();
+  expect((await bcf).suggestedFilename()).toMatch(/\.bcfzip$/);
+  // a fresh page of the same browser profile still has the marks for this file
+  await page.waitForTimeout(600);
+  const again = await page.context().newPage();
+  await again.addInitScript(() => localStorage.setItem("kubiro_keep_models", "0"));
+  await again.goto("/?lang=en");
+  await again.setInputFiles("input[type=file]", "tests/fixtures/plan.pdf");
+  await expect(again.getByTestId("scale-control")).toBeVisible({ timeout: 30_000 });
+  await expect(again.getByTestId("markup-open")).toContainText("3");
+});

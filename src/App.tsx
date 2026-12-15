@@ -37,6 +37,8 @@ import { formatAngle, formatArea } from './utils/measureMath';
 import { buildQuantityRows, CSV_FORMAT_EN, CSV_FORMAT_HU, quantityCsv } from './utils/quantityExport';
 import { classifyPdf, parsePdfFile } from './engine/pdfParser';
 import { IssuesPanel, type IssueForm } from './components/IssuesPanel';
+import { AnnotationLayer, type MarkupBcf } from './components/AnnotationLayer';
+import type { AnnotationApi } from './utils/annotations';
 import { buildBcfZip, newGuid, parseBcfZip, type BcfComponent, type BcfTopic, type BcfVersion, type BcfViewpointData, type V3 } from './engine/bcf';
 import { loadAuthor, loadIssues, saveAuthor, saveIssues } from './utils/issueStorage';
 import { DocPanel, DocItem, DOC_DEFAULT_WIDTH, clampDocWidth } from './components/DocPanel';
@@ -1402,6 +1404,7 @@ export default function App() {
   // BCF issues (any format): camera, section planes and the selected object, plus a snapshot
   const snapshotGetterRef = useRef<(() => string | null) | null>(null);
   const pngGetterRef = useRef<(() => string | null) | null>(null);
+  const annotationApiRef = useRef<AnnotationApi | null>(null);
   const [displayMode, setDisplayMode] = useState<'shaded' | 'wireframe' | 'edges'>('shaded');
   const nextDisplayMode = () =>
     setDisplayMode((m) => (m === 'shaded' ? 'wireframe' : m === 'wireframe' ? 'edges' : 'shaded'));
@@ -1483,6 +1486,33 @@ export default function App() {
       viewpoints: vp ? [vp] : [],
     };
     setIssues((prev) => [topic, ...prev]);
+  };
+
+  // Markup drawn on a drawing becomes one BCF issue (snapshot with the markup, notes as comments) and is downloaded at once.
+  const exportMarkupBcf = (m: MarkupBcf) => {
+    const vp = captureIssueViewpoint();
+    const now = new Date().toISOString();
+    const author = issueAuthor || 'Kubiro';
+    if (vp) vp.snapshot = m.snapshot;
+    const topic: BcfTopic = {
+      guid: newGuid(),
+      title: t.markup.bcfTitle.replace('{file}', m.fileName || 'Kubiro'),
+      description: t.markup.bcfDescription.replace('{n}', String(m.count)).replace('{file}', m.fileName),
+      status: 'Open',
+      priority: 'Normal',
+      author,
+      createdAt: now,
+      modifiedAt: now,
+      comments: m.notes.slice(0, 200).map((text) => ({ guid: newGuid(), author, date: now, text })),
+      viewpoints: vp ? [vp] : [],
+    };
+    setIssues((prev) => [topic, ...prev]);
+    const bytes = buildBcfZip([topic], '2.1');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/octet-stream' }));
+    a.download = `kubiro-markup-${now.slice(0, 19).replace(/[:T]/g, '-')}.bcfzip`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   };
 
   const touchIssue = (guid: string, fn: (t: BcfTopic) => BcfTopic) =>
@@ -2528,6 +2558,7 @@ export default function App() {
             );
           })()}
           <BimViewport
+            annotationApiRef={annotationApiRef}
             snapshotGetterRef={snapshotGetterRef}
             pngGetterRef={pngGetterRef}
             models={models}
@@ -2586,6 +2617,8 @@ export default function App() {
             onPointerLockChange={setPointerLocked}
             onWalkSpeedChange={setWalkSpeed}
           />
+
+          <AnnotationLayer apiRef={annotationApiRef} models={models} ready={models.length > 0} onExportBcf={exportMarkupBcf} />
 
           {(boxSel.size > 0 || hiddenElementIds.size > 0) && (() => {
             const btn = 'px-2 py-1 rounded-md bg-white/[0.08] hover:bg-white/[0.16] text-[11px] font-medium text-slate-100 whitespace-nowrap';

@@ -33,6 +33,7 @@ import {
   UnitSystem,
 } from '../types/bim';
 import { yieldNow } from '../utils/yieldNow';
+import type { AnnotationApi } from '../utils/annotations';
 
 export interface CameraCommand {
   type: CameraPreset | 'focus-box' | 'focus-point' | 'focus-measurement' | 'viewpoint' | 'view-dir';
@@ -103,6 +104,8 @@ interface BimViewportProps {
   snapshotGetterRef?: React.MutableRefObject<(() => string | null) | null>;
   /** Filled by the viewport: the current view as a full-resolution PNG data URL (export). */
   pngGetterRef?: React.MutableRefObject<(() => string | null) | null>;
+  /** Filled by the viewport: projection, picking and frame hooks for the markup layer. */
+  annotationApiRef?: React.MutableRefObject<AnnotationApi | null>;
   cameraStateGetterRef?: React.MutableRefObject<(() => { position: [number, number, number]; target: [number, number, number] }) | null>;
   measurements: MeasurementRecord[];
   showMeasureLabels: boolean;
@@ -335,6 +338,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   cameraStateGetterRef,
   snapshotGetterRef,
   pngGetterRef,
+  annotationApiRef,
   onToggleMeasure,
   measurements,
   showMeasureLabels,
@@ -669,7 +673,12 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     let bgTexture: THREE.FramebufferTexture | null = null;
     const _dbSize = new THREE.Vector2();
     const _zero = new THREE.Vector2(0, 0);
+    const annotListeners = new Set<() => void>();
     function renderFrame() {
+      renderFrameCore();
+      for (const cb of annotListeners) cb();
+    }
+    function renderFrameCore() {
       normalizeOrtho();
       // the grid is hidden while the camera flies (it would stream past underneath) and redrawn on arrival
       grid.visible = grid.userData.wanted !== false && !transition.active;
@@ -2809,6 +2818,63 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       }
       st.onBoxSelect?.(ids, e.ctrlKey || e.metaKey);
     };
+    // Markup layer: it asks to take a gesture before anything else in the viewer sees it.
+    let annotIntercept: ((e: PointerEvent) => boolean) | null = null;
+    const onAnnotDown = (e: PointerEvent) => {
+      if (!annotIntercept || !annotIntercept(e)) return;
+      controls.enabled = false;
+      suppressNextUp = true;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+    };
+    renderer.domElement.addEventListener('pointerdown', onAnnotDown, { capture: true });
+    const annotRay = new THREE.Raycaster();
+    const annotPlane = new THREE.Plane();
+    if (annotationApiRef) {
+      annotationApiRef.current = {
+        project: (p) => {
+          const v = new THREE.Vector3(p[0], p[1], p[2]).project(camera);
+          if (!(v.z > -1 && v.z < 1)) return null;
+          const rect = renderer.domElement.getBoundingClientRect();
+          return { x: ((v.x + 1) / 2) * rect.width, y: ((1 - v.y) / 2) * rect.height };
+        },
+        unproject: (clientX, clientY, anchor) => {
+          const rect = renderer.domElement.getBoundingClientRect();
+          camera.updateMatrixWorld();
+          let through: THREE.Vector3 | null = null;
+          if (anchor) through = new THREE.Vector3(anchor[0], anchor[1], anchor[2]);
+          else {
+            const hit = pickCadLine(clientX, clientY, false) ?? raycastMeshWithSnap(clientX, clientY, false) ?? pickPoint(clientX, clientY);
+            through = hit ? hit.point.clone() : controls.target.clone();
+          }
+          const dir = camera.getWorldDirection(new THREE.Vector3());
+          // a view straight along an axis (plan, elevation, flat drawing): mark on that axis' plane, otherwise facing the camera
+          const n = dir.clone();
+          for (const ax of [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)]) {
+            if (Math.abs(dir.dot(ax)) > 0.98) n.copy(ax);
+          }
+          annotPlane.setFromNormalAndCoplanarPoint(n, through);
+          annotRay.setFromCamera(new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1), camera);
+          const out = annotRay.ray.intersectPlane(annotPlane, new THREE.Vector3());
+          return out ? [out.x, out.y, out.z] : null;
+        },
+        setInterceptor: (fn) => {
+          annotIntercept = fn;
+        },
+        release: () => {
+          controls.enabled = true;
+        },
+        subscribe: (cb) => {
+          annotListeners.add(cb);
+          return () => annotListeners.delete(cb);
+        },
+        renderedCanvas: () => {
+          renderFrame();
+          return renderer.domElement;
+        },
+        rect: () => renderer.domElement.getBoundingClientRect(),
+      };
+    }
     renderer.domElement.addEventListener('pointerdown', onBandDown, { capture: true });
     window.addEventListener('pointermove', onBandMove);
     window.addEventListener('pointerup', onBandUp);
@@ -2853,6 +2919,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       renderer.domElement.removeEventListener('wheel', retargetToContent, { capture: true });
       renderer.domElement.removeEventListener('pointerdown', retargetToContent, { capture: true });
       renderer.domElement.removeEventListener('pointerdown', onBoxDown, { capture: true });
+      renderer.domElement.removeEventListener('pointerdown', onAnnotDown, { capture: true });
+      if (annotationApiRef) annotationApiRef.current = null;
       renderer.domElement.removeEventListener('pointerdown', onBandDown, { capture: true });
       window.removeEventListener('pointermove', onBandMove);
       window.removeEventListener('pointerup', onBandUp);

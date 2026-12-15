@@ -99,6 +99,7 @@ Minden nézegető-funkció (kijelölés, tulajdonságok, rétegek, mérés snapp
 - **Mentett nézőpontok**: kamera, metszősíkok és láthatóság elmentése névvel, visszaállítása; JSON export/import.
 - **Valós 3D Ütközésvizsgálat**: Modellek vagy saját csoportok közötti geometriai átfedés- és védőtávolság-vizsgálat (párosítási mátrix, menthető szabályok, gyors „modellek 1-1 ben” mód) (háromszög-háromszög szintű szűréssel), 3D kiemeléssel, fókuszálással, státuszkezeléssel és **CSV exporttal**.
 - **BIM tulajdonságvizsgáló & metszősík**: Kattintással megtekinthető IFC PropertySet-ek, CAD kontúrélek, Röntgen (átlátszó) mód és valós idejű vízszintes metszősík.
+- **Jegyzetelés (ingyenes)**: toll, szöveges jegyzet, téglalap, felhő és nyíl bármely rajzon vagy modellen, tabletre szabva (az Apple Pencil rajzol, az ujj mozgatja a nézetet); fájlonként az eszközön tárolva; a nézet exportálható jegyzetekkel PNG-ként, egyoldalas PDF-ként vagy BCF észrevételként.
 - **BCF észrevételek (ingyenes)**: észrevétel létrehozása az aktuális nézetből (kamera, metszősíkok, kijelölt objektum, pillanatkép), megjegyzések, státusz és prioritás, visszaugrás a nézetre, `.bcfzip` export/import (BCF 2.1 / 3.0).
 - **Pontfelhők**: LAS/LAZ/XYZ/PTS/PCD színmódokkal, pontméret-szabályzóval és pontra snappeléssel.
 - **PDF és dokumentumok**: vektoros PDF mérhető rajzként (méretarány-kalibráció), szöveges PDF oldalpanelben, kereséssel.

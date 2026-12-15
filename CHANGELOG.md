@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.50.0] - 2026-12-15
+
+### Added
+- Markup on any drawing or model (made with a tablet in mind): a pen, text notes, rectangles, revision clouds and arrows in six colours and three widths, an eraser, undo/redo and show/hide. The Apple Pencil (or a mouse) draws and fingers move the view; "Finger: draws" lets touch draw too (a second finger cancels the stroke, so two-finger pan and zoom still work). Marks stay on the drawing when you pan, zoom or rescale it, and are saved per file on this device only (a new open of the same file brings them back).
+- Export the marked-up view as a PNG, as a one-page PDF (a picture of the view, the original PDF is not modified) or as a BCF issue (snapshot with the markup, notes as comments, also added to Issues).
+
 ## [1.49.2] - 2026-12-15
 
 ### Changed

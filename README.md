@@ -99,6 +99,7 @@ All viewer features (selection, properties, layers, measuring with snapping, sec
 - **Saved viewpoints**: save and restore camera, section planes and visibility under a name; export/import as JSON.
 - **Real 3D clash detection**: hard-clash and clearance checks between models or user-defined groups with a pair matrix, saved rule sets and a quick "models 1-to-1" mode (triangle-level), with 3D highlighting, focus, status tracking and **CSV export**.
 - **BIM property inspector & section planes**: IFC PropertySets on click, CAD edges, X-ray mode and stackable X / Y / Z section planes.
+- **Markup (free)**: pen, text notes, rectangles, revision clouds and arrows over any drawing or model, made for tablets (Apple Pencil draws, fingers move the view); saved per file on the device; export the view with markup as PNG, one-page PDF or BCF issue.
 - **BCF issues (free)**: create issues from the current view (camera, section planes, selected object, snapshot), comment, set status and priority, fly back to a view, export/import `.bcfzip` (BCF 2.1 / 3.0).
 - **Point clouds**: LAS/LAZ/XYZ/PTS/PCD with colour modes, point-size control and snapping to points.
 - **PDF & documents**: vector PDFs as measurable drawings (scale calibration), text PDFs in a side panel with search.
