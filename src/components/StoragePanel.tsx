@@ -89,7 +89,7 @@ export const StoragePanel: React.FC = () => {
                 ))
               )}
               <label className="flex items-start gap-2 pt-1 cursor-pointer">
-                <input
+                <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
                   type="checkbox"
                   className="accent-sky-500 mt-0.5"
                   checked={keep}

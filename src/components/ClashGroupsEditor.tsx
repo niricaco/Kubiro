@@ -82,7 +82,7 @@ export const ClashGroupsEditor: React.FC<Props> = ({ config, onChange, modelFile
         <label className="text-sky-400 hover:text-sky-300 font-medium cursor-pointer flex items-center gap-1">
           <Upload className="w-3 h-3" />
           {g.importRules}
-          <input
+          <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
             type="file"
             accept=".json,application/json"
             className="hidden"
@@ -100,7 +100,7 @@ export const ClashGroupsEditor: React.FC<Props> = ({ config, onChange, modelFile
         return (
           <div key={gr.id} className="rounded-lg border border-white/10 bg-white/[0.03] p-2.5 space-y-2" data-testid="clash-group">
             <div className="flex items-center gap-2">
-              <input
+              <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
                 value={gr.name}
                 maxLength={80}
                 onChange={(e) => updateGroup(gr.id, () => ({ name: e.target.value }))}
@@ -134,7 +134,7 @@ export const ClashGroupsEditor: React.FC<Props> = ({ config, onChange, modelFile
                 </span>
               ))}
             </div>
-            <select
+            <select autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
               value=""
               aria-label={g.addMember}
               onChange={(e) => {
@@ -215,7 +215,7 @@ export const ClashGroupsEditor: React.FC<Props> = ({ config, onChange, modelFile
                     }
                     return (
                       <td key={col.id} className="text-center">
-                        <input
+                        <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
                           type="checkbox"
                           className="accent-sky-500"
                           aria-label={`${row.name} × ${col.name}`}
@@ -231,7 +231,7 @@ export const ClashGroupsEditor: React.FC<Props> = ({ config, onChange, modelFile
           </table>
         </div>
         <label className="flex items-start gap-2 text-[11px] text-slate-300 mt-2 cursor-pointer">
-          <input
+          <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
             type="checkbox"
             className="accent-sky-500 mt-0.5"
             checked={!!config.checkWithinModel}

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## [1.47.0] - 2026-12-15
+
+### Added
+- Stall watch: when several multi-second stalls happen within a minute, an unobtrusive notice says where the time most likely goes. In Chromium it reads the script that ran, so a browser extension (password manager, autofill) is named as the probable cause; it then suggests a private window without extensions or the desktop app (with the download link). Nothing is sent anywhere.
+- Optional performance overlay (Controls dialog): frame time, draw calls, JS memory and stall count.
+- Opt-in problem report (from the notice and the Controls dialog): tick what to include (app and browser, performance numbers, long stalls as summary or in full, settings, model counts; file names are off by default), see the exact text in a preview, then open a prefilled GitHub issue or copy it. No server, no geometry, no file contents.
+
+### Changed
+- The clash list is now truly virtualised: only the rows around the viewport are in the page, however many clashes there are (replaces the "show more" paging of 1.46.8).
+- Form controls in the side panels carry autofill-ignore hints (autocomplete off, 1Password, LastPass and Bitwarden-style opt-outs) so password managers do not scan them.
+
 ## [1.46.8] - 2026-12-15
 
 ### Fixed

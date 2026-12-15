@@ -59,7 +59,7 @@ export const IssuesPanel: React.FC<Props> = ({
         <label className="text-[11px] text-slate-400 shrink-0" htmlFor="bcf-author">
           {t.issues.author}
         </label>
-        <input id="bcf-author" className={field} value={author} onChange={(e) => onAuthorChange(e.target.value)} />
+        <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" id="bcf-author" className={field} value={author} onChange={(e) => onAuthorChange(e.target.value)} />
       </div>
 
       {creating ? (
@@ -73,7 +73,7 @@ export const IssuesPanel: React.FC<Props> = ({
             setCreating(false);
           }}
         >
-          <input
+          <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
             autoFocus
             className={field}
             placeholder={t.issues.titlePlaceholder}
@@ -81,7 +81,7 @@ export const IssuesPanel: React.FC<Props> = ({
             value={form.title}
             onChange={(e) => setForm({ ...form, title: e.target.value })}
           />
-          <textarea
+          <textarea autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
             className={`${field} min-h-[56px]`}
             placeholder={t.issues.descriptionPlaceholder}
             aria-label={t.issues.descriptionPlaceholder}
@@ -89,14 +89,14 @@ export const IssuesPanel: React.FC<Props> = ({
             onChange={(e) => setForm({ ...form, description: e.target.value })}
           />
           <div className="flex gap-2">
-            <select className={field} aria-label={t.issues.statusLabel} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
+            <select autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" className={field} aria-label={t.issues.statusLabel} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
               {BCF_STATUSES.map((s) => (
                 <option key={s} value={s}>
                   {statusLabel(s)}
                 </option>
               ))}
             </select>
-            <select className={field} aria-label={t.issues.priorityLabel} value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>
+            <select autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" className={field} aria-label={t.issues.priorityLabel} value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>
               {BCF_PRIORITIES.map((s) => (
                 <option key={s} value={s}>
                   {prioLabel(s)}
@@ -130,7 +130,7 @@ export const IssuesPanel: React.FC<Props> = ({
           <Download className="w-3.5 h-3.5" />
           {t.issues.exportBcf}
         </button>
-        <select className="px-1 py-0.5 rounded bg-[#0E1116] border border-white/10 text-slate-300" aria-label={t.issues.bcfVersion} value={version} onChange={(e) => setVersion(e.target.value as BcfVersion)}>
+        <select autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" className="px-1 py-0.5 rounded bg-[#0E1116] border border-white/10 text-slate-300" aria-label={t.issues.bcfVersion} value={version} onChange={(e) => setVersion(e.target.value as BcfVersion)}>
           <option value="2.1">BCF 2.1</option>
           <option value="3.0">BCF 3.0</option>
         </select>
@@ -138,7 +138,7 @@ export const IssuesPanel: React.FC<Props> = ({
           <Upload className="w-3.5 h-3.5" />
           {t.issues.importBcf}
         </button>
-        <input
+        <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
           ref={fileRef}
           type="file"
           accept=".bcf,.bcfzip,.zip"
@@ -189,17 +189,17 @@ export const IssuesPanel: React.FC<Props> = ({
                 </div>
                 {open && (
                   <div className="px-2 pb-2 space-y-2 border-t border-white/10 pt-2">
-                    <input className={field} aria-label={t.issues.titlePlaceholder} value={it.title} onChange={(e) => onUpdate(it.guid, { title: e.target.value })} />
-                    <textarea className={`${field} min-h-[48px]`} aria-label={t.issues.descriptionPlaceholder} value={it.description} onChange={(e) => onUpdate(it.guid, { description: e.target.value })} />
+                    <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" className={field} aria-label={t.issues.titlePlaceholder} value={it.title} onChange={(e) => onUpdate(it.guid, { title: e.target.value })} />
+                    <textarea autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" className={`${field} min-h-[48px]`} aria-label={t.issues.descriptionPlaceholder} value={it.description} onChange={(e) => onUpdate(it.guid, { description: e.target.value })} />
                     <div className="flex gap-2">
-                      <select className={field} aria-label={t.issues.statusLabel} value={it.status} onChange={(e) => onUpdate(it.guid, { status: e.target.value })}>
+                      <select autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" className={field} aria-label={t.issues.statusLabel} value={it.status} onChange={(e) => onUpdate(it.guid, { status: e.target.value })}>
                         {[...new Set([...BCF_STATUSES, it.status])].map((s) => (
                           <option key={s} value={s}>
                             {statusLabel(s)}
                           </option>
                         ))}
                       </select>
-                      <select className={field} aria-label={t.issues.priorityLabel} value={it.priority} onChange={(e) => onUpdate(it.guid, { priority: e.target.value })}>
+                      <select autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" className={field} aria-label={t.issues.priorityLabel} value={it.priority} onChange={(e) => onUpdate(it.guid, { priority: e.target.value })}>
                         {[...new Set([...BCF_PRIORITIES, it.priority])].map((s) => (
                           <option key={s} value={s}>
                             {prioLabel(s)}
@@ -228,7 +228,7 @@ export const IssuesPanel: React.FC<Props> = ({
                         setComment('');
                       }}
                     >
-                      <input className={field} placeholder={t.issues.commentPlaceholder} aria-label={t.issues.commentPlaceholder} value={comment} onChange={(e) => setComment(e.target.value)} />
+                      <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" className={field} placeholder={t.issues.commentPlaceholder} aria-label={t.issues.commentPlaceholder} value={comment} onChange={(e) => setComment(e.target.value)} />
                       <button type="submit" className={`${btn} bg-sky-500 hover:bg-sky-400 text-slate-950`}>
                         {t.issues.addComment}
                       </button>

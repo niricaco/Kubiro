@@ -1922,3 +1922,17 @@ test("clash markers are merged into a few objects however many clashes there are
   const n = await page.evaluate(() => Number(document.querySelector("canvas")!.dataset.clashObjects ?? "0"));
   expect(n).toBeLessThanOrEqual(4);
 });
+
+test("problem report dialog: nothing included by surprise, preview shows exactly what would be sent", async ({ page }) => {
+  await page.getByRole("button", { name: "Load Sample Project" }).click();
+  await expect(page.getByText(/IFC2X3|IFC4/).first()).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: /Controls|Help/ }).first().click();
+  await page.getByTestId("perf-overlay-toggle").check();
+  await expect(page.getByTestId("perf-overlay")).toBeVisible();
+  await page.getByTestId("open-report").click();
+  const preview = page.getByTestId("report-preview");
+  await expect(preview).toHaveValue(/Kubiro: v/);
+  await expect(preview).toHaveValue(/Models loaded: \d+/);
+  await expect(preview).not.toHaveValue(/\.ifc:/); // sample file names stay out by default
+  await expect(page.getByTestId("report-issue")).toHaveAttribute("href", /github\.com\/niricaco\/Kubiro\/issues\/new/);
+});

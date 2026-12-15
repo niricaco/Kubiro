@@ -24,7 +24,7 @@ export function SearchPanel({ query, onQueryChange, isolate, onIsolateChange, re
     <div className="space-y-3" data-testid="search-panel">
       <div className="relative">
         <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" />
-        <input
+        <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
           placeholder={t.search.placeholder}
@@ -44,7 +44,7 @@ export function SearchPanel({ query, onQueryChange, isolate, onIsolateChange, re
       </div>
       <p className="text-[11px] text-slate-500 leading-snug">{t.search.help}</p>
       <label className="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
-        <input type="checkbox" checked={isolate} onChange={(e) => onIsolateChange(e.target.checked)} data-testid="search-isolate" className="accent-sky-500" />
+        <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" type="checkbox" checked={isolate} onChange={(e) => onIsolateChange(e.target.checked)} data-testid="search-isolate" className="accent-sky-500" />
         <span>{t.search.isolate}</span>
       </label>
       {hasQuery && (

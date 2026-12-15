@@ -675,6 +675,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       updateGrid();
       updateBoxVisual();
       renderer.render(scene, camera);
+      renderer.domElement.dataset.drawCalls = String(renderer.info.render.calls);
       if (measureGroup.children.length === 0 && !pendingMarker.visible) return; // nothing to draw: no extra pass, no copy
       renderer.getDrawingBufferSize(_dbSize);
       const w = Math.max(1, Math.floor(_dbSize.x));

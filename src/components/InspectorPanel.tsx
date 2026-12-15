@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { defaultCategoryHex } from '../utils/categoryColors';
 import { StoragePanel } from './StoragePanel';
+import { visibleRange } from '../utils/virtualList';
 import { DiagnosticsButton } from './DiagnosticsButton';
 import { ScaleControl } from './ScaleControl';
 import { ClashGroupsEditor } from './ClashGroupsEditor';
@@ -187,7 +188,7 @@ const ThrottledColorInput: React.FC<{
   const rafRef = React.useRef<number | null>(null);
   const pendingRef = React.useRef<string>(value);
   return (
-    <input
+    <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
       type="color"
       title={title}
       value={draft ?? value}
@@ -220,7 +221,7 @@ export const SIDEBAR_MIN_WIDTH = 280;
 export const clampSidebarWidth = (w: number) =>
   Math.round(Math.max(SIDEBAR_MIN_WIDTH, Math.min(w, 720, window.innerWidth * 0.6)));
 
-const CLASH_PAGE = 60;
+const CLASH_ROW_H = 158;
 
 type ClashHandlers = { current: { select: (c: ClashRecord) => void; status: (id: string, s: ClashStatus) => void } };
 
@@ -230,23 +231,45 @@ type ClashHandlers = { current: { select: (c: ClashRecord) => void; status: (id:
  */
 const ClashRows = React.memo(
   function ClashRows({ clashes, activeClashId, t, onSelectRef }: { clashes: ClashRecord[]; activeClashId: string | null; t: ReturnType<typeof useTranslation>['t']; onSelectRef: ClashHandlers }) {
-    // Hundreds of rows with their own controls made browser extensions (password managers) rescan the page for
-    // seconds on every change: only a page of rows is in the DOM at a time.
-    const [shown, setShown] = React.useState(CLASH_PAGE);
-    React.useEffect(() => setShown(CLASH_PAGE), [clashes]);
+    // Real list virtualisation: only the rows around the viewport are in the DOM, however many clashes there are.
+    // Hundreds of rows made browser extensions (password managers) rescan the page for seconds on every change.
+    const wrap = React.useRef<HTMLDivElement>(null);
+    const [range, setRange] = React.useState({ start: 0, end: 20 });
     React.useEffect(() => {
-      const i = clashes.findIndex((c) => c.id === activeClashId);
-      if (i >= shown) setShown(i + 1);
-    }, [activeClashId]); // eslint-disable-line react-hooks/exhaustive-deps
+      const el = wrap.current;
+      if (!el) return;
+      let scroller: HTMLElement | null = el.parentElement;
+      while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+      const host = scroller ?? document.documentElement;
+      let raf = 0;
+      const update = () => {
+        raf = 0;
+        const offset = el.getBoundingClientRect().top - host.getBoundingClientRect().top + host.scrollTop;
+        const next = visibleRange(host.scrollTop, host.clientHeight || 600, offset, CLASH_ROW_H, clashes.length);
+        setRange((r) => (r.start === next.start && r.end === next.end ? r : next));
+      };
+      const onScroll = () => {
+        if (!raf) raf = requestAnimationFrame(update);
+      };
+      update();
+      host.addEventListener('scroll', onScroll, { passive: true });
+      window.addEventListener('resize', onScroll);
+      return () => {
+        host.removeEventListener('scroll', onScroll);
+        window.removeEventListener('resize', onScroll);
+        if (raf) cancelAnimationFrame(raf);
+      };
+    }, [clashes]);
     return (
-      <>
-    {clashes.slice(0, shown).map((c) => {
+      <div ref={wrap} style={{ paddingTop: range.start * CLASH_ROW_H, paddingBottom: Math.max(0, clashes.length - range.end) * CLASH_ROW_H }}>
+    {clashes.slice(range.start, range.end).map((c) => {
                   const active = c.id === activeClashId;
                   return (
                     <div
                       key={c.id}
                       onClick={() => onSelectRef.current.select(c)}
-                      className={`py-2.5 px-2 -mx-2 rounded-lg cursor-pointer transition-colors space-y-1.5 ${
+                      style={{ height: CLASH_ROW_H }}
+                      className={`py-2.5 px-2 -mx-2 rounded-lg cursor-pointer transition-colors space-y-1.5 overflow-hidden border-b border-white/[0.06] ${
                         active ? 'bg-red-500/12' : 'hover:bg-white/[0.04]'
                       }`}
                     >
@@ -289,25 +312,13 @@ const ClashRows = React.memo(
                       <div className="text-[11px] text-slate-400 truncate" title={c.modelBName}>
                         B: {c.modelBName} · {c.storeyName}
                       </div>
-                      {c.groupAName !== undefined && (
-                        <div className="text-[11px] text-sky-300/80 truncate">
-                          {c.groupAName} × {c.groupBName}
-                        </div>
-                      )}
+                      <div className="text-[11px] text-sky-300/80 truncate min-h-[14px]">
+                        {c.groupAName !== undefined ? `${c.groupAName} × ${c.groupBName}` : ''}
+                      </div>
                     </div>
                   );
                 })}
-        {clashes.length > shown && (
-          <button
-            type="button"
-            data-testid="clash-show-more"
-            onClick={() => setShown((n) => n + CLASH_PAGE)}
-            className="w-full py-2 text-xs text-sky-300 hover:text-sky-200"
-          >
-            {t.inspector.clashShowMore.replace('{n}', String(Math.min(CLASH_PAGE, clashes.length - shown))).replace('{left}', String(clashes.length - shown))}
-          </button>
-        )}
-      </>
+      </div>
     );
   },
   (a, b) => a.clashes === b.clashes && a.activeClashId === b.activeClashId && a.t === b.t,
@@ -593,7 +604,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                         <span>{t.inspector.tint}</span>
                       </button>
                       {m.useTintColor && (
-                        <input
+                        <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
                           type="color"
                           value={m.tintColor}
                           onChange={(e) => onChangeModelTintColor(m.id, e.target.value)}
@@ -601,7 +612,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                         />
                       )}
                       <div className="flex items-center gap-2 flex-1 min-w-0">
-                        <input
+                        <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
                           type="range"
                           min={0.1}
                           max={1}
@@ -622,7 +633,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                       <div className="space-y-1.5" data-testid="point-cloud-controls">
                         <div className="flex items-center gap-2 text-[11px] text-slate-400">
                           <span className="shrink-0 w-14">{t.pointCloud.size}</span>
-                          <input
+                          <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
                             type="range"
                             min={1}
                             max={10}
@@ -636,7 +647,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                         </div>
                         <div className="flex items-center gap-2 text-[11px] text-slate-400">
                           <span className="shrink-0 w-14">{t.pointCloud.color}</span>
-                          <select
+                          <select autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
                             value={m.pointCloud.mode}
                             data-testid="point-color-mode"
                             onChange={(e) => onChangePointCloud(m.id, { mode: e.target.value as PointColorMode })}
@@ -810,7 +821,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                   {t.inspector.sharedCoordDesc}
                 </div>
               </div>
-              <input
+              <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
                 type="checkbox"
                 checked={alignToSharedOrigin}
                 onChange={onToggleAlignSharedOrigin}
@@ -941,13 +952,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
 
               <div className="mb-2 space-y-1.5 text-[11px] text-slate-300">
                 <label className="flex items-center gap-2 cursor-pointer">
-                  <input type="checkbox" checked={colorByCategory} onChange={onToggleColorByCategory} />
+                  <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" type="checkbox" checked={colorByCategory} onChange={onToggleColorByCategory} />
                   <span>{t.inspector.colorByCategoryTitle}</span>
                 </label>
                 {colorByCategory && (
                   <div className="flex items-center justify-between gap-2 pl-5">
                     <label className="flex items-center gap-2 cursor-pointer">
-                      <input type="checkbox" checked={colorOverrideAll} onChange={onToggleColorOverrideAll} />
+                      <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" type="checkbox" checked={colorOverrideAll} onChange={onToggleColorOverrideAll} />
                       <span>{t.inspector.colorOverrideAll}</span>
                     </label>
                     <button onClick={onResetCategoryColors} className="text-sky-400 hover:text-sky-300 font-medium shrink-0">
@@ -1036,7 +1047,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                 {aggregatedStoreys.length > 1 && (
                   <label className="flex items-center gap-2 mb-2 text-[11px] text-slate-300" title={t.inspector.explodeHint}>
                     <span className="shrink-0">{t.inspector.explode}</span>
-                    <input
+                    <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
                       type="range"
                       min={0}
                       max={1}
@@ -1109,7 +1120,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                 setViewpointDraft('');
               }}
             >
-              <input
+              <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
                 value={viewpointDraft}
                 onChange={(e) => setViewpointDraft(e.target.value)}
                 placeholder={t.inspector.viewpointName}
@@ -1126,7 +1137,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
             {onCopyViewLink && (
               <div className="space-y-1.5">
                 <label className="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer" title={t.inspector.viewLinkNamesHint}>
-                  <input
+                  <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
                     type="checkbox"
                     checked={viewLinkNames}
                     onChange={(e) => setViewLinkNames(e.target.checked)}
@@ -1155,7 +1166,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
               </button>
               <label className="text-sky-400 hover:text-sky-300 font-medium cursor-pointer">
                 {t.inspector.importViewpoints}
-                <input
+                <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
                   type="file"
                   accept=".json,application/json"
                   className="hidden"
@@ -1174,7 +1185,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                 {viewpoints.map((vp) => (
                   <div key={vp.id} className="py-2 flex items-center gap-2">
                     {renamingId === vp.id ? (
-                      <input
+                      <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
                         autoFocus
                         value={renameDraft}
                         onChange={(e) => setRenameDraft(e.target.value)}
@@ -1266,7 +1277,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                 <label className="block text-[11px] font-medium text-slate-400 mb-1">
                   {t.inspector.targetA}
                 </label>
-                <select
+                <select autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
                   value={encodeFilterValue(clashTargetA)}
                   onChange={(e) => onChangeClashTargetA(decodeFilterValue(e.target.value))}
                   className="w-full bg-[#0E1116] border border-white/10 rounded-lg px-2.5 py-2 text-xs text-slate-100 focus:outline-none focus:border-sky-500"
@@ -1289,7 +1300,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                 <label className="block text-[11px] font-medium text-slate-400 mb-1">
                   {t.inspector.targetB}
                 </label>
-                <select
+                <select autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
                   value={encodeFilterValue(clashTargetB)}
                   onChange={(e) => onChangeClashTargetB(decodeFilterValue(e.target.value))}
                   className="w-full bg-[#0E1116] border border-white/10 rounded-lg px-2.5 py-2 text-xs text-slate-100 focus:outline-none focus:border-sky-500"
@@ -1312,7 +1323,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
 
               <div className="flex items-center justify-between gap-2">
                 <label className="text-xs text-slate-300">{t.inspector.tolerance}</label>
-                <select
+                <select autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
                   value={clashToleranceMm}
                   onChange={(e) => onChangeClashToleranceMm(Number(e.target.value))}
                   className="bg-[#0E1116] border border-white/10 rounded-md px-2 py-1 text-xs font-mono tabular-nums text-slate-100"
@@ -1326,7 +1337,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
               <p className="text-[11px] text-slate-500 -mt-1">{t.inspector.toleranceHint}</p>
               <div className="flex items-center justify-between gap-2">
                 <label className="text-xs text-slate-300">{t.inspector.clearance}</label>
-                <select
+                <select autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
                   value={clashClearanceMm}
                   onChange={(e) => onChangeClashClearanceMm(Number(e.target.value))}
                   data-testid="clash-clearance"
@@ -1342,7 +1353,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
 
               <label className="flex items-center justify-between gap-2 cursor-pointer text-xs text-slate-300">
                 <span>{t.inspector.visibleOnly}</span>
-                <input
+                <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
                   type="checkbox"
                   checked={clashVisibleOnly}
                   onChange={onToggleClashVisibleOnly}
@@ -1385,7 +1396,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
             {clashes.length > 0 && (
               <div className="flex items-center justify-between gap-2">
                 <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-200">
-                  <input
+                  <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
                     type="checkbox"
                     checked={isolateClashes}
                     onChange={onToggleIsolateClashes}
@@ -1415,7 +1426,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                 {t.inspector.noClashesRun}
               </div>
             ) : (
-              <div className="divide-y divide-white/[0.06]">
+              <div>
                 <ClashRows clashes={clashes} activeClashId={activeClashId} t={t} onSelectRef={clashHandlers} />
               </div>
             )}
@@ -1445,7 +1456,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
             </div>
 
             <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
-              <input
+              <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
                 type="checkbox"
                 checked={showMeasureLabels}
                 onChange={onToggleMeasureLabels}

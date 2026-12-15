@@ -20,7 +20,7 @@ import { ReopenPrompt } from './components/ReopenPrompt';
 import { CloudLinkDialog } from './components/CloudLinkDialog';
 import { fetchCloudFile, listDriveFolder, CloudError, CONFIRM_BYTES, MAX_FOLDER_BYTES } from './engine/cloudFetch';
 import { parseCloudLink, readOpenParams } from './utils/cloudLink';
-import { canPickFiles, canSaveToDisk, collectDropped, MAX_FOLDER_FILES, fileHandleOf, pickFilesWithHandles, registerFileHandle, saveBytesWithPicker } from './utils/fileHandles';
+import { canPickFiles, keepModelsInBrowser, canSaveToDisk, collectDropped, MAX_FOLDER_FILES, fileHandleOf, pickFilesWithHandles, registerFileHandle, saveBytesWithPicker } from './utils/fileHandles';
 import { clearCloudOrigin } from './utils/cloudOrigin';
 import { buildLabel } from './buildInfo';
 import { readWorkspaceState, writeWorkspaceState, type WorkspaceState } from './utils/workspaceState';
@@ -44,6 +44,8 @@ import { cadSolidsToObject } from './engine/occtConverter';
 import { skpToGlb } from './engine/skpConverter';
 import { parsePointCloudFile, plyHasFaces } from './engine/pointCloudParser';
 import { rvtToIfc, RvtNoGeometryError, RvtUnreadableError, type RvtInfo } from './engine/rvtConverter';
+import { PerfNotice, PerfOverlay } from './components/PerfWatch';
+import { BugReportDialog } from './components/BugReportDialog';
 import { buildSampleIfcModels } from './engine/sampleIfcModels';
 import {
   ActiveTool,
@@ -162,6 +164,14 @@ export default function App() {
   const [treeOpen, setTreeOpen] = useState<Set<string>>(() => new Set());
   const [dockCollapsed, setDockCollapsed] = useState(initialStateRef.current?.dockCollapsed ?? false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [perfOverlay, setPerfOverlay] = useState(() => {
+    try {
+      return localStorage.getItem('kubiro_perf_overlay') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [cloudOpen, setCloudOpen] = useState(false);
   // kept apart from errorMsg: the start-up load of the workspace clears errorMsg, which would swallow a fast failure
   const [cloudError, setCloudError] = useState<string | null>(null);
@@ -2953,6 +2963,15 @@ export default function App() {
         hasDriveKey={!!googleApiKey}
         onCopied={setInfoMsg}
       />
+      <PerfNotice onReport={() => setReportOpen(true)} />
+      {perfOverlay && <PerfOverlay />}
+      <BugReportDialog
+        open={reportOpen}
+        onClose={() => setReportOpen(false)}
+        models={models}
+        clashCount={clashes.length}
+        settings={{ language: lang, keepModelsInBrowser: keepModelsInBrowser(), perfOverlay }}
+      />
       {helpOpen && (
         <div
           className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"
@@ -3012,6 +3031,39 @@ export default function App() {
             </div>
 
             <p className="text-[11px] text-slate-400 leading-relaxed">{t.help.localNote}</p>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300">
+              <label className="flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  data-testid="perf-overlay-toggle"
+                  autoComplete="off"
+                  data-1p-ignore
+                  data-lpignore="true"
+                  data-form-type="other"
+                  checked={perfOverlay}
+                  onChange={(e) => {
+                    setPerfOverlay(e.target.checked);
+                    try {
+                      localStorage.setItem('kubiro_perf_overlay', e.target.checked ? '1' : '0');
+                    } catch {
+                      /* private mode: the setting just does not persist */
+                    }
+                  }}
+                />
+                {t.perf.overlay}
+              </label>
+              <button
+                data-testid="open-report"
+                onClick={() => {
+                  setHelpOpen(false);
+                  setReportOpen(true);
+                }}
+                className="px-2 py-1 rounded bg-white/[0.08] hover:bg-white/[0.14] text-slate-100"
+              >
+                {t.perf.report}
+              </button>
+            </div>
 
             <div className="pt-3 border-t border-white/10 space-y-1.5 text-[11px] text-slate-400 leading-relaxed">
               <div className="text-xs font-semibold text-slate-200">{t.help.aboutTitle}</div>
