@@ -482,7 +482,10 @@ export const AnnotationLayer: React.FC<Props> = ({ apiRef, models, ready, onExpo
       {!active && (
         <button
           className={`${btn} ${off} absolute right-3 top-3 z-20 gap-1.5`}
-          onClick={() => setActive(true)}
+          onClick={() => {
+            live.current.active = true;
+            setActive(true);
+          }}
           data-testid="markup-open"
           title={t.markup.open}
         >
@@ -501,7 +504,10 @@ export const AnnotationLayer: React.FC<Props> = ({ apiRef, models, ready, onExpo
             <button
               key={x.id}
               className={`${btn} ${tool === x.id ? on : off}`}
-              onClick={() => setTool(x.id)}
+              onClick={() => {
+                live.current.tool = x.id; // the next pointerdown may come before React re-renders
+                setTool(x.id);
+              }}
               title={label(x.id)}
               aria-label={label(x.id)}
               aria-pressed={tool === x.id}
@@ -516,7 +522,10 @@ export const AnnotationLayer: React.FC<Props> = ({ apiRef, models, ready, onExpo
               key={c}
               className={`w-7 h-7 rounded-full border-2 ${color === c ? 'border-white' : 'border-white/20'}`}
               style={{ background: c }}
-              onClick={() => setColor(c)}
+              onClick={() => {
+                live.current.color = c;
+                setColor(c);
+              }}
               title={t.markup.color}
               aria-label={`${t.markup.color} ${c}`}
               data-testid="markup-color"
@@ -526,7 +535,10 @@ export const AnnotationLayer: React.FC<Props> = ({ apiRef, models, ready, onExpo
             <button
               key={w}
               className={`${btn} ${width === w ? on : off}`}
-              onClick={() => setWidth(w)}
+              onClick={() => {
+                live.current.width = w;
+                setWidth(w);
+              }}
               aria-label={`${w}px`}
               data-testid="markup-width"
             >
@@ -542,7 +554,10 @@ export const AnnotationLayer: React.FC<Props> = ({ apiRef, models, ready, onExpo
           </button>
           <button
             className={`${btn} ${off}`}
-            onClick={() => (finger ? setFinger(false) : setFinger(true))}
+            onClick={() => {
+              live.current.finger = !finger;
+              setFinger(!finger);
+            }}
             title={t.markup.fingerHint}
             aria-pressed={finger}
             data-testid="markup-finger"
@@ -590,7 +605,10 @@ export const AnnotationLayer: React.FC<Props> = ({ apiRef, models, ready, onExpo
           <button className={`${btn} ${off}`} onClick={exportPng} title={t.markup.exportPng} aria-label={t.markup.exportPng} data-testid="markup-export-png">
             <ImageIcon size={16} />
           </button>
-          <button className={`${btn} bg-sky-600 text-white border-sky-400/50`} onClick={() => setActive(false)} data-testid="markup-close">
+          <button className={`${btn} bg-sky-600 text-white border-sky-400/50`} onClick={() => {
+              live.current.active = false;
+              setActive(false);
+            }} data-testid="markup-close">
             <X size={16} />
             <span className="ml-1">{t.markup.close}</span>
           </button>
