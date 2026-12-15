@@ -13,6 +13,7 @@ import { getIfcCategoryMeta, MODEL_TINT_PALETTE } from '../utils/ifcCategories';
 import { en } from '../i18n/en';
 import { hu } from '../i18n/hu';
 import { Language } from '../i18n/LanguageContext';
+import { yieldNow } from '../utils/yieldNow';
 
 let ifcApiInstance: WebIFC.IfcAPI | null = null;
 let initPromise: Promise<WebIFC.IfcAPI> | null = null;
@@ -24,9 +25,7 @@ export interface ParseProgressInfo {
   detail?: string;
 }
 
-function yieldToMain(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 0));
-}
+const yieldToMain = yieldNow;
 
 const SI_PREFIX: Record<string, number> = { EXA: 1e18, PETA: 1e15, TERA: 1e12, GIGA: 1e9, MEGA: 1e6, KILO: 1e3, HECTO: 1e2, DECA: 1e1, DECI: 1e-1, CENTI: 1e-2, MILLI: 1e-3, MICRO: 1e-6, NANO: 1e-9 };
 

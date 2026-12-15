@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.47.2] - 2026-12-15
+
+### Fixed
+- Loading several files stalled while the Kubiro tab was in the background. The loader gave the browser time to breathe with `setTimeout(0)` and `requestAnimationFrame`; hidden tabs clamp timers to one second (later one per minute) and never run animation frames. It now yields through a message channel, which browsers do not throttle, and only waits for a paint while the tab is visible. In a simulated background tab a six-file load that did not get past the first file in 100 s now finishes in about a second.
+
 ## [1.47.1] - 2026-12-15
 
 ### Fixed

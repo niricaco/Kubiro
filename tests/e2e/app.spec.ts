@@ -1936,3 +1936,23 @@ test("problem report dialog: nothing included by surprise, preview shows exactly
   await expect(preview).not.toHaveValue(/\.ifc:/); // sample file names stay out by default
   await expect(page.getByTestId("report-issue")).toHaveAttribute("href", /github\.com\/niricaco\/Kubiro\/issues\/new/);
 });
+
+test("loading several files keeps going when the tab is in the background", async ({ page }) => {
+  // a hidden tab gets no animation frames and timers of at least a second: the loader must not depend on either
+  await page.addInitScript(() => {
+    const st = window.setTimeout.bind(window);
+    (window as any).setTimeout = (f: TimerHandler, d?: number, ...a: unknown[]) => st(f, Math.max(d ?? 0, 1000), ...a);
+    window.requestAnimationFrame = () => 0;
+    Object.defineProperty(document, "hidden", { get: () => true });
+  });
+  await page.goto("/?lang=en");
+  const box = (n: number) =>
+    Buffer.from(
+      "o b\n" +
+        [0, 1].flatMap((x) => [0, 1].flatMap((y) => [0, 1].map((z) => `v ${x + n} ${y} ${z}`))).join("\n") +
+        "\nf 1 2 4 3\nf 5 7 8 6\nf 1 5 6 2\nf 3 4 8 7\nf 1 3 7 5\nf 2 6 8 4\n",
+    );
+  await page.setInputFiles("input[type=file]", [1, 2, 3].map((n) => ({ name: `bg${n}.obj`, mimeType: "text/plain", buffer: box(n) })));
+  await expect(page.getByText("bg3.obj").first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/Local 3D processing/)).toHaveCount(0, { timeout: 20_000 });
+});

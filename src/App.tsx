@@ -83,6 +83,7 @@ import {
 } from './utils/modelStorage';
 import { deleteViewpoint, loadViewpoints, parseViewpointsJson, putViewpoints } from './utils/viewpointStorage';
 import { useTranslation, type Language } from './i18n/useTranslation';
+import { yieldForPaint } from './utils/yieldNow';
 
 /** At most this many individually hidden elements travel in a view link (each adds ~30 characters). */
 const LINK_MAX_HIDDEN = 200;
@@ -94,15 +95,7 @@ interface LoadingProgressState {
   percent: number;
 }
 
-function waitForPaint(): Promise<void> {
-  return new Promise((resolve) => {
-    if (typeof requestAnimationFrame !== 'undefined') {
-      requestAnimationFrame(() => setTimeout(resolve, 0));
-    } else {
-      setTimeout(resolve, 0);
-    }
-  });
-}
+const waitForPaint = yieldForPaint;
 
 export default function App() {
   const { lang, toggleLang, t } = useTranslation();

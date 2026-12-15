@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { SweepAndPrune } from '../utils/broadPhase';
 import { ClashGroupConfig, compileGroupRules, groupIdsOf, groupLabel, shouldTestPairCompiled } from '../utils/clashGroups';
 import { ClashRecord, IfcElementRecord, LoadedIfcModel } from '../types/bim';
+import { yieldNow } from '../utils/yieldNow';
 
 export type ClashTargetFilter =
   | { kind: 'all' }
@@ -532,7 +533,7 @@ export async function runClashDetectionAsync(
     if (hooks.signal?.cancelled) return null;
     if (performance.now() - sliceStart > 25) {
       hooks.onProgress?.(r.value);
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await yieldNow();
       if (hooks.signal?.cancelled) return null;
       sliceStart = performance.now();
     }

@@ -32,6 +32,7 @@ import {
   SectionPlanesState,
   UnitSystem,
 } from '../types/bim';
+import { yieldNow } from '../utils/yieldNow';
 
 export interface CameraCommand {
   type: CameraPreset | 'focus-box' | 'focus-point' | 'focus-measurement' | 'viewpoint' | 'view-dir';
@@ -3419,7 +3420,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
 
           if (performance.now() - sliceStart > 30) {
             onEdgeProgress?.(Math.round(((ci + 1) / ordered.length) * 100));
-            await new Promise((r) => setTimeout(r, 0));
+            await yieldNow();
             if (cancelled) return;
             sliceStart = performance.now();
           }

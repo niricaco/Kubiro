@@ -7,6 +7,7 @@ import { hu } from '../i18n/hu';
 import { pointLod } from './pointLod';
 // the LAZ decoder (WebAssembly) is only fetched when a .laz file is opened
 import lazWasmUrl from 'laz-perf/lib/laz-perf.wasm?url';
+import { yieldNow } from '../utils/yieldNow';
 
 /** Largest number of points kept in memory and drawn; bigger files are thinned out evenly while reading. */
 export const MAX_POINTS = 6_000_000;
@@ -155,7 +156,7 @@ function readLasHeader(dv: DataView): LasHeader {
 
 /** Decoding millions of points: let the page paint and stay responsive every so often. */
 const YIELD_EVERY = 250_000;
-const yieldToUi = () => new Promise<void>((r) => setTimeout(r, 0));
+const yieldToUi = yieldNow;
 
 /** Length units declared in the LAS variable length records (GeoTIFF keys or a WKT string): metres per unit. */
 export function lasUnits(dv: DataView): { h: number; v: number; note?: string } {
