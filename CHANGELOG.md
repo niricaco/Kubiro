@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.53.3] - 2026-12-15
+
+### Fixed
+- PDF scale detection: the pattern no longer uses a regular-expression lookbehind, which Safari before 16.4 cannot read; there, it stopped the whole app from loading.
+- Walk mode: Shift is also the run key, so Shift + drag selects only while no movement key is held; running and turning the view with the mouse works as before. Not while the pointer is locked for mouse-look either.
+
 ## [1.53.2] - 2026-12-15
 
 ### Fixed

@@ -24,7 +24,9 @@ export interface ScaleCandidate {
 export const STANDARD_RATIOS = [2, 5, 10, 20, 25, 50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750, 1000, 1250, 1500, 2000, 2500, 5000, 10000];
 
 // "1:100", "M1:100", "M 1:100", "1 : 100" (also the full-width colon); not part of a time, a version or a longer ratio
-const RATIO = /(?<![\d:.,/])(?:M\s*)?1\s*[:：]\s*(\d{1,5})(?![\d:.,/]*\d)/gi;
+// (no lookbehind: Safari before 16.4 rejects it, and a regex the browser cannot parse stops the whole app from loading;
+// the character before is matched as group 1 instead)
+const RATIO = /(^|[^\d:.,/])(?:M\s*)?1\s*[:：]\s*(\d{1,5})(?![\d:.,/]*\d)/gi;
 const LABEL = /(scale|lépték|lepték|leptek|méretarány|meretarany|mérték|massstab|maßstab|échelle|escala)/i;
 
 /** Groups items into text lines (same baseline), left to right. */
@@ -54,11 +56,11 @@ export function detectScales(items: ScaleText[], width: number, height: number):
   for (const l of ls) {
     RATIO.lastIndex = 0;
     for (let m = RATIO.exec(l.text); m; m = RATIO.exec(l.text)) {
-      const n = parseInt(m[1], 10);
+      const n = parseInt(m[2], 10);
       if (!(n >= 1 && n <= 10000)) continue;
       const standard = STANDARD_RATIOS.includes(n);
       // a label in the same line before the number, or a label line close by (above, beside)
-      const before = l.text.slice(0, m.index);
+      const before = l.text.slice(0, m.index + m[1].length);
       const near = labels.some((b) => Math.hypot(b.x - l.x, b.y - l.y) <= Math.max(60, 6 * Math.max(b.h, l.h)));
       const labelled = LABEL.test(before) || near;
       if (!standard && !labelled) continue; // "1:37" somewhere in a note is not a drawing scale

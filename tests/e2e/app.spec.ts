@@ -2221,3 +2221,33 @@ test("a scale written on the PDF sheet is offered for confirmation, not applied 
   await expect(page.getByTestId("scale-control-toggle")).toContainText("1:100");
   await expect(page.getByTestId("scale-detected")).toHaveCount(0);
 });
+
+test("Walk mode: Shift + drag box-selects, but not while walking (Shift is the run key then)", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/storeys.ifc");
+  await expect(page.getByText("storeys.ifc").first()).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(1500);
+  await page.getByRole("button", { name: /WASD Walk/ }).click();
+  const b = await canvasBox(page);
+  const drag = async () => {
+    await page.mouse.move(b.x + b.width * 0.9, b.y + b.height * 0.9);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width * 0.1, b.y + b.height * 0.1, { steps: 6 });
+    await page.mouse.up();
+  };
+  // standing still: Shift + drag selects
+  await page.keyboard.down("Shift");
+  await drag();
+  await page.keyboard.up("Shift");
+  await expect(page.getByTestId("box-select-bar")).toContainText("selected");
+  await page.getByTestId("box-hide").click();
+  await page.getByTestId("box-show-all").click();
+  await expect(page.getByTestId("box-select-bar")).toHaveCount(0);
+  // running forward (W + Shift) while dragging: the view turns, nothing is selected
+  await page.keyboard.down("KeyW");
+  await page.keyboard.down("Shift");
+  await drag();
+  await page.keyboard.up("Shift");
+  await page.keyboard.up("KeyW");
+  await expect(page.getByTestId("box-select-bar")).toHaveCount(0);
+});

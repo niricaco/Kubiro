@@ -836,6 +836,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     let disposed = false;
 
     const keys = new Set<string>();
+    // Shift is also the run key in Walk mode: while walking (a movement key held) Shift + drag keeps turning the view
+    const walkingNow = () =>
+      ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyQ', 'KeyE', 'Space', 'KeyC', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].some((k) => keys.has(k));
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     let pointerDownPos = { x: 0, y: 0 };
@@ -2133,7 +2136,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         }
       }
       // Shift + drag is a box selection, also in Walk mode: the drag does not turn the view then
-      if (stateRef.current.navMode === 'walk' && !document.pointerLockElement && e.button === 0 && !e.shiftKey) {
+      if (stateRef.current.navMode === 'walk' && !document.pointerLockElement && e.button === 0 && (!e.shiftKey || walkingNow())) {
         isLooking = true;
         lastLookPos = { x: e.clientX, y: e.clientY };
       }
@@ -2755,6 +2758,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     const onBandDown = (e: PointerEvent) => {
       const st = stateRef.current;
       if (e.button !== 0 || !e.shiftKey || e.pointerType === 'touch' || st.activeTool !== 'select' || !st.onBoxSelect) return;
+      // in Walk mode: not while the pointer is locked (mouse-look) or while walking with Shift as the run key
+      if (st.navMode === 'walk' && (document.pointerLockElement || walkingNow())) return;
       band = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, pointerId: e.pointerId };
       controls.enabled = false;
       suppressNextUp = true;
