@@ -536,7 +536,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     return out;
   }, [models]);
   const renderModelCard = (m: LoadedIfcModel) => (
-                  <div key={m.id + (flashNav?.key === `model:${m.id}` ? `:${flashNav.n}` : '')} {...navAttrs(`model:${m.id}`)} className={`rounded-lg border border-white/[0.08] bg-white/[0.03] p-2.5 space-y-2 transition-opacity ${m.visible ? '' : 'opacity-60'} ${flashNav?.key === `model:${m.id}` ? 'kubiro-flash' : ''}`}>
+                  <div key={m.id + (flashNav?.key === `model:${m.id}` ? `:${flashNav.n}` : '')} {...navAttrs(`model:${m.id}`)} className={`rounded-lg border border-l-2 border-white/20 border-l-sky-500/60 bg-white/[0.06] shadow-sm p-2.5 space-y-2 transition-opacity ${m.visible ? '' : 'opacity-60'} ${flashNav?.key === `model:${m.id}` ? 'kubiro-flash' : ''}`}>
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-slate-100 truncate">
@@ -876,7 +876,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                   entry.kind === 'single' ? (
                     renderModelCard(entry.model)
                   ) : (
-                    <div key={`pdf:${entry.base}`} className="rounded-lg border border-white/[0.08] bg-white/[0.03] p-2.5 space-y-2" data-testid="pdf-group">
+                    <div key={`pdf:${entry.base}`} className="rounded-lg border border-l-2 border-white/20 border-l-sky-500/60 bg-white/[0.06] shadow-sm p-2.5 space-y-2" data-testid="pdf-group">
                       <div className="flex items-start justify-between gap-2">
                         <button
                           onClick={() => toggleGroupOpen(entry.base)}

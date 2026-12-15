@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.48.3] - 2026-12-15
+
+### Changed
+- Files panel cards are more distinct: a clearer border, a slightly lighter background than the panel, a soft shadow and a sky-blue accent on the left edge. Spacing is unchanged.
+
 ## [1.48.2] - 2026-12-15
 
 ### Fixed
