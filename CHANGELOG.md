@@ -13,6 +13,11 @@
 - The clash list is now truly virtualised: only the rows around the viewport are in the page, however many clashes there are (replaces the "show more" paging of 1.46.8).
 - Form controls in the side panels carry autofill-ignore hints (autocomplete off, 1Password, LastPass and Bitwarden-style opt-outs) so password managers do not scan them.
 
+## [1.46.9] - 2026-12-15
+
+### Fixed
+- Clash list: changing the status of a row beyond the first page folded the list back to 60 rows, so the row just changed disappeared. The list now goes back to the first page only for a new clash run.
+
 ## [1.46.8] - 2026-12-15
 
 ### Fixed
