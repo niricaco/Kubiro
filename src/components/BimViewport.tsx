@@ -298,6 +298,17 @@ const TouchJoystick: React.FC = () => {
   );
 };
 
+/**
+ * Walk-mode heading and pitch from the camera's view direction. Euler angles of a quaternion are unstable when the
+ * camera looks (almost) straight down or up, which made a Top view tilt after the first WASD move.
+ */
+function walkAnglesFor(camera: THREE.Camera): { yaw: number; pitch: number } {
+  const fw = camera.getWorldDirection(new THREE.Vector3());
+  const yaw = Math.hypot(fw.x, fw.z) > 1e-9 ? Math.atan2(-fw.x, -fw.z) : 0;
+  const pitch = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(fw.y, -1, 1)), -Math.PI / 2 + 0.001, Math.PI / 2 - 0.001);
+  return { yaw, pitch };
+}
+
 export const BimViewport: React.FC<BimViewportProps> = ({
   models,
   hiddenTypes,
@@ -1371,9 +1382,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         if (s.navMode === 'walk' && ref) {
           if (!transition.keepOrientation) {
             camera.lookAt(controls.target);
-            const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
-            ref.walkYaw = e.y;
-            ref.walkPitch = e.x;
+            const a = walkAnglesFor(camera);
+            ref.walkYaw = a.yaw;
+            ref.walkPitch = a.pitch;
           }
         }
 
@@ -2132,7 +2143,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           suppressTouchSelect = true;
         }
       }
-      if (stateRef.current.navMode === 'walk' && !document.pointerLockElement && e.button === 0) {
+      // Shift + drag is a box selection, also in Walk mode: the drag does not turn the view then
+      if (stateRef.current.navMode === 'walk' && !document.pointerLockElement && e.button === 0 && !e.shiftKey) {
         isLooking = true;
         lastLookPos = { x: e.clientX, y: e.clientY };
       }
@@ -2753,7 +2765,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     let band: { x0: number; y0: number; x1: number; y1: number; pointerId: number } | null = null;
     const onBandDown = (e: PointerEvent) => {
       const st = stateRef.current;
-      if (e.button !== 0 || !e.shiftKey || e.pointerType === 'touch' || st.activeTool !== 'select' || st.navMode === 'walk' || !st.onBoxSelect) return;
+      if (e.button !== 0 || !e.shiftKey || e.pointerType === 'touch' || st.activeTool !== 'select' || !st.onBoxSelect) return;
       band = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, pointerId: e.pointerId };
       controls.enabled = false;
       suppressNextUp = true;
@@ -2980,9 +2992,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       // remember how far the pivot was so that going back to orbit keeps the same rotation centre distance
       orbitDistRef.current = Math.max(1, ref.camera.position.distanceTo(ref.controls.target));
       ref.controls.enabled = false;
-      const e = new THREE.Euler().setFromQuaternion(ref.camera.quaternion, 'YXZ');
-      ref.walkYaw = e.y;
-      ref.walkPitch = e.x;
+      const a = walkAnglesFor(ref.camera);
+      ref.walkYaw = a.yaw;
+      ref.walkPitch = a.pitch;
     } else {
       if (document.pointerLockElement) {
         document.exitPointerLock?.();
