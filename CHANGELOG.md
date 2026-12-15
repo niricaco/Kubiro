@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.53.3] - 2026-12-15
+
+### Fixed
+- Switching to Walk mode from a Top (or Bottom) view no longer tilts the view on the first WASD move. The walk heading and pitch are taken from the view direction instead of unstable Euler angles.
+
 ## [1.53.2] - 2026-12-15
 
 ### Fixed
