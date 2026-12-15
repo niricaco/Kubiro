@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.53.2] - 2026-12-15
+
+### Fixed
+- Walk mode: Shift + drag makes a box selection instead of turning the view. Holding Shift suspends mouse-look for that drag.
+
 ## [1.53.1] - 2026-12-15
 
 ### Fixed

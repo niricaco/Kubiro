@@ -2132,7 +2132,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           suppressTouchSelect = true;
         }
       }
-      if (stateRef.current.navMode === 'walk' && !document.pointerLockElement && e.button === 0) {
+      // Shift + drag is a box selection, also in Walk mode: the drag does not turn the view then
+      if (stateRef.current.navMode === 'walk' && !document.pointerLockElement && e.button === 0 && !e.shiftKey) {
         isLooking = true;
         lastLookPos = { x: e.clientX, y: e.clientY };
       }
@@ -2753,7 +2754,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     let band: { x0: number; y0: number; x1: number; y1: number; pointerId: number } | null = null;
     const onBandDown = (e: PointerEvent) => {
       const st = stateRef.current;
-      if (e.button !== 0 || !e.shiftKey || e.pointerType === 'touch' || st.activeTool !== 'select' || st.navMode === 'walk' || !st.onBoxSelect) return;
+      if (e.button !== 0 || !e.shiftKey || e.pointerType === 'touch' || st.activeTool !== 'select' || !st.onBoxSelect) return;
       band = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, pointerId: e.pointerId };
       controls.enabled = false;
       suppressNextUp = true;
