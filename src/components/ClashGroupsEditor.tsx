@@ -189,7 +189,7 @@ export const ClashGroupsEditor: React.FC<Props> = ({ config, onChange, modelFile
               <tr>
                 <th />
                 {columns.map((c) => (
-                  <th key={c.id} className="px-1.5 pb-1 font-medium text-slate-400 max-w-[70px] truncate" title={c.name}>
+                  <th key={c.id} className="px-1.5 pb-1 align-bottom font-medium text-slate-400 max-w-[10rem] whitespace-normal break-words text-left" title={c.name}>
                     {c.name}
                   </th>
                 ))}
@@ -198,7 +198,7 @@ export const ClashGroupsEditor: React.FC<Props> = ({ config, onChange, modelFile
             <tbody>
               {columns.map((row, ri) => (
                 <tr key={row.id}>
-                  <th className="pr-2 py-0.5 text-left font-medium text-slate-400 max-w-[90px] truncate" title={row.name}>
+                  <th className="pr-2 py-0.5 text-left font-medium text-slate-400 max-w-[12rem] whitespace-nowrap truncate" title={row.name}>
                     {row.name}
                   </th>
                   {columns.map((col, ci) => {

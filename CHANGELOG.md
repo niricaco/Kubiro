@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.46.4] - 2026-12-15
+
+### Fixed
+- Clash groups matrix: column and row names show in full when the panel is wide enough. Column names wrap instead of being cut off; row names are cut only when they are longer than the space. Full names stay in the tooltip.
+
 ## [1.46.3] - 2026-12-14
 
 ### Fixed
