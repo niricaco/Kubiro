@@ -40,7 +40,7 @@ export interface CadBuildOptions {
   /** Raster page (scanned PDF) drawn under the lines of the named layer; size in drawing units. */
   image?: { canvas: HTMLCanvasElement; layer: string; width: number; height: number };
   /** Rendered picture of a vector PDF page (tiles with their corners in drawing units) under the lines of the named layer. */
-  picture?: { layer: string; tiles: { canvas: HTMLCanvasElement; quad: [number, number][] }[] };
+  picture?: { layer: string; tiles: { canvas: HTMLCanvasElement | null; quad: [number, number][] }[] };
   /** Called on the finished model so the caller can offer re-scaling. */
   rescale?: (ratio: number) => Promise<{ model: LoadedIfcModel; modelOffset: THREE.Vector3; notice?: string }>;
 }
@@ -157,7 +157,7 @@ export async function parseCadFile(
     if (l.positions.length > 0) {
       const geom = new THREE.BufferGeometry();
       geom.setAttribute('position', new THREE.BufferAttribute(l.positions, 3));
-      geom.setAttribute('color', new THREE.BufferAttribute(l.colors, 3));
+      geom.setAttribute('color', l.colors instanceof Uint8Array ? new THREE.BufferAttribute(l.colors, 3, true) : new THREE.BufferAttribute(l.colors, 3));
       geom.computeBoundingBox();
       geom.computeBoundingSphere();
       const mat = new THREE.LineBasicMaterial({ vertexColors: true });
@@ -179,10 +179,16 @@ export async function parseCadFile(
           g.setAttribute('position', new THREE.Float32BufferAttribute([q[0][0], lift, q[0][1], q[1][0], lift, q[1][1], q[2][0], lift, q[2][1], q[3][0], lift, q[3][1]], 3));
           g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 1, 0, 0, 0], 2));
           g.setIndex([0, 2, 1, 0, 3, 2]);
-          const tex = new THREE.CanvasTexture(t.canvas);
-          tex.colorSpace = THREE.SRGBColorSpace;
-          tex.anisotropy = 4;
-          const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
+          let mat: THREE.MeshBasicMaterial;
+          if (t.canvas) {
+            const tex = new THREE.CanvasTexture(t.canvas);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.anisotropy = 4;
+            mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, depthWrite: false, toneMapped: false });
+          } else {
+            mat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, depthWrite: false, toneMapped: false });
+          }
+          const mesh = new THREE.Mesh(g, mat);
           mesh.scale.setScalar(unit);
           mesh.position.copy(appliedOffset);
           mesh.userData = { cadLayer: layerKey };

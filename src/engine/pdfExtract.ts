@@ -1,3 +1,4 @@
+import { yieldNow } from '../utils/yieldNow';
 import type { CadEntityInfo, CadFileDiag, CadLayerResult, CadTextItem, CadWorkerResponse } from './cadWorker';
 
 /** Result in the same shape the DWG worker delivers, so a PDF page goes through the common drawing pipeline. */
@@ -31,7 +32,7 @@ const MAX_ENTITIES = 2_000_000;
 const THICK_PT = 1.2;
 
 /** Growable typed array: millions of segments as plain number arrays cost several times the memory. */
-class Grow<T extends Float32Array | Uint32Array> {
+class Grow<T extends Float32Array | Uint32Array | Uint8Array> {
   data: T;
   length = 0;
   constructor(private make: (n: number) => T, cap = 4096) {
@@ -69,13 +70,14 @@ const hexRgb = (h: unknown): [number, number, number] | null => {
  * Black or very dark strokes vanish on the dark background: lift them like the DWG path does. Applied by the caller
  * only when the page is not shown as a picture; with the picture underneath the lines keep their real colours.
  */
-export function liftDarkColours(layers: { colors: Float32Array }[]): void {
+export function liftDarkColours(layers: { colors: Float32Array | Uint8Array }[]): void {
   for (const l of layers) {
     const c = l.colors;
+    const k = c instanceof Uint8Array ? 1 : 255; // bytes or 0..1 floats
     for (let i = 0; i + 2 < c.length; i += 3) {
-      const lum = 0.299 * c[i] * 255 + 0.587 * c[i + 1] * 255 + 0.114 * c[i + 2] * 255;
+      const lum = 0.299 * c[i] * k + 0.587 * c[i + 1] * k + 0.114 * c[i + 2] * k;
       if (lum < 70) {
-        c[i] = c[i + 1] = c[i + 2] = 225 / 255;
+        c[i] = c[i + 1] = c[i + 2] = 225 / k;
       }
     }
   }
@@ -92,7 +94,7 @@ const hexOf = (rgb: [number, number, number]): string => {
   return h;
 };
 
-interface Buf { pos: Grow<Float32Array>; col: Grow<Float32Array>; ent: Grow<Uint32Array>; texts: CadTextItem[] }
+interface Buf { pos: Grow<Float32Array>; col: Grow<Uint8Array>; ent: Grow<Uint32Array>; texts: CadTextItem[] }
 
 /**
  * Extracts the vector content of one PDF page (paths, text, optional-content layers) as drawing geometry.
@@ -118,7 +120,7 @@ export async function extractPdfPage(
   const bufOf = (name: string): Buf => {
     let b = layers.get(name);
     if (!b) {
-      b = { pos: new Grow((n) => new Float32Array(n)), col: new Grow((n) => new Float32Array(n)), ent: new Grow((n) => new Uint32Array(n)), texts: [] };
+      b = { pos: new Grow((n) => new Float32Array(n)), col: new Grow((n) => new Uint8Array(n)), ent: new Grow((n) => new Uint32Array(n)), texts: [] };
       layers.set(name, b);
     }
     return b;
@@ -145,6 +147,8 @@ export async function extractPdfPage(
   const closeOps = new Set([OPS.closeStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
 
   for (let i = 0; i < ol.fnArray.length; i++) {
+    // a page with a million operators must not freeze the interface: hand the thread back now and then
+    if (i > 0 && i % 40_000 === 0) await yieldNow();
     const fn = ol.fnArray[i];
     const args = ol.argsArray[i] as unknown[] | null;
     if (fn === OPS.setLineWidth && args) lineWidth = Number(args[0]) || 0;
@@ -206,7 +210,7 @@ export async function extractPdfPage(
         }
         if (!Number.isFinite(x0 + y0 + x1 + y1)) return;
         buf.pos.push6(x0, 0, -y0, x1, 0, -y1);
-        buf.col.push6(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, rgb[0] / 255, rgb[1] / 255, rgb[2] / 255);
+        buf.col.push6(rgb[0], rgb[1], rgb[2], rgb[0], rgb[1], rgb[2]);
         buf.ent.push(ent);
         if (half > 0) {
           const dl = Math.hypot(x1 - x0, y1 - y0);
@@ -216,7 +220,7 @@ export async function extractPdfPage(
             for (const f of [1, -1, 0.5, -0.5]) {
               if (f !== 1 && f !== -1 && half < 1.2) continue; // only the widest strokes get the inner pair
               buf.pos.push6(x0 + nx * f, 0, -(y0 + ny * f), x1 + nx * f, 0, -(y1 + ny * f));
-              buf.col.push6(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, rgb[0] / 255, rgb[1] / 255, rgb[2] / 255);
+              buf.col.push6(rgb[0], rgb[1], rgb[2], rgb[0], rgb[1], rgb[2]);
               buf.ent.push(ent);
               segs++; // the extra lines count against the segment limit, so the memory cap holds
             }

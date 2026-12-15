@@ -4,7 +4,7 @@ import type { LoadedIfcModel } from "../types/bim";
 import type { Language } from "../i18n/LanguageContext";
 import { parseCadFile } from "./cadParser";
 import { extractPdfPage, liftDarkColours } from "./pdfExtract";
-import { renderPagePicture, type PicturePlacement } from "./pdfPicture";
+import { pictureMaxSide, renderPagePicture, type PicturePlacement } from "./pdfPicture";
 import type { CadLayerResult } from "./cadWorker";
 // pdf.js (Apache-2.0) is loaded on first use; its worker is a separate hashed file.
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
@@ -101,6 +101,9 @@ export async function parsePdfFile(
         (id) => ocg.isVisible({ type: "OCG", id } as never),
         ((page as unknown as { rotate?: number }).rotate ?? 0) as number,
       );
+      // the extraction's operator list is freed before the picture is rendered (which parses the page again), so the
+      // two never sit in memory together
+      (page as unknown as { cleanup?: () => void }).cleanup?.();
       const segs = done.layers.reduce((n, l) => n + l.positions.length / 6, 0);
       let image:
         | {
@@ -174,7 +177,7 @@ export async function parsePdfFile(
           const pic = await renderPagePicture(
             page as never,
             ((page as unknown as { rotate?: number }).rotate ?? 0) as number,
-            coarse() ? 3000 : 8192,
+            pictureMaxSide(coarse(), (navigator as unknown as { deviceMemory?: number }).deviceMemory),
             pdfjs.AnnotationMode.ENABLE,
             (f) => onProgress?.(10 + Math.round((80 * (p - 1 + f)) / pages)),
             Math.max(MIN_PICTURE_PIXELS, picturePixelsLeft / (pages - p + 1)),
@@ -200,6 +203,8 @@ export async function parsePdfFile(
         }
         if (!picture) liftDarkColours(done.layers);
       }
+      // the page's operator list is released after each use (hundreds of MB for a plan with outlined text)
+      (page as unknown as { cleanup?: () => void }).cleanup?.();
       const name = doc.numPages > 1 ? `${fileName} · p.${p}` : fileName;
       const build = (ratio: number, modelId?: string) =>
         parseCadFile(

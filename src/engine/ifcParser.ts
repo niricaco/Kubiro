@@ -849,6 +849,12 @@ export async function parseIfcFile(
   }
 
   api.CloseModel(modelID);
+  // web-ifc's WebAssembly memory only ever grows: after a big file it keeps the peak (a gigabyte for a 300 MB model)
+  // for as long as the engine lives. Dropping the engine lets the browser free it; the next file starts a fresh one.
+  if (buffer.byteLength > 48 * 1024 * 1024) {
+    ifcApiInstance = null;
+    initPromise = null;
+  }
 
   let ownOffset = new THREE.Vector3(0, 0, 0);
   if (rawCenterXs.length > 0 && !rawBox.isEmpty()) {

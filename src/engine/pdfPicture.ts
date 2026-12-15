@@ -4,7 +4,8 @@
  * page shows is missing, whatever the vector reader cannot express.
  */
 export interface PicturePlacement {
-  canvas: HTMLCanvasElement;
+  /** null: a blank white tile (margin), drawn as a plain white quad without a texture. */
+  canvas: HTMLCanvasElement | null;
   /** Corners in drawing units (x, z): top-left, top-right, bottom-right, bottom-left. */
   quad: [number, number][];
 }
@@ -18,6 +19,35 @@ export interface PagePicture {
 }
 
 const TILE = 2048;
+
+/**
+ * Longest side of the page picture in pixels. Weak machines (little memory) get a smaller picture: 8192 x 5800 px is
+ * about 190 MB while it is cut into tiles, and the tiles take as much again as textures.
+ */
+export function pictureMaxSide(coarsePointer: boolean, deviceMemoryGb?: number): number {
+  if (coarsePointer) return 3000;
+  if (deviceMemoryGb !== undefined && deviceMemoryGb > 0) {
+    if (deviceMemoryGb <= 2) return 3072;
+    if (deviceMemoryGb <= 4) return 4096;
+    if (deviceMemoryGb <= 6) return 6144;
+  }
+  return 8192;
+}
+
+/** True when a tile holds nothing but white paper (a margin): it needs no texture at all. */
+function isBlank(cv: HTMLCanvasElement): boolean {
+  const s = document.createElement('canvas');
+  s.width = 48;
+  s.height = 48;
+  const c = s.getContext('2d', { willReadFrequently: true });
+  if (!c) return false;
+  c.imageSmoothingEnabled = true;
+  c.imageSmoothingQuality = 'high';
+  c.drawImage(cv, 0, 0, 48, 48);
+  const d = c.getImageData(0, 0, 48, 48).data;
+  for (let i = 0; i < d.length; i += 4) if (d[i] < 254 || d[i + 1] < 254 || d[i + 2] < 254 || d[i + 3] < 254) return false;
+  return true;
+}
 
 interface ViewportLike {
   width: number;
@@ -104,6 +134,11 @@ export async function renderPagePicture(
       cv.width = tw;
       cv.height = th;
       cv.getContext('2d')!.drawImage(big, sx, sy, tw, th, 0, 0, tw, th);
+      if (isBlank(cv)) {
+        cv.width = 0; // white margin: a plain white quad, no texture memory
+        tiles.push({ canvas: null, quad: [map(sx, sy), map(sx + tw, sy), map(sx + tw, sy + th), map(sx, sy + th)] });
+        continue;
+      }
       tiles.push({ canvas: cv, quad: [map(sx, sy), map(sx + tw, sy), map(sx + tw, sy + th), map(sx, sy + th)] });
     }
   }

@@ -78,7 +78,8 @@ export interface CadLayerResult {
   /** Vertex pairs, Y-up three.js coordinates in drawing units: (x, z, -y) of the CAD point. */
   positions: Float32Array;
   /** RGB 0..1 per vertex. */
-  colors: Float32Array;
+  /** 0..1 floats (DWG) or 0..255 bytes (PDF pages: a quarter of the memory); cadParser normalises both. */
+  colors: Float32Array | Uint8Array;
   texts: CadTextItem[];
   /** Entity index per line segment. */
   ent: Uint32Array;
