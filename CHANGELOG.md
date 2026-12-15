@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## [1.57.0] - 2026-12-15
+
+### Added
+- Optional back-up to your own Google Drive (off by default; the block appears under Files > Storage only when the build has a Google client ID, `VITE_GOOGLE_CLIENT_ID` / repository variable `GOOGLE_CLIENT_ID`). After "Connect Google Drive", every export (PDF, BCF, PNG) and the markup of each drawing are copied to a "Kubiro" folder in the Drive, one sub-folder per drawing (the markup as one small JSON file that is updated in place). It uses the drive.file permission, so Kubiro only sees files it created itself, and the drawings are never uploaded. Files wait in a queue in the browser and go up when the network is back, when the app returns to the front and every minute; a sign-in that ran out shows "sign in again" and waits for one click. A short status ("Drive ✓", "2 waiting", "failed") shows in the markup bar and in Storage.
+
+## [1.56.0] - 2026-12-15
+
+### Added
+- Nothing made in Kubiro is lost any more. Markup exports (PDF, PNG, BCF), the view PNG and the BCF issue export now go through one path: on a tablet the system share sheet opens (iPad: Save to Files, the Google Drive app, ...), elsewhere the file downloads as before; and a copy of every exported file is kept in this browser (the last 40, up to 200 MB) in case the sheet is closed by mistake.
+- Markup keeps its earlier versions: every saved state is also stored in the browser's database (the last 30 per file), and a history button in the markup bar brings an older state back (for example after "Clear all").
+- A "not exported yet" warning (and an amber dot on the Markup button) shows while the markup exists only in this browser.
+
 ## [1.55.1] - 2026-12-15
 
 ### Fixed

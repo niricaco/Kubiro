@@ -1,3 +1,4 @@
+import { initDrive } from './utils/driveRuntime';
 import './index.css';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
@@ -108,6 +109,7 @@ class AppErrorBoundary extends React.Component<
 
 // Session data (and a closed tab's workspace a new tab takes over) must be settled before the app reads it.
 void prepareSession().then(() => {
+  initDrive();
   createRoot(document.getElementById('root')!).render(
     <AppErrorBoundary>
       <LanguageProvider>

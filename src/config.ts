@@ -32,3 +32,16 @@ export const googleApiKey: string | null = parseApiKey(import.meta.env.VITE_GOOG
 
 export const supportUrl: string | null =
   parseSupportUrl(import.meta.env.VITE_SUPPORT_URL) ?? DEFAULT_SUPPORT_URL;
+
+/**
+ * VITE_GOOGLE_CLIENT_ID  OAuth client ID (Web application) of a Google Cloud project. Turns on the optional
+ *                        "Back up to Google Drive" feature (drive.file scope: Kubiro sees only the files it creates).
+ *                        Unset = the feature is hidden.
+ */
+export function parseClientId(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const v = raw.trim();
+  return /^[0-9]+-[A-Za-z0-9_]+\.apps\.googleusercontent\.com$/.test(v) ? v : null;
+}
+
+export const googleClientId: string | null = parseClientId(import.meta.env.VITE_GOOGLE_CLIENT_ID);

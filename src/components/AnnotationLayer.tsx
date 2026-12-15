@@ -8,6 +8,7 @@ import {
   EyeOff,
   FileText,
   Hand,
+  History,
   Image as ImageIcon,
   Pencil,
   Redo2,
@@ -19,6 +20,10 @@ import {
 } from 'lucide-react';
 import type { LoadedIfcModel } from '../types/bim';
 import { useTranslation } from '../i18n/useTranslation';
+import { deliverFile } from '../utils/exportFile';
+import { backupMarkupState } from '../utils/driveRuntime';
+import { DriveChip } from './DrivePanel';
+import { hasPending, listHistory, markChanged, markExported, pushHistory, readFlags, type HistoryEntry } from '../utils/markupHistory';
 import {
   ANNOTATION_COLORS,
   ANNOTATION_WIDTHS,
@@ -157,6 +162,9 @@ export const AnnotationLayer: React.FC<Props> = ({ apiRef, models, ready, onExpo
   const [version, setVersion] = useState(0);
   // the browser refused to store the markup (storage full): said in the bar, so nothing is lost unnoticed
   const [saveFailed, setSaveFailed] = useState(false);
+  const [pending, setPending] = useState(() => hasPending());
+  const [history, setHistory] = useState<HistoryEntry[] | null>(null);
+  const [delivered, setDelivered] = useState<string | null>(null);
   const [textEdit, setTextEdit] = useState<{ key: string; p: V3; x: number; y: number } | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const byKey = useRef<Record<string, Annotation[]>>({});
@@ -253,8 +261,14 @@ export const AnnotationLayer: React.FC<Props> = ({ apiRef, models, ready, onExpo
   const flush = useCallback(() => {
     if (dirty.current.size === 0) return;
     let ok = true;
-    for (const k of dirty.current) ok = saveAnnotations(k, byKey.current[k] ?? []) && ok;
+    for (const k of dirty.current) {
+      ok = saveAnnotations(k, byKey.current[k] ?? []) && ok;
+      void pushHistory(k, byKey.current[k] ?? []);
+      backupMarkupState(k.split('|')[0], byKey.current[k] ?? []);
+    }
     dirty.current.clear();
+    markChanged();
+    setPending(hasPending());
     setSaveFailed(!ok);
   }, []);
   useEffect(() => {
@@ -455,22 +469,31 @@ export const AnnotationLayer: React.FC<Props> = ({ apiRef, models, ready, onExpo
     return out;
   };
   const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-  const save = (blob: Blob, name: string) => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = name;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  const sourceName = () => {
+    for (const k of Object.keys(byKey.current)) {
+      const m = keyModel(k);
+      if (m?.visible) return m.fileName;
+    }
+    return undefined;
   };
+  /** Keeps a copy in the browser, opens the share sheet on a tablet (Files, Google Drive app) or downloads. */
+  const save = async (blob: Blob, name: string) => {
+    markExported();
+    setPending(hasPending());
+    const r = await deliverFile(blob, name, sourceName());
+    setDelivered(r === 'cancelled' ? t.markup.keptInApp : t.markup.delivered);
+    window.setTimeout(() => setDelivered(null), 6000);
+  };
+  const dataUrlBytes = (url: string) => Uint8Array.from(atob(url.split(',')[1]), (ch) => ch.charCodeAt(0));
   const exportPng = () => {
-    compose(4096)?.toBlob((b) => b && save(b, `kubiro-markup-${stamp()}.png`), 'image/png');
+    const c = compose(4096);
+    if (c) void save(new Blob([dataUrlBytes(c.toDataURL('image/png')) as BlobPart], { type: 'image/png' }), `kubiro-markup-${stamp()}.png`);
   };
   const exportPdf = () => {
     const c = compose(4096);
     if (!c) return;
-    const jpeg = atob(c.toDataURL('image/jpeg', 0.9).split(',')[1]);
-    const bytes = Uint8Array.from(jpeg, (ch) => ch.charCodeAt(0));
-    save(new Blob([jpegToPdf(bytes, c.width, c.height) as BlobPart], { type: 'application/pdf' }), `kubiro-markup-${stamp()}.pdf`);
+    const bytes = dataUrlBytes(c.toDataURL('image/jpeg', 0.9));
+    void save(new Blob([jpegToPdf(bytes, c.width, c.height) as BlobPart], { type: 'application/pdf' }), `kubiro-markup-${stamp()}.pdf`);
   };
   const exportBcf = () => {
     const c = compose(1600);
@@ -483,6 +506,8 @@ export const AnnotationLayer: React.FC<Props> = ({ apiRef, models, ready, onExpo
       name = name || m.fileName;
       for (const a of items) if (a.kind === 'text' && a.text) notes.push(a.text);
     }
+    markExported();
+    setPending(hasPending());
     onExportBcf({ fileName: name, snapshot: c.toDataURL('image/jpeg', 0.85), notes, count: total });
   };
 
@@ -511,6 +536,7 @@ export const AnnotationLayer: React.FC<Props> = ({ apiRef, models, ready, onExpo
           <Pencil size={15} />
           <span className="hidden sm:inline">{t.markup.open}</span>
           {total > 0 && <span className="text-[10px] text-sky-300">{total}</span>}
+          {pending && total > 0 && <span className="w-2 h-2 rounded-full bg-amber-400" title={t.markup.pending} data-testid="markup-pending-dot" />}
         </button>
       )}
       {active && (
@@ -595,6 +621,19 @@ export const AnnotationLayer: React.FC<Props> = ({ apiRef, models, ready, onExpo
           </button>
           <button
             className={`${btn} ${off}`}
+            onClick={async () => {
+              if (history) return setHistory(null);
+              const keys = Object.keys(byKey.current);
+              setHistory((await Promise.all(keys.map((k) => listHistory(k)))).flat().sort((a, b) => b.t - a.t));
+            }}
+            title={t.markup.history}
+            aria-label={t.markup.history}
+            data-testid="markup-history"
+          >
+            <History size={16} />
+          </button>
+          <button
+            className={`${btn} ${off}`}
             disabled={total === 0}
             onClick={() => {
               if (!window.confirm(t.markup.clearConfirm)) return;
@@ -631,9 +670,44 @@ export const AnnotationLayer: React.FC<Props> = ({ apiRef, models, ready, onExpo
             <X size={16} />
             <span className="ml-1">{t.markup.close}</span>
           </button>
+          {history && (
+            <div className="basis-full max-h-44 overflow-auto rounded-md border border-white/10 bg-[#141922] p-1 text-[11px]" data-testid="markup-history-list">
+              {history.length === 0 && <div className="px-2 py-1 text-slate-400">{t.markup.historyEmpty}</div>}
+              {history.map((h) => (
+                <button
+                  key={`${h.key}${h.t}`}
+                  className="w-full flex justify-between gap-3 px-2 py-1.5 rounded hover:bg-white/10 text-left text-slate-200"
+                  onClick={() => {
+                    byKey.current[h.key] = h.items;
+                    dirty.current.add(h.key);
+                    undoStack.current = [];
+                    redoStack.current = [];
+                    setVersion((v) => v + 1);
+                    setHistory(null);
+                  }}
+                >
+                  <span className="truncate">{h.key.split('|')[0]}</span>
+                  <span className="font-mono text-slate-400 shrink-0">
+                    {new Date(h.t).toLocaleString()} · {h.count}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          {pending && total > 0 && (
+            <div className="basis-full text-center text-[11px] text-amber-300" data-testid="markup-pending">
+              {t.markup.pending}
+            </div>
+          )}
+          {delivered && (
+            <div className="basis-full text-center text-[11px] text-emerald-300" data-testid="markup-delivered">
+              {delivered}
+            </div>
+          )}
           <div className="basis-full text-center text-[10px] text-slate-400 px-1">
             {total === 0 ? t.markup.noMarks : t.markup.count.replace('{n}', String(total))} ·{' '}
-            {saveFailed ? <span className="text-amber-300" data-testid="markup-save-failed">{t.markup.saveFailed}</span> : t.markup.savedLocal}
+            {saveFailed ? <span className="text-amber-300" data-testid="markup-save-failed">{t.markup.saveFailed}</span> : t.markup.savedLocal}{' '}
+            <DriveChip />
           </div>
         </div>
       )}

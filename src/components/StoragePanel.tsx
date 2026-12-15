@@ -13,6 +13,7 @@ import {
 } from '../utils/modelStorage';
 import { canPickFiles, keepModelsInBrowser, setKeepModelsInBrowser } from '../utils/fileHandles';
 import { useTranslation } from '../i18n/useTranslation';
+import { DrivePanel } from './DrivePanel';
 
 export function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -180,6 +181,7 @@ export const StoragePanel: React.FC = () => {
           </button>
         )}
       </div>
+      <DrivePanel />
     </details>
   );
 };

@@ -2288,3 +2288,77 @@ test("a PDF scale the user sets while the sheet is still being read is not repla
   await expect(toggle).toContainText("1:20");
   await expect(toggle).not.toContainText("(detected)");
 });
+
+test("markup safety net: pending badge, history, a kept copy of every export, share sheet on a tablet", async ({ page }) => {
+  await page.addInitScript(() => {
+    const shared: { name: string; size: number }[] = [];
+    (window as unknown as { __shared: typeof shared }).__shared = shared;
+    // a tablet: a share sheet that takes files
+    (window as unknown as { __kubiroShareSheet: boolean }).__kubiroShareSheet = true;
+    Object.defineProperty(navigator, "canShare", { value: () => true, configurable: true });
+    Object.defineProperty(navigator, "share", {
+      value: async (d: { files: File[] }) => void d.files.forEach((f) => shared.push({ name: f.name, size: f.size })),
+      configurable: true,
+    });
+  });
+  await page.reload(); // the init script above only runs on the next page load
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/plan.pdf");
+  await expect(page.getByTestId("scale-control")).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(1500);
+  await page.getByTestId("markup-open").click();
+  const box = (await page.getByTestId("markup-canvas").boundingBox())!;
+  await page.mouse.move(box.x + 300, box.y + 300);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 420, box.y + 340, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.getByTestId("markup-pending")).toBeVisible();
+  await page.getByTestId("markup-export-pdf").click();
+  await expect(page.getByTestId("markup-delivered")).toBeVisible();
+  await expect(page.getByTestId("markup-pending")).toHaveCount(0);
+  const shared = await page.evaluate(() => (window as unknown as { __shared: { name: string }[] }).__shared);
+  expect(shared.map((s) => s.name)[0]).toMatch(/^kubiro-markup-.*\.pdf$/);
+  // the copy stays in the browser
+  const kept = await page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        const r = indexedDB.open("kubiro_exports", 1);
+        r.onsuccess = () => {
+          const q = r.result.transaction("files").objectStore("files").count();
+          q.onsuccess = () => resolve(q.result);
+        };
+        r.onerror = () => resolve(-1);
+      }),
+  );
+  expect(kept).toBeGreaterThanOrEqual(1);
+  // history keeps the earlier state: clear everything, then bring it back
+  await page.waitForTimeout(600);
+  page.once("dialog", (d) => void d.accept());
+  await page.getByTestId("markup-clear").click();
+  await expect(page.getByTestId("markup-bar")).toContainText("Nothing drawn yet");
+  await page.waitForTimeout(600);
+  await page.getByTestId("markup-history").click();
+  const rows = page.getByTestId("markup-history-list").getByRole("button");
+  await expect(rows.first()).toBeVisible();
+  // newest first is the cleared state (0 marks); the one before has the stroke
+  const n = await rows.count();
+  let restored = false;
+  for (let i = 0; i < n && !restored; i++) {
+    if ((await rows.nth(i).innerText()).trim().endsWith("· 1")) {
+      await rows.nth(i).click();
+      restored = true;
+    }
+  }
+  expect(restored).toBe(true);
+  await expect(page.getByTestId("markup-bar")).toContainText("1 marks");
+});
+
+test("the Google Drive back-up block stays hidden when the build has no client ID", async ({ page }) => {
+  await page.setViewportSize({ width: 1300, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/plan.pdf");
+  await expect(page.getByTestId("scale-control")).toBeVisible({ timeout: 30_000 });
+  await page.getByText("Storage", { exact: true }).first().click();
+  await expect(page.getByTestId("drive-panel")).toHaveCount(0);
+  await page.getByTestId("markup-open").click();
+  await expect(page.getByTestId("drive-chip")).toHaveCount(0);
+});

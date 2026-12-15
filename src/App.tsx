@@ -38,6 +38,7 @@ import { formatAngle, formatArea } from './utils/measureMath';
 import { buildQuantityRows, CSV_FORMAT_EN, CSV_FORMAT_HU, quantityCsv } from './utils/quantityExport';
 import { classifyPdf, pdfTitle, parsePdfFile } from './engine/pdfParser';
 import { IssuesPanel, type IssueForm } from './components/IssuesPanel';
+import { deliverFile } from './utils/exportFile';
 import { AnnotationLayer, type MarkupBcf } from './components/AnnotationLayer';
 import type { AnnotationApi } from './utils/annotations';
 import { buildBcfZip, newGuid, parseBcfZip, type BcfComponent, type BcfTopic, type BcfVersion, type BcfViewpointData, type V3 } from './engine/bcf';
@@ -1487,10 +1488,8 @@ export default function App() {
   const exportViewPng = () => {
     const url = pngGetterRef.current?.();
     if (!url) return;
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `kubiro-view-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`;
-    a.click();
+    const bytes = Uint8Array.from(atob(url.split(',')[1]), (ch) => ch.charCodeAt(0));
+    void deliverFile(new Blob([bytes], { type: 'image/png' }), `kubiro-view-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`, models.find((m) => m.visible)?.fileName);
   };
   const [issues, setIssues] = useState<BcfTopic[]>(() => loadIssues());
   const [issueAuthor, setIssueAuthorState] = useState<string>(() => loadAuthor());
@@ -1584,11 +1583,7 @@ export default function App() {
     };
     setIssues((prev) => [topic, ...prev]);
     const bytes = buildBcfZip([topic], '2.1');
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/octet-stream' }));
-    a.download = `kubiro-markup-${now.slice(0, 19).replace(/[:T]/g, '-')}.bcfzip`;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    void deliverFile(new Blob([bytes as BlobPart], { type: 'application/zip' }), `kubiro-markup-${now.slice(0, 19).replace(/[:T]/g, '-')}.bcfzip`, m.fileName || undefined);
   };
 
   const touchIssue = (guid: string, fn: (t: BcfTopic) => BcfTopic) =>
@@ -1639,12 +1634,7 @@ export default function App() {
 
   const exportIssues = (version: BcfVersion) => {
     const bytes = buildBcfZip(issues, version);
-    const url = URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer], { type: 'application/zip' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `kubiro-issues-${version.replace('.', '')}.bcfzip`;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+    void deliverFile(new Blob([bytes.buffer as ArrayBuffer], { type: 'application/zip' }), `kubiro-issues-${version.replace('.', '')}.bcfzip`);
   };
 
   const importIssues = async (file: File) => {
