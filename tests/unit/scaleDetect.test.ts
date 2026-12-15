@@ -37,3 +37,18 @@ describe('detectScales', () => {
     expect(detectScales([], 100, 100)).toEqual([]);
   });
 });
+
+import { linesToItems } from '../../src/engine/scaleOcr';
+
+describe('text read off the page picture', () => {
+  it('finds a labelled scale in recognised lines, even when the label is cut', () => {
+    const items = linesToItems('E/LEPTEK:M1:100\n', 1);
+    expect(detectScales(items, 0, 0)[0]).toMatchObject({ ratio: 100, labelled: true });
+  });
+  it('keeps pieces apart so a label of one piece does not label a number of another', () => {
+    const items = [...linesToItems('SCALE\n', 0), ...linesToItems('1:37\n1:500\n', 2)];
+    const r = detectScales(items, 0, 0);
+    expect(r.map((c) => c.ratio)).toEqual([500]);
+    expect(r[0].labelled).toBe(false);
+  });
+});

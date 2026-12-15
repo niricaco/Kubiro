@@ -2,11 +2,22 @@
 
 ## Unreleased
 
-## [1.53.3] - 2026-12-15
+## [1.54.1] - 2026-12-15
 
 ### Fixed
 - PDF scale detection: the pattern no longer uses a regular-expression lookbehind, which Safari before 16.4 cannot read; there, it stopped the whole app from loading.
 - Walk mode: Shift is also the run key, so Shift + drag selects only while no movement key is held; running and turning the view with the mouse works as before. Not while the pointer is locked for mouse-look either.
+- Walk mode from a Top view: looking straight down, the heading is taken from which way is up on the screen, so entering Walk keeps the view turned as it was (before, it always swung to face the same direction).
+
+## [1.54.0] - 2026-12-15
+
+### Added
+- Scale of a PDF whose letters are drawn as outlines (no text to read): the bottom strip of the page picture is read by text recognition, in three pieces, in a background worker, and the result is offered exactly like a scale found in the text (in the field, confirmed with Enter or Set; nothing is applied by itself). It only runs for sheets that have no scale in their text, one sheet at a time, and the worker is shut down afterwards so its memory is freed. The recognition files (about 15 MB: engine and the English model) are served from Kubiro's own address, never from another site, are loaded on the first such sheet only and are not part of the install-time cache; the drawing itself never leaves the browser. Offline on the very first use the scale simply stays manual.
+
+## [1.53.3] - 2026-12-15
+
+### Fixed
+- Switching to Walk mode from a Top (or Bottom) view no longer tilts the view on the first WASD move. The walk heading and pitch are taken from the view direction instead of unstable Euler angles.
 
 ## [1.53.2] - 2026-12-15
 

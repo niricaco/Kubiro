@@ -185,6 +185,7 @@ export async function parsePdfFile(
         continue; // empty page
       }
       let picture: { layer: string; tiles: PicturePlacement[] } | undefined;
+      let pictureFrame: [number, number][] | undefined;
       let pictureFailed = false;
       if (!image) {
         // The page as a PDF viewer draws it (fills, text, images, clipping, colours) goes under the vector lines, so
@@ -213,6 +214,7 @@ export async function parsePdfFile(
             done.entities.push({ t: "IMAGE", l: PICTURE_LAYER, n: 4 });
             done.entityCount = done.entities.length;
             picture = { layer: PICTURE_LAYER, tiles: pic.tiles };
+            pictureFrame = pic.frame;
           }
         } catch {
           pictureFailed = true; // very large page or no canvas: the vector view alone is shown
@@ -271,6 +273,12 @@ export async function parsePdfFile(
       );
       if (remembered && first.model.drawingScale) first.model.drawingScale.userSet = true; // calibrated before: no prompt
       else if (scales.length > 0 && first.model.drawingScale) first.model.drawingScale.detected = scales; // offered, not applied
+      else if (picture && pictureFrame && first.model.drawingScale) {
+        // no scale in the text (letters drawn as outlines?): the bottom strip of the picture can be read on demand
+        const tiles = picture.tiles;
+        const frame = pictureFrame;
+        first.model.drawingScale.ocr = (shouldStop) => import("./scaleOcr").then((m) => m.ocrScales(tiles, frame, shouldStop));
+      }
       first.model.schema = "PDF"; // the file name carries the page suffix, so the extension-based schema would be the page number
       if (p > 1) first.model.visible = false;
       const warn: string[] = [];

@@ -2251,3 +2251,20 @@ test("Walk mode: Shift + drag box-selects, but not while walking (Shift is the r
   await page.keyboard.up("KeyW");
   await expect(page.getByTestId("box-select-bar")).toHaveCount(0);
 });
+
+test("a PDF without scale text: the scale is read off the bottom strip of the page and offered for confirmation", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1400, height: 800 });
+  const requests: string[] = [];
+  page.on("request", (r) => /ocr|tesseract|traineddata/i.test(r.url()) && requests.push(r.url()));
+  await page.setInputFiles("input[type=file]", "tests/fixtures/plan-ocr.pdf");
+  await expect(page.getByTestId("scale-control")).toBeVisible({ timeout: 30_000 });
+  const det = page.getByTestId("scale-detected");
+  await expect(det).toBeVisible({ timeout: 90_000 });
+  await expect(det.getByRole("button", { name: "1:100" })).toBeVisible();
+  await expect(page.getByLabel("Scale denominator")).toHaveValue("100");
+  // nothing is applied by itself, and the recognition files came from our own origin only
+  await expect(page.getByTestId("scale-control-toggle")).toContainText("1:50");
+  expect(requests.length).toBeGreaterThan(2);
+  expect(requests.every((u) => u.startsWith("http://localhost:4173/"))).toBe(true);
+});
