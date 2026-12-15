@@ -559,6 +559,7 @@ export const en = {
     hint: 'Copies counts, extents and cluster sizes of this drawing (no text content) for a bug report',
   },
   pdfScale: {
+    scanning: 'Looking for the scale on the sheet (bottom strip)…',
     detected: 'Found on the sheet:',
     detectedOne: 'The sheet says its scale is below. Press Enter or Set to use it.',
     detectedMany: 'Several scales are written on the sheet (a detail view may differ). Pick the one that fits the whole drawing, then press Enter or Set.',

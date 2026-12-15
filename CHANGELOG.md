@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.54.0] - 2026-12-15
+
+### Added
+- Scale of a PDF whose letters are drawn as outlines (no text to read): the bottom strip of the page picture is read by text recognition, in three pieces, in a background worker, and the result is offered exactly like a scale found in the text (in the field, confirmed with Enter or Set; nothing is applied by itself). It only runs for sheets that have no scale in their text, one sheet at a time, and the worker is shut down afterwards so its memory is freed. The recognition files (about 15 MB: engine and the English model) are served from Kubiro's own address, never from another site, are loaded on the first such sheet only and are not part of the install-time cache; the drawing itself never leaves the browser. Offline on the very first use the scale simply stays manual.
+
 ## [1.53.1] - 2026-12-15
 
 ### Fixed

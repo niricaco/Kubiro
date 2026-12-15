@@ -64,6 +64,8 @@ interface InspectorPanelProps {
   onReopenPending?: () => void;
   /** A PDF whose scale was never set, to open with the measured length ready (n changes on each measurement). */
   scaleFocus?: { modelId: string; n: number } | null;
+  /** Scales read off the page picture by text recognition, per model id (shown for confirmation). */
+  scaleHints?: Record<string, { scanning: boolean; found?: { ratio: number; labelled: boolean; count: number }[] }>;
   /** Order of the file cards; saved with the workspace state. */
   fileOrder?: string[];
   onFileOrderChange?: (order: string[]) => void;
@@ -350,6 +352,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     pendingReopenCount = 0,
     onReopenPending,
     scaleFocus,
+    scaleHints,
     fileOrder = [],
     onFileOrderChange,
     onToggleModelVisibility,
@@ -776,7 +779,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                     {m.drawingScale && onRescaleModel && m.visible && (
                       <ScaleControl
                         ratio={m.drawingScale.ratio}
-                        detected={m.drawingScale.userSet ? undefined : m.drawingScale.detected}
+                        detected={m.drawingScale.userSet ? undefined : (m.drawingScale.detected ?? (scaleHints?.[m.id]?.found?.length ? scaleHints[m.id].found : undefined))}
+                        scanning={!m.drawingScale.userSet && scaleHints?.[m.id]?.scanning === true}
                         lastMeasured={(() => { const d = measurements.filter((x) => !x.kind || x.kind === 'distance'); return d.length > 0 ? d[d.length - 1].distance : null; })()}
                         unit={unitSystem}
                         focusKey={scaleFocus?.modelId === m.id ? scaleFocus.n : undefined}

@@ -174,6 +174,11 @@ export default function App() {
   const [cloudError, setCloudError] = useState<string | null>(null);
   const [pendingFiles, setPendingFiles] = useState<string[]>([]);
   const [scaleFocus, setScaleFocus] = useState<{ modelId: string; n: number } | null>(null);
+  // PDFs without scale text: the bottom strip of the page is read in the background (one sheet at a time)
+  const [scaleHints, setScaleHints] = useState<Record<string, { scanning: boolean; found?: { ratio: number; labelled: boolean; count: number }[] }>>({});
+  const ocrStartedRef = useRef<Set<string>>(new Set());
+  const ocrChainRef = useRef<Promise<void>>(Promise.resolve());
+  const modelIdsRef = useRef<Set<string>>(new Set());
   const [fileOrder, setFileOrder] = useState<string[]>(() => initialStateRef.current?.fileOrder ?? []);
   // the scale block is offered once per PDF page: its focused field turns the viewport shortcuts (WASD, Esc, M) off,
   // so doing it on every measurement would get in the way of someone who simply keeps measuring
@@ -1996,6 +2001,26 @@ export default function App() {
     URL.revokeObjectURL(url);
   };
 
+  modelIdsRef.current = new Set(models.map((m) => m.id));
+  useEffect(() => {
+    for (const m of models) {
+      const ocr = m.drawingScale?.ocr;
+      if (!ocr || !m.visible || m.drawingScale?.userSet || m.drawingScale?.detected || ocrStartedRef.current.has(m.id)) continue;
+      ocrStartedRef.current.add(m.id);
+      const id = m.id;
+      setScaleHints((h) => ({ ...h, [id]: { scanning: true } }));
+      ocrChainRef.current = ocrChainRef.current.then(async () => {
+        let found: { ratio: number; labelled: boolean; count: number }[] = [];
+        try {
+          if (modelIdsRef.current.has(id)) found = await ocr(() => !modelIdsRef.current.has(id));
+        } catch {
+          found = []; // recognition files not reachable (offline first use): the scale stays manual
+        }
+        setScaleHints((h) => ({ ...h, [id]: { scanning: false, found } }));
+      });
+    }
+  }, [models]);
+
   // Measurements belong to the files they were made on: they follow those files' visibility and leave with them.
   const visibleMeasurements = useMemo(
     () =>
@@ -2417,6 +2442,7 @@ export default function App() {
           fileOrder={fileOrder}
           onFileOrderChange={setFileOrder}
           scaleFocus={scaleFocus}
+          scaleHints={scaleHints}
           onReopenPending={() => void reopenPending()}
           onToggleModelVisibility={toggleModelVisibility}
           onSoloModel={soloModel}

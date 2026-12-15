@@ -7,6 +7,36 @@ import { fileURLToPath } from 'url';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
+/**
+ * Text recognition files (tesseract.js worker, its WebAssembly core and the English model) are served from our own
+ * origin, so a drawing never has to leave the browser to be read. They are loaded only when needed (see scaleOcr.ts)
+ * and are not part of the install-time cache.
+ */
+const OCR_FILES: Record<string, string> = {
+  'ocr/worker.min.js': 'node_modules/tesseract.js/dist/worker.min.js',
+  'ocr/core/tesseract-core-lstm.wasm.js': 'node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js',
+  'ocr/core/tesseract-core-simd-lstm.wasm.js': 'node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js',
+  'ocr/core/tesseract-core-relaxedsimd-lstm.wasm.js': 'node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js',
+  'ocr/lang/eng.traineddata.gz': 'node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz',
+};
+const ocrAssets = (base: string) => ({
+  name: 'kubiro-ocr-assets',
+  configureServer(server: { middlewares: { use: (fn: (req: { url?: string }, res: { setHeader: (k: string, v: string) => void; end: (b: Buffer) => void; statusCode: number }, next: () => void) => void) => void } }) {
+    server.middlewares.use((req, res, next) => {
+      const url = (req.url ?? '').split('?')[0].replace(base === './' ? '' : base.replace(/\/$/, ''), '').replace(/^\//, '');
+      const src = OCR_FILES[url];
+      if (!src) return next();
+      res.setHeader('Content-Type', url.endsWith('.js') ? 'text/javascript' : 'application/gzip');
+      res.end(fs.readFileSync(path.resolve(src)));
+    });
+  },
+  generateBundle(this: { emitFile: (f: { type: 'asset'; fileName: string; source: Buffer }) => void }) {
+    for (const [name, src] of Object.entries(OCR_FILES)) {
+      this.emitFile({ type: 'asset', fileName: name, source: fs.readFileSync(path.resolve(src)) });
+    }
+  },
+});
+
 export default defineConfig(() => {
   const isElectron = process.env.ELECTRON === 'true';
   const basePath = isElectron ? './' : (process.env.VITE_BASE_PATH || '/');
@@ -33,6 +63,7 @@ export default defineConfig(() => {
     worker: { format: 'es' as const },
     plugins: [
       react(),
+      ocrAssets(basePath),
       tailwindcss(),
       VitePWA({
         disable: isElectron,
@@ -74,7 +105,7 @@ export default defineConfig(() => {
           maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,wasm,woff,woff2}'],
           // The 8 MB LibreDWG WASM (DWG/DXF import) is cached on first use instead of at install time.
-          globIgnores: ['**/libredwg-web-*.wasm', '**/occt-import-js-*.wasm', '**/rvt_wasm_bg-*.wasm'],
+          globIgnores: ['**/libredwg-web-*.wasm', '**/occt-import-js-*.wasm', '**/rvt_wasm_bg-*.wasm', '**/ocr/**'],
           // New builds take over at once and old caches are removed, so a reload always gets the latest version.
           skipWaiting: true,
           clientsClaim: true,
@@ -105,6 +136,11 @@ export default defineConfig(() => {
               urlPattern: /rvt_wasm_bg-.*\.wasm$/i,
               handler: 'CacheFirst',
               options: { cacheName: 'rvt-wasm', expiration: { maxEntries: 2 } },
+            },
+            {
+              urlPattern: /\/ocr\/.*(\.js|\.gz)$/i,
+              handler: 'CacheFirst',
+              options: { cacheName: 'ocr-files', expiration: { maxEntries: 8 } },
             },
             {
               urlPattern: /libredwg-web-.*\.wasm$/i,

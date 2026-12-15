@@ -18,6 +18,8 @@ interface Props {
   focusKey?: number;
   /** Scales found in the sheet's text, best first: shown for confirmation, never applied on their own. */
   detected?: { ratio: number; labelled: boolean; count: number }[];
+  /** The sheet's bottom strip is being read (text recognition). */
+  scanning?: boolean;
 }
 
 const STANDARD_SCALES = [1, 2, 5, 10, 20, 25, 50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750, 1000, 1250, 1500, 2000, 2500, 5000, 10000];
@@ -33,7 +35,7 @@ export function formatScaleRatio(r: number): string {
 const METRES_PER_UNIT: Record<UnitSystem, number> = { m: 1, cm: 0.01, mm: 0.001, ft: 0.3048, in: 0.0254 };
 
 /** Scale of a PDF drawing: type a ratio (1:50) or calibrate from a measured known distance. */
-export const ScaleControl: React.FC<Props> = ({ ratio, lastMeasured, unit, onApply, onOpenAsDocument, focusKey, detected }) => {
+export const ScaleControl: React.FC<Props> = ({ ratio, lastMeasured, unit, onApply, onOpenAsDocument, focusKey, detected, scanning }) => {
   const { t } = useTranslation();
   const detailsRef = useRef<HTMLDetailsElement>(null);
   const best = detected && detected.length > 0 ? detected[0].ratio : null;
@@ -103,6 +105,11 @@ export const ScaleControl: React.FC<Props> = ({ ratio, lastMeasured, unit, onApp
         </span>
       </summary>
       <div className="mt-2 space-y-2">
+      {scanning && !detected && (
+        <div className="text-[10px] text-slate-400 leading-snug" data-testid="scale-scanning">
+          {t.pdfScale.scanning}
+        </div>
+      )}
       {detected && detected.length > 0 && (
         <div className="space-y-1" data-testid="scale-detected">
           <div className="text-[10px] text-sky-300 leading-snug">{detected.length === 1 ? t.pdfScale.detectedOne : t.pdfScale.detectedMany}</div>

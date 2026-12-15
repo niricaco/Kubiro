@@ -559,6 +559,7 @@ export const hu = {
     hint: 'A rajz darabszámait, kiterjedését és csoportméreteit másolja (szöveges tartalom nélkül) hibajelentéshez',
   },
   pdfScale: {
+    scanning: 'A lépték keresése a lapon (alsó sáv)…',
     detected: 'A lapon talált:',
     detectedOne: 'A lap szerint a léptéke az alábbi. Enter vagy Beállít a használatához.',
     detectedMany: 'A lapon több lépték is szerepel (egy részletrajz eltérhet). Válaszd ki a teljes rajzra illőt, majd Enter vagy Beállít.',
