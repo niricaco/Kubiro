@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Box,
+  GripVertical,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -45,6 +46,7 @@ import { LangChoice } from './LangChoice';
 import { CopyButton } from './CopyButton';
 import { ReopenPrompt } from './ReopenPrompt';
 import { MiddleEllipsis } from './MiddleEllipsis';
+import { readFileOrder, writeFileOrder } from '../utils/fileOrder';
 
 interface InspectorPanelProps {
   open: boolean;
@@ -545,9 +547,67 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     }
     return out;
   }, [models]);
-  const renderModelCard = (m: LoadedIfcModel) => (
+  // card order of the Files panel: dragged by the grip, kept for the session
+  const [entryOrder, setEntryOrder] = useState<string[]>(readFileOrder);
+  const [dragKey, setDragKey] = useState<string | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (entryOrder.length > 0) writeFileOrder(entryOrder);
+  }, [entryOrder]);
+  const moveDragged = (key: string, clientY: number) => {
+    const list = listRef.current;
+    if (!list) return;
+    const cards = Array.from(list.querySelectorAll<HTMLElement>(':scope > [data-entry-key]'));
+    const keys = cards.map((c) => c.dataset.entryKey ?? '');
+    const from = keys.indexOf(key);
+    if (from < 0) return;
+    let to = cards.length - 1;
+    for (let i = 0; i < cards.length; i++) {
+      const r = cards[i].getBoundingClientRect();
+      if (clientY < r.top + r.height / 2) {
+        to = i;
+        break;
+      }
+    }
+    if (to === from) return;
+    const next = [...keys];
+    next.splice(from, 1);
+    next.splice(to, 0, key);
+    setEntryOrder(next);
+  };
+  const dragHandle = (key: string) => (
+    <button
+      type="button"
+      aria-label={t.inspector.dragToReorder}
+      title={t.inspector.dragToReorder}
+      data-testid="file-drag-handle"
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setDragKey(key);
+      }}
+      onPointerMove={(e) => {
+        if (dragKey === key) moveDragged(key, e.clientY);
+      }}
+      onPointerUp={() => setDragKey(null)}
+      onPointerCancel={() => setDragKey(null)}
+      className={`shrink-0 touch-none p-0.5 -ml-1 text-slate-500 hover:text-slate-200 ${dragKey === key ? 'cursor-grabbing' : 'cursor-grab'}`}
+    >
+      <GripVertical className="w-3.5 h-3.5" />
+    </button>
+  );
+  const entryKeyOf = (e: { kind: 'single'; model: LoadedIfcModel } | { kind: 'pdf'; base: string; pages: LoadedIfcModel[] }) =>
+    e.kind === 'single' ? e.model.fileName : `pdf:${e.base}`;
+  const orderedEntries = useMemo(() => {
+    const rank = new Map(entryOrder.map((k, i) => [k, i] as const));
+    const r = (e: (typeof fileEntries)[number]) => rank.get(entryKeyOf(e)) ?? Number.MAX_SAFE_INTEGER;
+    return [...fileEntries].sort((a, b) => r(a) - r(b));
+  }, [fileEntries, entryOrder]);
+
+  const renderModelCard = (m: LoadedIfcModel, handle?: React.ReactNode) => (
                   <div key={m.id + (flashNav?.key === `model:${m.id}` ? `:${flashNav.n}` : '')} {...navAttrs(`model:${m.id}`)} className={`rounded-lg border border-l-2 border-white/20 border-l-sky-500/60 bg-white/[0.06] shadow-sm p-2.5 space-y-2 transition-opacity ${m.visible ? '' : 'opacity-60'} ${flashNav?.key === `model:${m.id}` ? 'kubiro-flash' : ''}`}>
                     <div className="flex items-start justify-between gap-2">
+                      {handle}
                       {/* flex-1: the name column takes the free width, so the middle cut follows the panel width (also when it grows) */}
                       <div className="min-w-0 flex-1">
                         <button
@@ -889,13 +949,16 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                   </button>
                 </div>
               )}
-              <div className="space-y-2">
-                {fileEntries.map((entry) =>
+              <div className="space-y-2" ref={listRef}>
+                {orderedEntries.map((entry) =>
                   entry.kind === 'single' ? (
-                    renderModelCard(entry.model)
+                    <div key={entry.model.fileName} data-entry-key={entry.model.fileName}>
+                      {renderModelCard(entry.model, dragHandle(entry.model.fileName))}
+                    </div>
                   ) : (
-                    <div key={`pdf:${entry.base}`} className="rounded-lg border border-l-2 border-white/20 border-l-sky-500/60 bg-white/[0.06] shadow-sm p-2.5 space-y-2" data-testid="pdf-group">
+                    <div key={`pdf:${entry.base}`} data-entry-key={`pdf:${entry.base}`} className="rounded-lg border border-l-2 border-white/20 border-l-sky-500/60 bg-white/[0.06] shadow-sm p-2.5 space-y-2" data-testid="pdf-group">
                       <div className="flex items-start justify-between gap-2">
+                        {dragHandle(`pdf:${entry.base}`)}
                         <button
                           onClick={() => toggleGroupOpen(entry.base)}
                           className="min-w-0 flex items-start gap-1.5 text-left"

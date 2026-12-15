@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.50.0] - 2026-12-15
+
+### Added
+- Files panel: drag the grip on a file card to move it up or down (mouse and touch). The order is kept for the browser session.
+
 ## [1.49.2] - 2026-12-15
 
 ### Changed
