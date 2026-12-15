@@ -46,7 +46,6 @@ import { LangChoice } from './LangChoice';
 import { CopyButton } from './CopyButton';
 import { ReopenPrompt } from './ReopenPrompt';
 import { MiddleEllipsis } from './MiddleEllipsis';
-import { readFileOrder, writeFileOrder } from '../utils/fileOrder';
 
 interface InspectorPanelProps {
   open: boolean;
@@ -65,6 +64,9 @@ interface InspectorPanelProps {
   onReopenPending?: () => void;
   /** A PDF whose scale was never set, to open with the measured length ready (n changes on each measurement). */
   scaleFocus?: { modelId: string; n: number } | null;
+  /** Order of the file cards; saved with the workspace state. */
+  fileOrder?: string[];
+  onFileOrderChange?: (order: string[]) => void;
   onToggleModelVisibility: (modelId: string) => void;
   onSoloModel: (modelId: string) => void;
   onModelOpacityChange: (modelId: string, opacity: number) => void;
@@ -348,6 +350,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     pendingReopenCount = 0,
     onReopenPending,
     scaleFocus,
+    fileOrder = [],
+    onFileOrderChange,
     onToggleModelVisibility,
     onSoloModel,
     onModelOpacityChange,
@@ -547,13 +551,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     }
     return out;
   }, [models]);
-  // card order of the Files panel: dragged by the grip, kept for the session
-  const [entryOrder, setEntryOrder] = useState<string[]>(readFileOrder);
+  // card order of the Files panel: dragged by the grip, saved with the workspace
+  const entryOrder = fileOrder;
+  const setEntryOrder = (next: string[]) => onFileOrderChange?.(next);
   const [dragKey, setDragKey] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (entryOrder.length > 0) writeFileOrder(entryOrder);
-  }, [entryOrder]);
   const moveDragged = (key: string, clientY: number) => {
     const list = listRef.current;
     if (!list) return;

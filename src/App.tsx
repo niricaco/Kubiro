@@ -172,6 +172,7 @@ export default function App() {
   const [cloudError, setCloudError] = useState<string | null>(null);
   const [pendingFiles, setPendingFiles] = useState<string[]>([]);
   const [scaleFocus, setScaleFocus] = useState<{ modelId: string; n: number } | null>(null);
+  const [fileOrder, setFileOrder] = useState<string[]>(() => initialStateRef.current?.fileOrder ?? []);
   // the scale block is offered once per PDF page: its focused field turns the viewport shortcuts (WASD, Esc, M) off,
   // so doing it on every measurement would get in the way of someone who simply keeps measuring
   const scalePromptedRef = useRef<Set<string>>(new Set());
@@ -931,6 +932,7 @@ export default function App() {
           expressID: selectedElement.expressID,
         }
       : null,
+    fileOrder,
   });
   const saveTimerRef = useRef<number | null>(null);
   const saveStateNow = useCallback(() => {
@@ -2348,6 +2350,8 @@ export default function App() {
           onOpenFilePicker={() => void openFilePicker()}
           onLoadDemoModels={handleLoadDemoModels}
           pendingReopenCount={pendingFiles.length}
+          fileOrder={fileOrder}
+          onFileOrderChange={setFileOrder}
           scaleFocus={scaleFocus}
           onReopenPending={() => void reopenPending()}
           onToggleModelVisibility={toggleModelVisibility}

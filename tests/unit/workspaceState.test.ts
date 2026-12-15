@@ -7,7 +7,7 @@ const state: WorkspaceState = {
   version: 1, camera: { position: [1, 2, 3], target: [4, 5, 6] }, navMode: 'walk', walkSpeed: 12,
   sectionEnabled: true, sectionPlanes: planes, hiddenTypes: ['IfcWall'], hiddenStoreys: ['L1'], hiddenModels: ['a.ifc'],
   xrayMode: true, colorByCategory: false, colorOverrideAll: true, categoryColors: { IfcWall: '#ff0000' }, showGrid: false,
-  activeTab: 'clash', inspectorOpen: false, dockCollapsed: true, selection: { fileName: 'a.ifc', expressID: 42 },
+  activeTab: 'clash', inspectorOpen: false, dockCollapsed: true, selection: { fileName: 'a.ifc', expressID: 42 }, fileOrder: ['b.ifc', 'pdf:plan'],
 };
 
 describe('workspace state', () => {
