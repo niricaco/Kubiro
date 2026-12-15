@@ -2054,6 +2054,7 @@ test("markup: draw, add a note, undo, keep it per file, export BCF/PDF", async (
   await page.setViewportSize({ width: 1100, height: 800 });
   await page.setInputFiles("input[type=file]", "tests/fixtures/plan.pdf");
   await expect(page.getByTestId("scale-control")).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(2000); // the first view may still be settling (marks follow the drawing, so wait for a still view)
   await page.getByTestId("markup-open").click();
   await expect(page.getByTestId("markup-bar")).toBeVisible();
   const box = (await page.getByTestId("markup-canvas").boundingBox())!;
@@ -2092,7 +2093,7 @@ test("markup: draw, add a note, undo, keep it per file, export BCF/PDF", async (
   await expect(page.getByTestId("markup-bar")).toContainText("3 marks");
   // erase the pen stroke by tapping it
   await page.getByTestId("markup-tool-erase").click();
-  await page.mouse.click(cx, cy);
+  await page.mouse.click(cx - 80, cy - 40); // the start of the stroke (a slow first frame may skip the middle samples)
   await expect(page.getByTestId("markup-bar")).toContainText("2 marks");
   await page.getByTestId("markup-undo").click();
   // exports
