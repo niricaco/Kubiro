@@ -7,7 +7,7 @@ export type PdfDone = Extract<CadWorkerResponse, { type: 'done' }>;
 export const PDF_POINT_UNITS = 99;
 
 interface PdfOps {
-  setLineWidth: number; save: number; restore: number; transform: number; constructPath: number;
+  setLineWidth: number; setGState?: number; save: number; restore: number; transform: number; constructPath: number;
   stroke: number; closeStroke: number; fill: number; eoFill: number; fillStroke: number; eoFillStroke: number;
   closeFillStroke: number; closeEOFillStroke: number;
   setStrokeRGBColor: number; setFillRGBColor: number;
@@ -120,7 +120,8 @@ export async function extractPdfPage(
   const pageRot: Mat = [rc, -rs, rs, rc, 0, 0]; // clockwise page rotation in y-up space
   let ctm: Mat = pageRot;
   let lineWidth = 1; // in the user space of the current matrix
-  const stack: Mat[] = [];
+  // graphics state saved by q / restored by Q: matrix, line width and colours (PDF 8.4.2)
+  const stack: { ctm: Mat; lineWidth: number; stroke: [number, number, number]; fillC: [number, number, number] }[] = [];
   let stroke: [number, number, number] = [0, 0, 0];
   let fillC: [number, number, number] = [0, 0, 0];
   const mc: ({ name: string; hidden: boolean } | null)[] = [];
@@ -137,13 +138,22 @@ export async function extractPdfPage(
     const fn = ol.fnArray[i];
     const args = ol.argsArray[i] as unknown[] | null;
     if (fn === OPS.setLineWidth && args) lineWidth = Number(args[0]) || 0;
-    else if (fn === OPS.save) stack.push(ctm);
-    else if (fn === OPS.restore) ctm = stack.pop() ?? ctm;
+    else if (fn === OPS.setGState && args && Array.isArray(args[0])) {
+      // an ExtGState can carry the line width too: [['LW', 2], ...]
+      for (const kv of args[0] as unknown[]) if (Array.isArray(kv) && kv[0] === 'LW') lineWidth = Number(kv[1]) || 0;
+    } else if (fn === OPS.save) stack.push({ ctm, lineWidth, stroke, fillC });
+    else if (fn === OPS.restore) {
+      const g = stack.pop();
+      if (g) ({ ctm, lineWidth, stroke, fillC } = g);
+    }
     else if (fn === OPS.transform && args) ctm = mulM(ctm, args as unknown as Mat);
     else if (fn === OPS.paintFormXObjectBegin && args) {
-      stack.push(ctm);
+      stack.push({ ctm, lineWidth, stroke, fillC });
       if (Array.isArray(args[0])) ctm = mulM(ctm, args[0] as Mat);
-    } else if (fn === OPS.paintFormXObjectEnd) ctm = stack.pop() ?? ctm;
+    } else if (fn === OPS.paintFormXObjectEnd) {
+      const g = stack.pop();
+      if (g) ({ ctm, lineWidth, stroke, fillC } = g);
+    }
     else if (fn === OPS.setStrokeRGBColor && args) stroke = hexRgb(args[0]) ?? stroke;
     else if (fn === OPS.setFillRGBColor && args) fillC = hexRgb(args[0]) ?? fillC;
     else if (fn === OPS.beginMarkedContentProps && args) {
@@ -198,6 +208,7 @@ export async function extractPdfPage(
               buf.pos.push6(x0 + nx * f, 0, -(y0 + ny * f), x1 + nx * f, 0, -(y1 + ny * f));
               buf.col.push6(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, rgb[0] / 255, rgb[1] / 255, rgb[2] / 255);
               buf.ent.push(ent);
+              segs++; // the extra lines count against the segment limit, so the memory cap holds
             }
           }
         }
