@@ -123,6 +123,8 @@ export interface SpatialStructure {
 }
 
 export interface LoadedIfcModel {
+  /** Set when the browser gave a Windows short name and the display name comes from the document title. */
+  shortName?: string;
   spatial?: SpatialStructure;
   /** Translation the viewer applied to the file coordinates (so file = viewer - originOffset). */
   originOffset?: [number, number, number];

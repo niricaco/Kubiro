@@ -27,7 +27,7 @@ export function fitMiddle(text: string, maxWidth: number, measure: (s: string) =
 }
 
 /** Text cut in the middle to the available width; recomputed when the panel is resized. Full text in the tooltip. */
-export function MiddleEllipsis({ text, className = '' }: { text: string; className?: string }) {
+export function MiddleEllipsis({ text, className = '', title }: { text: string; className?: string; title?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [shown, setShown] = useState(text);
 
@@ -50,7 +50,7 @@ export function MiddleEllipsis({ text, className = '' }: { text: string; classNa
   }, [text]);
 
   return (
-    <span ref={ref} title={text} className={`block min-w-0 overflow-hidden whitespace-nowrap ${className}`}>
+    <span ref={ref} title={title ?? text} className={`block min-w-0 overflow-hidden whitespace-nowrap ${className}`}>
       {shown}
     </span>
   );

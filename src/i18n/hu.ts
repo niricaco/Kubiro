@@ -303,6 +303,7 @@ export const hu = {
     viewLinkIncludeNames: 'Fájlnevek mellékelése',
     viewLinkLanguage: 'A link nyelve:',
     dragToReorder: 'Húzd a sorrend megváltoztatásához',
+    shortNameHint: 'Windows rövid név, a nevet a dokumentum címe adja',
     viewLinkNamesHint: 'A fájlnevek ügyfél- vagy projektneveket árulhatnak el. Alapból kikapcsolva.',
     viewLinkPendingNoNames: 'Töltsd be ugyanazokat a fájlokat ugyanebben a sorrendben; a nézet a megnyitáskor áll be.',
     viewLinkHint: 'A link a kamerát, a metszetet és a láthatóságot tartalmazza. A fájlok nem töltődnek fel: a másik fél megnyitja ugyanazokat a fájlokat, és a link beállítja a nézetet.',

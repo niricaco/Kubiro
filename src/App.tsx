@@ -16,6 +16,7 @@ import { BottomDock } from './components/BottomDock';
 import { supportUrl, googleApiKey } from './config';
 import { initialViewportBg, storeViewportBg } from './utils/viewportBackground';
 import { useBackdropDismiss } from './hooks/useBackdropDismiss';
+import { isShortDosName, nameFromTitle } from './utils/shortName';
 import { ReopenPrompt } from './components/ReopenPrompt';
 import { CloudLinkDialog } from './components/CloudLinkDialog';
 import { fetchCloudFile, listDriveFolder, CloudError, CONFIRM_BYTES, MAX_FOLDER_BYTES } from './engine/cloudFetch';
@@ -35,7 +36,7 @@ import { parseCadFile } from './engine/cadParser';
 import { isImperial, readUnitSystem, writeUnitSystem } from './utils/units';
 import { formatAngle, formatArea } from './utils/measureMath';
 import { buildQuantityRows, CSV_FORMAT_EN, CSV_FORMAT_HU, quantityCsv } from './utils/quantityExport';
-import { classifyPdf, parsePdfFile } from './engine/pdfParser';
+import { classifyPdf, pdfTitle, parsePdfFile } from './engine/pdfParser';
 import { IssuesPanel, type IssueForm } from './components/IssuesPanel';
 import { AnnotationLayer, type MarkupBcf } from './components/AnnotationLayer';
 import type { AnnotationApi } from './utils/annotations';
@@ -572,9 +573,19 @@ export default function App() {
             model.rawBuffer = buf.byteLength <= 64 * 1024 * 1024 ? buf : undefined;
             modelOffset = res.modelOffset;
           } else if (lowerName.endsWith('.pdf')) {
+            // a Windows short name (UNI-TI-2.PDF): the document's Title gives the readable name, the short one stays as a hint
+            let pdfShort: string | undefined;
+            let pdfName = entry.fileName;
+            if (isShortDosName(entry.fileName)) {
+              const titleText = await pdfTitle(buf).catch(() => null);
+              if (titleText) {
+                pdfShort = entry.fileName;
+                pdfName = nameFromTitle(titleText, entry.fileName);
+              }
+            }
             if (!entry.asDrawing && (await classifyPdf(buf)) === 'document') {
               // mostly text: it goes to the document panel, not into the 3D view
-              addDoc(entry.fileName, buf);
+              addDoc(pdfName, buf);
               setDocNotice(true);
               continue;
             }
@@ -586,7 +597,7 @@ export default function App() {
             await waitForPaint();
             const pages = await parsePdfFile(
               buf,
-              entry.fileName,
+              pdfName,
               baseIndex + i,
               sharedOffsetRef.current,
               alignToSharedOrigin,
@@ -599,6 +610,7 @@ export default function App() {
                 }),
             );
             if (pages[0].notice) setInfoMsg(pages[0].notice);
+            if (pdfShort) for (const pg of pages) pg.model.shortName = pdfShort;
             model = pages[0].model;
             modelOffset = pages[0].modelOffset;
             model.rawBuffer = buf.byteLength <= 64 * 1024 * 1024 ? buf : undefined;

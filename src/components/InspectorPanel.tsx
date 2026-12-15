@@ -615,12 +615,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                         <button
                           type="button"
                           onClick={() => toggleFullName(m.id)}
-                          title={m.fileName}
+                          title={m.shortName ? `${m.fileName}\n(${t.inspector.shortNameHint}: ${m.shortName})` : m.fileName}
                           aria-expanded={fullNames.has(m.id)}
                           data-testid="file-name"
                           className={`block w-full text-left text-xs font-semibold text-slate-100 ${fullNames.has(m.id) ? 'whitespace-normal break-all' : 'truncate'}`}
                         >
-                          {fullNames.has(m.id) ? m.fileName : <MiddleEllipsis text={m.fileName} />}
+                          {fullNames.has(m.id) ? m.fileName : <MiddleEllipsis text={m.fileName} title={m.shortName ? `${m.fileName}\n(${t.inspector.shortNameHint}: ${m.shortName})` : undefined} />}
                         </button>
                         {m.georef && (
                           <div className="text-[10px] text-sky-300/90 font-mono tabular-nums mt-0.5" data-testid="georef-info">

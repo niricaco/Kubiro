@@ -303,6 +303,7 @@ export const en = {
     viewLinkIncludeNames: 'Include file names',
     viewLinkLanguage: 'Language the link opens in:',
     dragToReorder: 'Drag to reorder',
+    shortNameHint: 'Windows short name, the name is taken from the document title',
     viewLinkNamesHint: 'File names can reveal client or project names. Off by default.',
     viewLinkPendingNoNames: 'Load the same files in the same order; the view is applied when they are open.',
     viewLinkHint: 'The link holds the camera, section and visibility. The files are not uploaded: the other person opens the same files and the link applies the view.',

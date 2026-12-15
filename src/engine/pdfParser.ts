@@ -35,6 +35,22 @@ export async function loadPdfjs() {
  * and few vector paths compared with it. Looks at the first two pages only. Drawings, scans and anything unclear
  * count as drawings (the old behaviour).
  */
+/** The document's Title metadata, or null when there is none. */
+export async function pdfTitle(buffer: Uint8Array): Promise<string | null> {
+  const pdfjs = await loadPdfjs();
+  const task = pdfjs.getDocument({ data: buffer.slice(), verbosity: 0 });
+  try {
+    const doc = await task.promise;
+    const meta = await doc.getMetadata();
+    const title = (meta.info as { Title?: unknown } | undefined)?.Title;
+    return typeof title === 'string' && title.trim() ? title.trim() : null;
+  } catch {
+    return null;
+  } finally {
+    await task.destroy();
+  }
+}
+
 export async function classifyPdf(buffer: Uint8Array): Promise<"document" | "drawing"> {
   const pdfjs = await loadPdfjs();
   const task = pdfjs.getDocument({ data: buffer.slice(), verbosity: 0 });

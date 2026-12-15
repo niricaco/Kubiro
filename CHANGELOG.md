@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.52.5] - 2026-12-15
+
+### Fixed
+- A PDF whose name arrives as a Windows short name (for example UNI-TI-2.PDF) gets its readable name from the document's Title. The short name stays as a hint in the tooltip. Without a Title the name is kept as it was.
+
 ## [1.52.4] - 2026-12-15
 
 ### Fixed
