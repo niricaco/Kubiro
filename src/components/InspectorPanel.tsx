@@ -233,7 +233,9 @@ const ClashRows = React.memo(
     // Hundreds of rows with their own controls made browser extensions (password managers) rescan the page for
     // seconds on every change: only a page of rows is in the DOM at a time.
     const [shown, setShown] = React.useState(CLASH_PAGE);
-    React.useEffect(() => setShown(CLASH_PAGE), [clashes]);
+    // back to the first page only for a new result set: a status change also gives a new array, but the same clashes
+    const resultKey = `${clashes.length}:${clashes[0]?.id ?? ''}:${clashes[clashes.length - 1]?.id ?? ''}`;
+    React.useEffect(() => setShown(CLASH_PAGE), [resultKey]);
     React.useEffect(() => {
       const i = clashes.findIndex((c) => c.id === activeClashId);
       if (i >= shown) setShown(i + 1);

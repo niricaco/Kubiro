@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.46.9] - 2026-12-15
+
+### Fixed
+- Clash list: changing the status of a row beyond the first page folded the list back to 60 rows, so the row just changed disappeared. The list now goes back to the first page only for a new clash run.
+
 ## [1.46.8] - 2026-12-15
 
 ### Fixed
