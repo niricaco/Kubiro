@@ -507,6 +507,7 @@ export const en = {
     hide: 'Hide markup',
     count: '{n} marks',
     savedLocal: 'Saved on this device, per file.',
+    saveFailed: 'Not saved: this browser\'s storage is full. Export it (PDF, PNG or BCF) before closing.',
     exportBcf: 'Markup as BCF issue',
     exportPdf: 'View with markup as PDF',
     exportPng: 'View with markup as PNG',

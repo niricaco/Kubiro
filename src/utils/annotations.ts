@@ -23,7 +23,8 @@ export const ANNOTATION_WIDTHS = [2, 4, 7];
 
 const KEY = 'kubiro_annotations';
 const MAX_FILES = 60;
-const MAX_BYTES = 1_500_000;
+// Safari and Chrome give an origin about 5 MB of localStorage, shared with the other settings
+const MAX_BYTES = 3_500_000;
 
 type Store = Record<string, { t: number; items: Annotation[] }>;
 
@@ -67,7 +68,7 @@ export function saveAnnotations(
   if (!storage) return false;
   const store = read(storage);
   if (items.length === 0) delete store[key];
-  else store[key] = { t: Date.now(), items };
+  else store[key] = { t: Date.now(), items: items.map(compact) };
   // keep the most recently used files only
   const keys = Object.keys(store).sort((a, b) => store[b].t - store[a].t);
   for (const k of keys.slice(MAX_FILES)) delete store[k];
@@ -87,6 +88,10 @@ export function saveAnnotations(
     return false;
   }
 }
+
+/** Coordinates kept to 7 significant digits: far below a pixel on any sheet, and a pen stroke takes about half the room. */
+const round7 = (n: number) => (n === 0 ? 0 : Number(n.toPrecision(7)));
+const compact = (a: Annotation): Annotation => ({ ...a, pts: a.pts.map((p) => [round7(p[0]), round7(p[1]), round7(p[2])] as V3) });
 
 /** Viewer position -> stored file position. */
 export const toStored = (p: V3, origin: V3 | undefined, ratio: number): V3 => {

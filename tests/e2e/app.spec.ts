@@ -2176,3 +2176,31 @@ test("closing and reopening the side panel keeps working, also with markup and a
   await expect(page.getByTestId("markup-bar")).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("markup on a tablet: a palm landing during a Pencil stroke neither cancels the stroke nor moves the view", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 }); // iPad mini, portrait
+  await page.setInputFiles("input[type=file]", "tests/fixtures/plan.pdf");
+  await expect(page.getByTestId("scale-control").first()).toBeAttached({ timeout: 30_000 });
+  await page.getByTestId("markup-open").click();
+  await expect(page.getByTestId("markup-bar")).toBeVisible();
+  await page.waitForTimeout(3000); // the opening camera move has settled
+  const camBefore = await page.evaluate(() => document.querySelector("canvas")!.dataset.camDist);
+  await page.evaluate(() => {
+    const c = Array.from(document.querySelectorAll("main canvas")).find((x) => !(x as HTMLElement).dataset.testid) as HTMLCanvasElement;
+    const r = c.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const ev = (type: string, id: number, pointerType: string, x: number, y: number) =>
+      new PointerEvent(type, { pointerId: id, pointerType, clientX: x, clientY: y, button: 0, buttons: type === "pointerup" ? 0 : 1, bubbles: true, cancelable: true, isPrimary: pointerType === "pen" });
+    c.dispatchEvent(ev("pointerdown", 2, "pen", cx - 60, cy));
+    for (let i = 1; i <= 6; i++) c.dispatchEvent(ev("pointermove", 2, "pen", cx - 60 + i * 10, cy + i * 3));
+    // the palm comes down and drags a little
+    c.dispatchEvent(ev("pointerdown", 3, "touch", cx + 120, cy + 200));
+    c.dispatchEvent(ev("pointermove", 3, "touch", cx + 160, cy + 230));
+    for (let i = 7; i <= 12; i++) c.dispatchEvent(ev("pointermove", 2, "pen", cx - 60 + i * 10, cy + i * 3));
+    c.dispatchEvent(ev("pointerup", 3, "touch", cx + 160, cy + 230));
+    c.dispatchEvent(ev("pointerup", 2, "pen", cx + 60, cy + 36));
+  });
+  await expect(page.getByTestId("markup-bar")).toContainText("1 mark");
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => document.querySelector("canvas")!.dataset.camDist)).toBe(camBefore);
+});

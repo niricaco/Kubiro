@@ -155,6 +155,8 @@ export const AnnotationLayer: React.FC<Props> = ({ apiRef, models, ready, onExpo
   const [finger, setFinger] = useState(false);
   const [show, setShow] = useState(true);
   const [version, setVersion] = useState(0);
+  // the browser refused to store the markup (storage full): said in the bar, so nothing is lost unnoticed
+  const [saveFailed, setSaveFailed] = useState(false);
   const [textEdit, setTextEdit] = useState<{ key: string; p: V3; x: number; y: number } | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const byKey = useRef<Record<string, Annotation[]>>({});
@@ -247,15 +249,30 @@ export const AnnotationLayer: React.FC<Props> = ({ apiRef, models, ready, onExpo
     return () => unsub?.();
   }, [ready, apiRef, redraw, version, show]);
 
-  // save changed files (debounced)
+  // save changed files (debounced, and at once when the tab is hidden: iPadOS may close a background tab)
+  const flush = useCallback(() => {
+    if (dirty.current.size === 0) return;
+    let ok = true;
+    for (const k of dirty.current) ok = saveAnnotations(k, byKey.current[k] ?? []) && ok;
+    dirty.current.clear();
+    setSaveFailed(!ok);
+  }, []);
   useEffect(() => {
     if (dirty.current.size === 0) return;
-    const id = window.setTimeout(() => {
-      for (const k of dirty.current) saveAnnotations(k, byKey.current[k] ?? []);
-      dirty.current.clear();
-    }, 300);
+    const id = window.setTimeout(flush, 300);
     return () => window.clearTimeout(id);
-  }, [version]);
+  }, [version, flush]);
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', flush);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', flush);
+    };
+  }, [flush]);
 
   const apply = (op: Op, record: boolean) => {
     const list = byKey.current[op.key] ?? [];
@@ -384,6 +401,8 @@ export const AnnotationLayer: React.FC<Props> = ({ apiRef, models, ready, onExpo
       const L = live.current;
       if (!L.active) return false;
       const touch = e.pointerType === 'touch';
+      // a palm or finger landing while the Pencil (or mouse) draws: swallowed, so the stroke goes on and the view stays
+      if (touch && drag.current && !drag.current.touch) return true;
       if (touch && drag.current) {
         finish(false); // a second finger: the user wants to pan or zoom
         return false;
@@ -613,7 +632,8 @@ export const AnnotationLayer: React.FC<Props> = ({ apiRef, models, ready, onExpo
             <span className="ml-1">{t.markup.close}</span>
           </button>
           <div className="basis-full text-center text-[10px] text-slate-400 px-1">
-            {total === 0 ? t.markup.noMarks : t.markup.count.replace('{n}', String(total))} · {t.markup.savedLocal}
+            {total === 0 ? t.markup.noMarks : t.markup.count.replace('{n}', String(total))} ·{' '}
+            {saveFailed ? <span className="text-amber-300" data-testid="markup-save-failed">{t.markup.saveFailed}</span> : t.markup.savedLocal}
           </div>
         </div>
       )}

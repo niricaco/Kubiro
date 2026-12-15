@@ -507,6 +507,7 @@ export const hu = {
     hide: 'Jegyzetek elrejtése',
     count: '{n} jegyzet',
     savedLocal: 'Ezen az eszközön, fájlonként mentve.',
+    saveFailed: 'Nincs mentve: a böngésző tárhelye megtelt. Bezárás előtt exportáld (PDF, PNG vagy BCF).',
     exportBcf: 'Jegyzetek BCF hibaként',
     exportPdf: 'Nézet jegyzetekkel PDF-ben',
     exportPng: 'Nézet jegyzetekkel PNG-ben',

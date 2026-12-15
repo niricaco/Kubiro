@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## [1.52.7] - 2026-12-15
+
+### Fixed
+- PDF on the new white background: with the page picture hidden (or not made), the lines and texts were lifted to light grey for a dark background and vanished on white. Their colours now follow the actual background: dark colours are lifted on a dark background, light ones darkened on a light one, and with the picture shown the real colours stay.
+- File cards: the grip also works from the keyboard (arrow up / down moves the card one place, the focus stays on it); the card order is saved as soon as it changes; two loaded files with the same name no longer share one card identity.
+- PDF page pictures: a margin tile counts as blank only when it really is (checked on a 256 px copy instead of 48 px), so a small mark in a margin is no longer dropped.
+- Cancelling a load also frees the page-picture textures of PDF pages read so far.
+- Scale field: an enlargement (ratio below 1, e.g. a 250:1 detail) no longer shows as 1:0.
+- PDF names: only a real Windows short name (8 characters, like UNI-TI-2.PDF or PLAN~1.PDF) is replaced by the document title; ordinary upper-case drawing names such as PLAN-2.PDF or S-01.PDF keep their own name.
+- Markup on a tablet: a palm or finger that lands while the Pencil draws no longer cancels the stroke or moves the view.
+- Markup storage: coordinates are kept to 7 significant digits (a pen stroke takes about half the room) and the limit is raised to 3.5 MB; when the browser still refuses to store, the bar says so instead of losing the marks silently. Pending marks are also saved at once when the tab goes to the background (iPadOS may close background tabs).
+
 ## [1.52.6] - 2026-12-15
 
 ### Fixed

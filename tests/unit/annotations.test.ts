@@ -47,7 +47,7 @@ describe('markup storage', () => {
   });
   it('forgets the oldest files when the store gets too big', () => {
     const s = mem();
-    for (let i = 0; i < 40; i++) saveAnnotations(`f${i}`, [mark('a', 5000)], s);
+    for (let i = 0; i < 40; i++) saveAnnotations(`f${i}`, [mark('a', 12000)], s);
     expect(loadAnnotations("f39", s).length).toBe(1);
     expect(loadAnnotations('f0', s).length).toBe(0);
   });
@@ -97,5 +97,15 @@ describe('view as PDF', () => {
     expect(text.slice(start, start + 4)).toBe('xref');
     const off = Number(/5 0 obj/.exec(text) && /(\d{10}) 00000 n \n(?=trailer)/.exec(text)![1]);
     expect(text.slice(off, off + 7)).toBe('5 0 obj');
+  });
+});
+
+describe('annotation storage size', () => {
+  it('keeps coordinates to 7 significant digits', async () => {
+    const { saveAnnotations, loadAnnotations } = await import('../../src/utils/annotations');
+    const data: Record<string, string> = {};
+    const s = { getItem: (k: string) => data[k] ?? null, setItem: (k: string, v: string) => void (data[k] = v) };
+    expect(saveAnnotations('f|1', [{ id: 'a', kind: 'pen', color: '#000', width: 2, pts: [[0.123456789123, 12345.6789123, 0]], t: 1 }], s)).toBe(true);
+    expect(loadAnnotations('f|1', s)[0].pts[0]).toEqual([0.1234568, 12345.68, 0]);
   });
 });

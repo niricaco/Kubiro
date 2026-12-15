@@ -10,6 +10,10 @@ describe('Windows short names', () => {
     expect(isShortDosName('plan-02.pdf')).toBe(false);
     expect(isShortDosName('Architecture_North_Wing.ifc')).toBe(false);
     expect(isShortDosName('UNI-TIM-AER-CON-SPR-DET-002-V2.PDF')).toBe(false);
+    // ordinary upper-case drawing names keep their own name
+    expect(isShortDosName('PLAN-2.PDF')).toBe(false);
+    expect(isShortDosName('S-01.PDF')).toBe(false);
+    expect(isShortDosName('A-101.PDF')).toBe(false);
   });
 });
 
