@@ -1997,3 +1997,21 @@ test("measuring an uncalibrated PDF offers its scale once, with the measured len
   await expect(page.getByText(/M-2/).first()).toBeVisible();
   await expect(page.getByLabel("Actual length")).toHaveCount(0);
 });
+
+test("a PDF scale set once is remembered when the same drawing is opened again", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/plan.pdf");
+  await expect(page.getByTestId("scale-control")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("scale-control").locator("summary").click();
+  await page.getByLabel("Scale denominator").fill("125");
+  await page.getByRole("button", { name: "Set", exact: true }).click();
+  await expect(page.getByLabel("Scale denominator")).toHaveValue("125");
+  // a fresh page of the same browser profile (same localStorage), as after a restart
+  const again = await page.context().newPage();
+  await again.addInitScript(() => localStorage.setItem("kubiro_keep_models", "0"));
+  await again.goto("/?lang=en");
+  await again.setInputFiles("input[type=file]", "tests/fixtures/plan.pdf");
+  await expect(again.getByTestId("scale-control")).toBeVisible({ timeout: 30_000 });
+  await again.getByTestId("scale-control").locator("summary").click();
+  await expect(again.getByLabel("Scale denominator")).toHaveValue("125");
+});

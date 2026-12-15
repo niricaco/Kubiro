@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.48.6] - 2026-12-15
+
+### Added
+- The scale of a PDF page (typed or calibrated by measuring) is remembered on this computer, keyed by page name and file size. Opening the same drawing again, also after a restart, uses that scale at once and does not ask to calibrate again. Only the ratio is stored (no file contents, no paths); the most recent 300 are kept.
+
 ## [1.48.5] - 2026-12-15
 
 ### Changed

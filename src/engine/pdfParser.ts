@@ -1,3 +1,4 @@
+import { recallPdfScale, rememberPdfScale } from "../utils/pdfScaleMemory";
 import * as THREE from "three";
 import type { LoadedIfcModel } from "../types/bim";
 import type { Language } from "../i18n/LanguageContext";
@@ -172,6 +173,7 @@ export async function parsePdfFile(
             rescale: undefined,
           },
         );
+      const remembered = recallPdfScale(name, buffer.byteLength);
       const first = await parseCadFile(
         buffer,
         name,
@@ -182,7 +184,7 @@ export async function parsePdfFile(
         undefined,
         {
           prebuilt: done,
-          scaleRatio: DEFAULT_SCALE,
+          scaleRatio: remembered ?? DEFAULT_SCALE,
           image,
           rescale: async (ratio) => {
             const id = (first as PdfModelResult).model.id;
@@ -192,10 +194,12 @@ export async function parsePdfFile(
               ratio,
               rescale: first.model.drawingScale!.rescale,
             };
+            rememberPdfScale(name, buffer.byteLength, ratio);
             return r;
           },
         },
       );
+      if (remembered && first.model.drawingScale) first.model.drawingScale.userSet = true; // calibrated before: no prompt
       first.model.schema = "PDF"; // the file name carries the page suffix, so the extension-based schema would be the page number
       if (p > 1) first.model.visible = false;
       results.push(first);
