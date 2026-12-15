@@ -1044,6 +1044,7 @@ test("PDF: vector page opens as a drawing with layers, selection and scale contr
     .getByRole("complementary")
     .getByRole("button", { name: /^Files/ })
     .click();
+  await page.getByTestId("scale-control").locator("summary").click(); // the block is collapsed by default
   await page.getByLabel("Scale denominator").fill("100");
   await page.getByRole("button", { name: "Set", exact: true }).click();
   await expect(page.getByLabel("Scale denominator")).toHaveValue("100");
