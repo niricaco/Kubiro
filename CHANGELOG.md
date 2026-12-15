@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.48.8] - 2026-12-15
+
+### Fixed
+- Large PDF plans were cut off part-way: a plan whose text is drawn as outlines (every letter a path) can have a million paths, and Kubiro stopped at 600 000, so everything painted last (legend, title block, drawing frame, much of the text) was missing. The limits are now 2 000 000 paths and 6 000 000 line segments, and the page is read into compact typed buffers instead of plain number arrays (much less memory). A real 1 M path plan now opens complete, with dimension texts, legend, title block, frame and revision clouds.
+- Thick PDF strokes (pipes, frames; from 1.2 pt wide) were drawn as hairlines. They are now drawn as a few parallel lines, still as one drawing object each.
+
 ## [1.48.7] - 2026-12-15
 
 ### Fixed
