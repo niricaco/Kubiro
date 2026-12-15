@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.52.3] - 2026-12-15
+
+### Fixed
+- PDF scale: after a calibration or a set, the "1 :" field shows the new scale. Values within 0.1 % of a standard scale show as that scale (for example 1:100), other values with up to two decimals.
+
 ## [1.52.2] - 2026-12-15
 
 ### Changed

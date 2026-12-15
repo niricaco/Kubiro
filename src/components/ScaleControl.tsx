@@ -18,12 +18,25 @@ interface Props {
   focusKey?: number;
 }
 
+const STANDARD_SCALES = [1, 2, 5, 10, 20, 25, 50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750, 1000, 1250, 1500, 2000, 2500, 5000, 10000];
+
+/** The denominator as shown: a standard scale (1:100) when within 0.1 %, otherwise up to two decimals. */
+export function formatScaleRatio(r: number): string {
+  const std = STANDARD_SCALES.find((s) => Math.abs(r - s) / s <= 0.001);
+  if (std !== undefined) return String(std);
+  return String(Math.round(r * 100) / 100);
+}
+
 const METRES_PER_UNIT: Record<UnitSystem, number> = { m: 1, cm: 0.01, mm: 0.001, ft: 0.3048, in: 0.0254 };
 
 /** Scale of a PDF drawing: type a ratio (1:50) or calibrate from a measured known distance. */
 export const ScaleControl: React.FC<Props> = ({ ratio, lastMeasured, unit, onApply, onOpenAsDocument, focusKey }) => {
   const { t } = useTranslation();
-  const [value, setValue] = useState(String(Math.round(ratio * 1000) / 1000));
+  const [value, setValue] = useState(() => formatScaleRatio(ratio));
+  // the field follows the scale whenever it changes (typed, calibrated or set)
+  useEffect(() => {
+    setValue(formatScaleRatio(ratio));
+  }, [ratio]);
   const [actual, setActual] = useState('');
   const unitLabel = unit;
   const toMetres = (v: number) => v * METRES_PER_UNIT[unit];
@@ -72,7 +85,7 @@ export const ScaleControl: React.FC<Props> = ({ ratio, lastMeasured, unit, onApp
           <ChevronRight className="w-3 h-3 text-slate-400 transition-transform group-open:rotate-90" />
           {t.pdfScale.title}
         </span>
-        <span className="font-mono font-normal text-slate-400">1:{Math.round(ratio * 1000) / 1000}</span>
+        <span className="font-mono font-normal text-slate-400">1:{formatScaleRatio(ratio)}</span>
       </summary>
       <div className="mt-2 space-y-2">
       <div className="flex items-center gap-1.5 text-xs text-slate-300">
