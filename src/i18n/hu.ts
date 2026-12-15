@@ -456,6 +456,8 @@ export const hu = {
     gltfExternal: 'Ez a .gltf fájl külső fájlokra (.bin vagy textúrák) hivatkozik, amelyek önálló módban nem érhetők el. Kérlek használj önálló .glb fájlt helyette.',
   },
   loading: {
+    cancel: 'Megszakítás',
+    cancelling: 'Megszakítás folyamatban…',
     starting: 'Kubiro indítása',
     initEngine: '3D motor inicializálása...',
     readingFile: 'Fájl beolvasása lemezről...',

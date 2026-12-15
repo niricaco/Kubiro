@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.52.0] - 2026-12-15
+
+### Added
+- Cancel button on the file loading overlay. It stops the remaining queued files; a file already being parsed finishes its current step and its result is dropped. Files that were open stay open. Cloud downloads have no cancel yet.
+
 ## [1.51.0] - 2026-12-15
 
 ### Added

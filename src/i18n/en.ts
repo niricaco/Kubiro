@@ -457,6 +457,8 @@ export const en = {
   },
   loading: {
     starting: 'Starting Kubiro',
+    cancel: 'Cancel',
+    cancelling: 'Cancelling…',
     initEngine: 'Initializing 3D engine...',
     readingFile: 'Reading file from disk...',
     preparing: 'Preparing model processing...',

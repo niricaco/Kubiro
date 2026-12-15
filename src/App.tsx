@@ -375,6 +375,13 @@ export default function App() {
 
   const docInputRef = useRef<HTMLInputElement | null>(null);
   const loadEpochRef = useRef(0);
+  // bumped by Cancel: every file load that started before the bump stops at its next step
+  const loadGenRef = useRef(0);
+  const [loadCancelling, setLoadCancelling] = useState(false);
+  const cancelLoad = useCallback(() => {
+    loadGenRef.current++;
+    setLoadCancelling(true);
+  }, []);
   const loadFilesBuffers = useCallback(
     async (
       entries: {
@@ -391,6 +398,8 @@ export default function App() {
       epoch?: number,
     ) => {
       if (epoch === undefined) loadEpochRef.current++;
+      const gen = loadGenRef.current;
+      setLoadCancelling(false);
       setErrorMsg(null);
       if (resetExisting) {
         sharedOffsetRef.current = null;
@@ -407,6 +416,7 @@ export default function App() {
       for (let i = 0; i < entries.length; i++) {
         // a start-up load that the user's own file replaced stops here (no stale loading screen over the UI)
         if (epoch !== undefined && epoch !== loadEpochRef.current) break;
+        if (loadGenRef.current !== gen) break;
         const entry = entries[i];
         const filePrefix = entries.length > 1 ? `(${i + 1}/${entries.length}) ` : '';
         const title = `${filePrefix}${entry.fileName}`;
@@ -675,11 +685,33 @@ export default function App() {
         }
       }
 
+      if (loadGenRef.current !== gen) {
+        // cancelled: files that were parsed or saved by this load are dropped, the models already open stay
+        for (const m of newlyLoaded) {
+          for (const b of m.batches) {
+            b.mesh.dispose();
+            if (Array.isArray(b.mesh.material)) b.mesh.material.forEach((x) => x.dispose());
+            else b.mesh.material.dispose();
+          }
+          m.group.traverse((o) => {
+            if (o.userData.cadLayer !== undefined) {
+              const ls = o as THREE.LineSegments;
+              ls.geometry?.dispose();
+              (ls.material as THREE.Material | undefined)?.dispose();
+            }
+          });
+          if (persistAction !== 'none' && m.storageId) void removeSavedWorkspaceModel(m.storageId);
+        }
+        setLoadingState(null);
+        setLoadCancelling(false);
+        return;
+      }
       if (epoch !== undefined && epoch !== loadEpochRef.current) {
         // the user opened files while this start-up load was running: theirs wins
         return;
       }
       setLoadingState(null);
+      setLoadCancelling(false);
       if (newlyLoaded.length === 0) return;
 
       if (persistAction !== 'none') {
@@ -2958,6 +2990,19 @@ export default function App() {
               <span className="truncate">{overlayState.detail || t.loading.wasmProcessing}</span>
               <span className="shrink-0 text-slate-500">{t.appName}</span>
             </div>
+            {!cloudProgress && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={cancelLoad}
+                  disabled={loadCancelling}
+                  data-testid="load-cancel"
+                  className="px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] disabled:opacity-50 text-slate-200 text-xs font-medium"
+                >
+                  {loadCancelling ? t.loading.cancelling : t.loading.cancel}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
