@@ -66,6 +66,9 @@ export function buildTextMesh(texts: CadTextItem[]): THREE.Mesh | null {
   for (const t of texts) {
     let width = 0;
     for (const ch of t.s) width += (glyphs.get(ch)?.adv ?? spaceAdv) * EM;
+    // a known target length (PDF text items): stretch or squeeze the glyphs so the string is exactly as long as in the file
+    const xLen = Math.hypot(t.x[0], t.x[1], t.x[2]);
+    const kx = t.w && t.w > 0 && width > 0 && xLen > 0 ? Math.min(2.5, Math.max(0.4, t.w / (width * xLen))) : 1;
     let pen = t.ha === 1 ? -width / 2 : t.ha === 2 ? -width : 0;
     for (const ch of t.s) {
       const g = glyphs.get(ch);
@@ -74,8 +77,8 @@ export function buildTextMesh(texts: CadTextItem[]): THREE.Mesh | null {
         continue;
       }
       if (quads >= MAX_QUADS) break;
-      const x0 = pen - pad;
-      const x1 = pen - pad + (CELL / FONT_PX) * EM;
+      const x0 = (pen - pad) * kx;
+      const x1 = (pen - pad + (CELL / FONT_PX) * EM) * kx;
       const corners: [number, number, number, number][] = [
         [x0, yBottom, g.u0, g.v0],
         [x1, yBottom, g.u1, g.v0],

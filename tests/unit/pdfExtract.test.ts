@@ -16,7 +16,11 @@ describe('extractPdfPage', () => {
     // two segments of the polyline; the fixture's wide walls are drawn as 3 parallel lines each
     expect(walls.positions.length / 6).toBe(6);
     expect(new Set(Array.from(walls.ent)).size).toBe(1); // still one drawing object
-    expect(done.layers.find((l) => l.name === 'Text')!.texts[0].s).toBe('ROOM 101');
+    const label = done.layers.find((l) => l.name === 'Text')!.texts[0];
+    expect(label.s).toBe('ROOM 101');
+    // font size 18 pt = one em = about 12.96 cap height; the string is fitted to its true length in the file (91 pt)
+    expect(Math.hypot(label.x[0], label.x[2])).toBeCloseTo(18 * 0.72, 3);
+    expect(label.w).toBeCloseTo(91.026, 2);
     expect(done.entities.filter((e) => e.t === 'PATH').length).toBe(2);
   });
 });

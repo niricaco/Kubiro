@@ -295,7 +295,7 @@ export async function extractPdfPage(
   // Text
   const tc = await page.getTextContent();
   let textCount = 0;
-  for (const it of tc.items as { str?: string; transform?: number[]; height?: number }[]) {
+  for (const it of tc.items as { str?: string; transform?: number[]; height?: number; width?: number }[]) {
     if (!it.str || !it.str.trim() || !it.transform) continue;
     const [a, b, c, dd, e, f] = mulM(pageRot, it.transform as Mat);
     if (!Number.isFinite(a + b + c + dd + e + f)) continue;
@@ -305,8 +305,10 @@ export async function extractPdfPage(
     bufOf('Text').texts.push({
       s: it.str,
       o: [e, 0, -f],
-      x: [a, 0, -b],
-      y: [c, 0, -dd],
+      // the transform scales by the font size (an em); CAD text height is the cap height, about 0.72 em
+      x: [a * 0.72, 0, -b * 0.72],
+      y: [c * 0.72, 0, -dd * 0.72],
+      w: it.width && it.width > 0 ? it.width : undefined,
       ha: 0,
       rgb: [225, 225, 225],
       e: ent,

@@ -21,6 +21,8 @@ export interface CadTextItem {
   y: [number, number, number];
   /** Horizontal alignment: 0 left, 1 centre, 2 right. */
   ha: 0 | 1 | 2;
+  /** Target length of the string along X in drawing units (PDF text items): the glyphs are fitted to it. */
+  w?: number;
   rgb: [number, number, number];
   /** Index of the entity this text belongs to (see CadEntityInfo). */
   e?: number;

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.52.1] - 2026-12-15
+
+### Fixed
+- PDF text labels (legend, title block) were drawn about 40% too large and overlapped: the PDF gives the font size (one em) but the viewer treated it as the cap height. They now have the right size and each string is fitted to the exact length it has in the file, so the labels no longer run into each other or past their frames. (With the page picture shown, the picture's own text is what you see; this fixes the selectable text layer and the view with the picture hidden.)
+
 ## [1.52.0] - 2026-12-15
 
 ### Added
