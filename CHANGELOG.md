@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## [1.49.0] - 2026-12-15
+
+### Added
+- A vector PDF page now shows exactly what a PDF viewer shows. The page is rendered by the PDF engine (solid fills, text, images, clipping, colours, annotations) and placed as a picture under the vector lines, in texture-sized tiles (up to 8192 px on the long side, 3000 on phones). The lines stay on top for snapping and measuring. Filled sprinkler symbols, raster images and everything else the line reader cannot express are therefore no longer missing. Turn the "Original picture" layer off to see only the lines.
+- If a page is ever too large for the line reader, or the picture cannot be made, a notice says so instead of silently dropping content (the picture still shows the whole page).
+
+### Changed
+- With the picture underneath, the lines keep their real colours (black stays black); without a picture they are still lifted to be readable on the dark background.
+
 ## [1.48.8] - 2026-12-15
 
 ### Fixed

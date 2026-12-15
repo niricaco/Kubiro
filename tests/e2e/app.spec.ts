@@ -2041,3 +2041,11 @@ test("a long file name is cut in the middle, follows the panel width and shows i
   await expect(fn).toHaveText(name);
   await expect(fn).toHaveAttribute("aria-expanded", "true");
 });
+
+test("a vector PDF page keeps its rendered picture as a layer under the lines", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/plan.pdf");
+  await expect(page.getByTestId("scale-control")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("complementary").getByRole("button", { name: /^Layers \d/ }).click();
+  await expect(page.getByText("Original picture").first()).toBeVisible();
+});

@@ -39,6 +39,8 @@ export interface CadBuildOptions {
   modelId?: string;
   /** Raster page (scanned PDF) drawn under the lines of the named layer; size in drawing units. */
   image?: { canvas: HTMLCanvasElement; layer: string; width: number; height: number };
+  /** Rendered picture of a vector PDF page (tiles with their corners in drawing units) under the lines of the named layer. */
+  picture?: { layer: string; tiles: { canvas: HTMLCanvasElement; quad: [number, number][] }[] };
   /** Called on the finished model so the caller can offer re-scaling. */
   rescale?: (ratio: number) => Promise<{ model: LoadedIfcModel; modelOffset: THREE.Vector3; notice?: string }>;
 }
@@ -166,6 +168,29 @@ export async function parseCadFile(
       lines.raycast = () => {};
       group.add(lines);
       box.copy(geom.boundingBox!);
+      if (options?.picture && options.picture.layer === l.name) {
+        // vector PDF page: the page as a PDF viewer draws it (fills, text, images, clips), in texture-sized tiles
+        let span = 1;
+        for (const t of options.picture.tiles) for (const [qx] of t.quad) span = Math.max(span, Math.abs(qx));
+        for (const t of options.picture.tiles) {
+          const q = t.quad;
+          const g = new THREE.BufferGeometry();
+          const lift = -0.0005 * span;
+          g.setAttribute('position', new THREE.Float32BufferAttribute([q[0][0], lift, q[0][1], q[1][0], lift, q[1][1], q[2][0], lift, q[2][1], q[3][0], lift, q[3][1]], 3));
+          g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 1, 0, 0, 0], 2));
+          g.setIndex([0, 2, 1, 0, 3, 2]);
+          const tex = new THREE.CanvasTexture(t.canvas);
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.anisotropy = 4;
+          const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
+          mesh.scale.setScalar(unit);
+          mesh.position.copy(appliedOffset);
+          mesh.userData = { cadLayer: layerKey };
+          mesh.raycast = () => {};
+          mesh.renderOrder = -1;
+          group.add(mesh);
+        }
+      }
       if (options?.image && options.image.layer === l.name) {
         // scanned page: the raster sits under the lines (drawing units, XZ plane like the rest of the drawing)
         const tex = new THREE.CanvasTexture(options.image.canvas);

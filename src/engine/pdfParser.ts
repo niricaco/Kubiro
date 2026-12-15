@@ -3,12 +3,14 @@ import * as THREE from "three";
 import type { LoadedIfcModel } from "../types/bim";
 import type { Language } from "../i18n/LanguageContext";
 import { parseCadFile } from "./cadParser";
-import { extractPdfPage } from "./pdfExtract";
+import { extractPdfPage, liftDarkColours } from "./pdfExtract";
+import { renderPagePicture, type PicturePlacement } from "./pdfPicture";
 import type { CadLayerResult } from "./cadWorker";
 // pdf.js (Apache-2.0) is loaded on first use; its worker is a separate hashed file.
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
 export const MAX_PDF_PAGES = 20;
+const PICTURE_LAYER = "Original picture";
 /** Phones keep fewer pages and smaller scans (memory). */
 const coarse = () =>
   typeof window !== "undefined" &&
@@ -152,8 +154,41 @@ export async function parsePdfFile(
         done.entities.push({ t: "IMAGE", l: "Scan", n: 4 });
         done.entityCount = done.entities.length;
         image = { canvas, layer: "Scan", width: w, height: h };
-      } else if (segs === 0 && done.diag.textItems === 0) {
+      } else if (segs === 0 && done.diag.textItems === 0 && imageCount === 0) {
         continue; // empty page
+      }
+      let picture: { layer: string; tiles: PicturePlacement[] } | undefined;
+      let pictureFailed = false;
+      if (!image) {
+        // The page as a PDF viewer draws it (fills, text, images, clipping, colours) goes under the vector lines, so
+        // nothing the page shows can be missing; the lines stay for snapping and measuring.
+        try {
+          const pic = await renderPagePicture(
+            page as never,
+            ((page as unknown as { rotate?: number }).rotate ?? 0) as number,
+            coarse() ? 3000 : 8192,
+            pdfjs.AnnotationMode.ENABLE,
+            (f) => onProgress?.(10 + Math.round((80 * (p - 1 + f)) / pages)),
+          );
+          if (pic) {
+            const [a, b, c, d] = pic.frame;
+            const seg = (u: [number, number], v: [number, number]) => [u[0], 0, u[1], v[0], 0, v[1]];
+            const frame = Float32Array.from([...seg(a, b), ...seg(b, c), ...seg(c, d), ...seg(d, a)]);
+            done.layers.unshift({
+              name: PICTURE_LAYER,
+              positions: frame,
+              colors: new Float32Array(24).fill(0.55),
+              texts: [],
+              ent: new Uint32Array(4).fill(done.entities.length),
+            });
+            done.entities.push({ t: "IMAGE", l: PICTURE_LAYER, n: 4 });
+            done.entityCount = done.entities.length;
+            picture = { layer: PICTURE_LAYER, tiles: pic.tiles };
+          }
+        } catch {
+          pictureFailed = true; // very large page or no canvas: the vector view alone is shown
+        }
+        if (!picture) liftDarkColours(done.layers);
       }
       const name = doc.numPages > 1 ? `${fileName} · p.${p}` : fileName;
       const build = (ratio: number, modelId?: string) =>
@@ -170,6 +205,7 @@ export async function parsePdfFile(
             scaleRatio: ratio,
             modelId,
             image,
+            picture,
             rescale: undefined,
           },
         );
@@ -186,6 +222,7 @@ export async function parsePdfFile(
           prebuilt: done,
           scaleRatio: remembered ?? DEFAULT_SCALE,
           image,
+          picture,
           rescale: async (ratio) => {
             const id = (first as PdfModelResult).model.id;
             const r = await build(ratio, id);
@@ -202,6 +239,20 @@ export async function parsePdfFile(
       if (remembered && first.model.drawingScale) first.model.drawingScale.userSet = true; // calibrated before: no prompt
       first.model.schema = "PDF"; // the file name carries the page suffix, so the extension-based schema would be the page number
       if (p > 1) first.model.visible = false;
+      const warn: string[] = [];
+      if (done.truncated)
+        warn.push(
+          lang === "hu"
+            ? `A(z) ${p}. oldal olyan nagy, hogy a vonalak egy része (pontfogás, mérés) nem érhető el; a kép réteg mindent megmutat.`
+            : `Page ${p} is larger than the line reader can take: part of its lines (snapping, measuring) is unavailable; the picture layer shows everything.`,
+        );
+      if (pictureFailed)
+        warn.push(
+          lang === "hu"
+            ? `A(z) ${p}. oldal képe nem készíthető el (túl nagy): csak a vonalak látszanak, kitöltés és képek nélkül.`
+            : `The picture of page ${p} could not be made (too large): only the lines are shown, without fills and images.`,
+        );
+      if (warn.length) first.notice = warn.join(" ");
       results.push(first);
     }
     onProgress?.(95);
@@ -210,6 +261,11 @@ export async function parsePdfFile(
         lang === "hu"
           ? `A PDF ${doc.numPages} oldalas: az első ${pages} oldalt nyitottam meg rajzként. A teljes fájl olvasásához használd a „Megnyitás dokumentumként” gombot.`
           : `The PDF has ${doc.numPages} pages: the first ${pages} opened as drawings. Use "Open as document" to read the whole file.`;
+    }
+    // warnings of later pages are shown together with the first page's notice
+    if (results.length > 1) {
+      const all = results.map((r) => r.notice).filter(Boolean) as string[];
+      if (all.length) results[0].notice = [...new Set(all)].join(" ");
     }
     if (results.length === 0)
       throw new Error(

@@ -65,11 +65,21 @@ const hexRgb = (h: unknown): [number, number, number] | null => {
   if (typeof h !== 'string' || !/^#[0-9a-f]{6}$/i.test(h)) return null;
   return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 };
-/** Black or very dark strokes vanish on the dark background: lift them like the DWG path does. */
-const legible = (c: [number, number, number]): [number, number, number] => {
-  const lum = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
-  return lum < 70 ? [225, 225, 225] : c;
-};
+/**
+ * Black or very dark strokes vanish on the dark background: lift them like the DWG path does. Applied by the caller
+ * only when the page is not shown as a picture; with the picture underneath the lines keep their real colours.
+ */
+export function liftDarkColours(layers: { colors: Float32Array }[]): void {
+  for (const l of layers) {
+    const c = l.colors;
+    for (let i = 0; i + 2 < c.length; i += 3) {
+      const lum = 0.299 * c[i] * 255 + 0.587 * c[i + 1] * 255 + 0.114 * c[i + 2] * 255;
+      if (lum < 70) {
+        c[i] = c[i + 1] = c[i + 2] = 225 / 255;
+      }
+    }
+  }
+}
 
 const hexCache = new Map<number, string>();
 const hexOf = (rgb: [number, number, number]): string => {
@@ -162,7 +172,7 @@ export async function extractPdfPage(
       const layer = currentLayer();
       if (layer.hidden) continue;
       const isFill = fills.has(paintOp);
-      const rgb = legible(isFill ? fillC : stroke);
+      const rgb = isFill ? fillC : stroke;
       const buf = bufOf(layer.name);
       const ent = entities.length;
       if (ent >= MAX_ENTITIES) {
