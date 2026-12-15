@@ -273,11 +273,19 @@ export default function App() {
     z: { enabled: false, position: 0, flip: false },
   });
   const [alignToSharedOrigin, setAlignToSharedOrigin] = useState(true);
-  const [bgColor, setBgColor] = useState<string>(initialViewportBg);
+  // the viewport colour the user picked; a visible PDF sheet shows on white unless the user picks again while it is shown
+  const [userBgColor, setUserBgColor] = useState<string>(initialViewportBg);
+  const pdfShown = models.some((m) => m.visible && m.schema === 'PDF');
+  const [pdfBgOverridden, setPdfBgOverridden] = useState(false);
+  useEffect(() => {
+    setPdfBgOverridden(false);
+  }, [pdfShown]);
+  const bgColor = pdfShown && !pdfBgOverridden ? '#FFFFFF' : userBgColor;
   const [cameraCommand, setCameraCommand] = useState<CameraCommand | null>(null);
 
   const handleChangeBgColor = useCallback((hex: string) => {
-    setBgColor(hex);
+    setUserBgColor(hex);
+    setPdfBgOverridden(true);
     storeViewportBg(hex);
   }, []);
 

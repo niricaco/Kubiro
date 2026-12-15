@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.52.2] - 2026-12-15
+
+### Changed
+- While a PDF sheet is visible the viewport background is white, so the sheet reads like paper. When no PDF is shown, the background goes back to the one chosen before. A manual pick still wins while the PDF is shown.
+
 ## [1.52.1] - 2026-12-15
 
 ### Fixed
