@@ -11,6 +11,12 @@
 ### Changed
 - With the picture underneath, the lines keep their real colours (black stays black); without a picture they are still lifted to be readable on the dark background.
 
+## [1.48.9] - 2026-12-15
+
+### Fixed
+- PDF: the line width (and the stroke and fill colours) now go back to their earlier value when the PDF restores its drawing state (Q), as the PDF standard says. Before, one thick line left every later hairline on the page drawn as thick parallel lines too. A line width set through a graphics-state resource (gs) is read as well.
+- PDF: the extra parallel lines of thick strokes count against the segment limit, so the memory cap holds.
+
 ## [1.48.8] - 2026-12-15
 
 ### Fixed

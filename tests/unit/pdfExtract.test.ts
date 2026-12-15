@@ -26,7 +26,7 @@ describe('extractPdfPage with a synthetic operator list', () => {
     setLineWidth: 1, save: 2, restore: 3, transform: 4, constructPath: 5, stroke: 6, closeStroke: 7, fill: 8, eoFill: 9, fillStroke: 10,
     eoFillStroke: 11, closeFillStroke: 12, closeEOFillStroke: 13, setStrokeRGBColor: 14, setFillRGBColor: 15, beginMarkedContent: 16,
     beginMarkedContentProps: 17, endMarkedContent: 18, paintFormXObjectBegin: 19, paintFormXObjectEnd: 20, paintImageXObject: 21,
-    paintInlineImageXObject: 22, paintImageMaskXObject: 23,
+    paintInlineImageXObject: 22, paintImageMaskXObject: 23, setGState: 24,
   };
   const line = (x0: number, y0: number, x1: number, y1: number) => [OPS.constructPath, [OPS.stroke, [Float32Array.from([0, x0, y0, 1, x1, y1])]]] as const;
   const run = (ops: (readonly [number, unknown])[]) =>
@@ -43,6 +43,14 @@ describe('extractPdfPage with a synthetic operator list', () => {
     const thick = await run([[OPS.setLineWidth, [3]], line(0, 0, 100, 0)]);
     expect(thick.done.layers[0].positions.length / 6).toBeGreaterThanOrEqual(3);
     expect(thick.done.entityCount).toBe(1); // still one drawing object
+  });
+
+  it('restores the line width with the graphics state (Q) and reads it from an ExtGState', async () => {
+    // q 2 w (line) Q (line): only the first line is wide (3 parallel lines), the second is a hairline again
+    const r = await run([[OPS.save, null], [OPS.setLineWidth, [2]], line(0, 0, 100, 0), [OPS.restore, null], line(0, 10, 100, 10)]);
+    expect(r.done.layers[0].positions.length / 6).toBe(4);
+    const gs = await run([[OPS.setGState, [[['LW', 2]]]], line(0, 0, 100, 0)]);
+    expect(gs.done.layers[0].positions.length / 6).toBe(3);
   });
 
   it('keeps a page of more than 600 000 paths whole (outlined text)', async () => {

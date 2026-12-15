@@ -224,7 +224,8 @@ export async function parseCadFile(
     // box is in drawing units; move it to model space
     box.min.multiplyScalar(unit).add(appliedOffset);
     box.max.multiplyScalar(unit).add(appliedOffset);
-    if (!strayOnly) modelBox.union(box);
+    // the page frame of the picture layer does not take part in framing: the view fits the drawing content as before
+    if (!strayOnly && !(options?.picture && options.picture.layer === l.name)) modelBox.union(box);
 
     const segs = l.positions.length / 6;
     totalSegments += segs;
