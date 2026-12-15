@@ -1224,7 +1224,9 @@ export default function App() {
           if (o.userData.cadLayer !== undefined) {
             const ls = o as THREE.LineSegments;
             ls.geometry.dispose();
-            (ls.material as THREE.Material).dispose();
+            const mat = ls.material as THREE.Material & { map?: THREE.Texture | null };
+            mat.map?.dispose(); // the picture tiles of a PDF page
+            mat.dispose();
           }
         });
         for (const b of target.batches) {

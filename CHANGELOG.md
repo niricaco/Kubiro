@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [1.49.1] - 2026-12-15
+
+### Fixed
+- PDF page pictures share one memory budget per file (about 64 million pixels on a computer, 9 million on a phone). One sheet keeps the full size; in a long set every sheet is drawn somewhat smaller. Before, a 20-sheet A1 set kept about 4 GB of pictures in memory.
+- A very large sheet is drawn smaller instead of failing (the picture was never drawn below 1:1, so a huge sheet went past the browser's canvas limit).
+- With the page picture shown, the text labels of the line layer are no longer drawn on top of the picture's own text (they looked doubled and shifted); they stay selectable. With the picture layer hidden, the labels come back and dark lines are lifted again so they read on the dark background (they stayed black before).
+- Removing one PDF file also frees its picture textures.
+
 ## [1.49.0] - 2026-12-15
 
 ### Added

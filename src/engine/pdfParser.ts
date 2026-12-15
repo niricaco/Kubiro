@@ -11,6 +11,11 @@ import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
 export const MAX_PDF_PAGES = 20;
 const PICTURE_LAYER = "Original picture";
+/** Pixels of all page pictures of one file together (4 bytes each, kept for re-scaling): ~256 MB desktop, ~36 MB phone. */
+const PICTURE_BUDGET = 64_000_000;
+const PICTURE_BUDGET_COARSE = 9_000_000;
+/** A sheet is never drawn below this (about 1700 x 1200 px), even in a long set. */
+const MIN_PICTURE_PIXELS = 2_000_000;
 /** Phones keep fewer pages and smaller scans (memory). */
 const coarse = () =>
   typeof window !== "undefined" &&
@@ -81,6 +86,9 @@ export async function parsePdfFile(
     const ocg = await doc.getOptionalContentConfig();
     const pages = Math.min(doc.numPages, coarse() ? 8 : MAX_PDF_PAGES);
     const results: PdfModelResult[] = [];
+    // The page pictures stay in memory (and on the GPU once shown): one pixel budget for the whole file, so a 20-sheet
+    // set does not take gigabytes. One sheet still gets the full size; more sheets share the budget.
+    let picturePixelsLeft = coarse() ? PICTURE_BUDGET_COARSE : PICTURE_BUDGET;
 
     for (let p = 1; p <= pages; p++) {
       onProgress?.(10 + Math.round((80 * (p - 1)) / pages));
@@ -169,7 +177,9 @@ export async function parsePdfFile(
             coarse() ? 3000 : 8192,
             pdfjs.AnnotationMode.ENABLE,
             (f) => onProgress?.(10 + Math.round((80 * (p - 1 + f)) / pages)),
+            Math.max(MIN_PICTURE_PIXELS, picturePixelsLeft / (pages - p + 1)),
           );
+          if (pic) picturePixelsLeft = Math.max(0, picturePixelsLeft - pic.pixelWidth * pic.pixelHeight);
           if (pic) {
             const [a, b, c, d] = pic.frame;
             const seg = (u: [number, number], v: [number, number]) => [u[0], 0, u[1], v[0], 0, v[1]];

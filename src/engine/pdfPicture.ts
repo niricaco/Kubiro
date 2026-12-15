@@ -39,11 +39,14 @@ export async function renderPagePicture(
   maxSide: number,
   annotationMode: number,
   onProgress?: (f: number) => void,
+  maxPixels = Infinity,
 ): Promise<PagePicture | null> {
   if (typeof document === 'undefined') return null;
   const base = page.getViewport({ scale: 1 });
   const longest = Math.max(base.width, base.height, 1);
-  const scale = Math.max(1, Math.min(4, maxSide / longest));
+  // no lower limit of 1: a very large sheet is drawn smaller instead of failing on the canvas size limit
+  const area = Math.max(1, base.width * base.height);
+  const scale = Math.min(4, maxSide / longest, Math.sqrt(maxPixels / area));
   const vp = page.getViewport({ scale });
   const W = Math.ceil(vp.width);
   const H = Math.ceil(vp.height);

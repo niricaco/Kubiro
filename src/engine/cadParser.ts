@@ -305,6 +305,7 @@ export async function parseCadFile(
     storeys: [{ name: storeyName, elevation: 0, count: elements.size }],
     rawBuffer: buffer.byteLength <= 64 * 1024 * 1024 ? buffer : undefined,
   };
+  if (options?.picture) linkPictureLayer(group, `cad:${fileName}|${options.picture.layer}`);
   // Tell the user what is not shown (text, hatches, ... or a truncated huge drawing)
   const skippedList = Object.entries(result.skipped)
     .sort((a, b) => b[1] - a[1])
@@ -333,3 +334,44 @@ export async function parseCadFile(
   }
   return { model, modelOffset: appliedOffset, notice: parts.length ? `${fileName}: ${parts.join(' ')}` : undefined };
 }
+
+/**
+ * A vector PDF page with its rendered picture: while the picture layer is shown, the lines keep their real colours
+ * (black on the white page) and the text labels are not drawn (the picture already shows the text; they stay
+ * pickable). With the picture layer hidden, dark lines are lifted so they read on the dark background, and the labels
+ * are drawn again. Checked each frame from the picture tiles' visibility, so the layer toggle needs no extra wiring.
+ */
+function linkPictureLayer(group: THREE.Group, pictureKey: string): void {
+  const tiles = group.children.filter((c) => (c as THREE.Mesh).isMesh && c.userData.cadLayer === pictureKey && !c.userData.cadTexts);
+  if (tiles.length === 0) return;
+  const pictureShown = () => tiles[0].visible;
+  for (const child of group.children) {
+    if (child.userData.cadLayer === pictureKey) continue;
+    if ((child as THREE.LineSegments).isLineSegments) {
+      // dark colours are lifted in the shader (a uniform set right before drawing), so no second colour buffer and
+      // nothing to re-upload; the same rule as liftDarkColours (luminance below 70/255 -> 225/255)
+      const mat = (child as THREE.LineSegments).material as THREE.Material;
+      const lift = { value: 0 };
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uLiftDark = lift;
+        shader.fragmentShader = shader.fragmentShader
+          .replace('void main() {', 'uniform float uLiftDark;\nvoid main() {')
+          .replace(
+            '#include <color_fragment>',
+            '#include <color_fragment>\n  if (uLiftDark > 0.5 && dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)) < 70.0 / 255.0) diffuseColor.rgb = vec3(225.0 / 255.0);',
+          );
+      };
+      mat.customProgramCacheKey = () => 'kubiro-lift-dark';
+      mat.needsUpdate = true;
+      child.onBeforeRender = () => {
+        lift.value = pictureShown() ? 0 : 1;
+      };
+    } else if (child.userData.cadTexts) {
+      const mat = (child as THREE.Mesh).material as THREE.Material;
+      child.onBeforeRender = () => {
+        mat.colorWrite = !pictureShown();
+      };
+    }
+  }
+}
+
