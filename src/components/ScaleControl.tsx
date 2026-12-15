@@ -16,8 +16,10 @@ interface Props {
   onOpenAsDocument?: () => void;
   /** Changes on each measurement that should open this block with the measured length ready to confirm. */
   focusKey?: number;
-  /** Scales found in the sheet's text, best first: shown for confirmation, never applied on their own. */
+  /** Scales found on the sheet, best first: the best one is applied automatically, the others are quick buttons. */
   detected?: { ratio: number; labelled: boolean; count: number }[];
+  /** The current ratio came from the sheet (not set by the user): the header says so. */
+  autoApplied?: boolean;
   /** The sheet's bottom strip is being read (text recognition). */
   scanning?: boolean;
 }
@@ -35,23 +37,14 @@ export function formatScaleRatio(r: number): string {
 const METRES_PER_UNIT: Record<UnitSystem, number> = { m: 1, cm: 0.01, mm: 0.001, ft: 0.3048, in: 0.0254 };
 
 /** Scale of a PDF drawing: type a ratio (1:50) or calibrate from a measured known distance. */
-export const ScaleControl: React.FC<Props> = ({ ratio, lastMeasured, unit, onApply, onOpenAsDocument, focusKey, detected, scanning }) => {
+export const ScaleControl: React.FC<Props> = ({ ratio, lastMeasured, unit, onApply, onOpenAsDocument, focusKey, detected, autoApplied, scanning }) => {
   const { t } = useTranslation();
   const detailsRef = useRef<HTMLDetailsElement>(null);
-  const best = detected && detected.length > 0 ? detected[0].ratio : null;
-  const [value, setValue] = useState(() => formatScaleRatio(best ?? ratio));
-  // the field follows the scale whenever it changes (typed, calibrated or set)
+  const [value, setValue] = useState(() => formatScaleRatio(ratio));
+  // the field follows the scale whenever it changes (detected, typed, calibrated or set)
   useEffect(() => {
-    setValue(formatScaleRatio(detected && detected.length > 0 ? detected[0].ratio : ratio));
+    setValue(formatScaleRatio(ratio));
   }, [ratio]);
-  // a scale read from the sheet: the block opens with it in the field, one Enter (or the button) confirms it
-  const detectedKey = detected?.map((d) => d.ratio).join(',') ?? '';
-  useEffect(() => {
-    if (!detectedKey) return;
-    if (detailsRef.current) detailsRef.current.open = true;
-    setValue(formatScaleRatio(Number(detectedKey.split(',')[0])));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [detectedKey]);
   const [actual, setActual] = useState('');
   const unitLabel = unit;
   const toMetres = (v: number) => v * METRES_PER_UNIT[unit];
@@ -100,8 +93,8 @@ export const ScaleControl: React.FC<Props> = ({ ratio, lastMeasured, unit, onApp
           {t.pdfScale.title}
         </span>
         <span className="font-mono font-normal text-slate-400">
-          {best !== null && <span className="text-sky-300 mr-1">{t.pdfScale.detected} 1:{formatScaleRatio(best)}</span>}
           1:{formatScaleRatio(ratio)}
+          {autoApplied && <span className="text-sky-300 ml-1">({t.pdfScale.detectedTag})</span>}
         </span>
       </summary>
       <div className="mt-2 space-y-2">
@@ -114,17 +107,22 @@ export const ScaleControl: React.FC<Props> = ({ ratio, lastMeasured, unit, onApp
         <div className="space-y-1" data-testid="scale-detected">
           <div className="text-[10px] text-sky-300 leading-snug">{detected.length === 1 ? t.pdfScale.detectedOne : t.pdfScale.detectedMany}</div>
           <div className="flex flex-wrap gap-1">
-            {detected.map((d) => (
+            {detected.map((d) => {
+              const current = Math.abs(ratio - d.ratio) / d.ratio <= 0.001;
+              return (
               <button
                 key={d.ratio}
                 type="button"
-                className={`px-1.5 py-0.5 rounded border text-[11px] font-mono ${parse(value) === d.ratio ? 'border-sky-400 bg-sky-500/20 text-sky-100' : 'border-white/15 text-slate-300 hover:bg-white/10'}`}
+                className={`px-1.5 py-0.5 rounded border text-[11px] font-mono ${current ? 'border-sky-400 bg-sky-500/20 text-sky-100' : 'border-white/15 text-slate-300 hover:bg-white/10'}`}
                 title={d.labelled ? t.pdfScale.detectedLabelled : undefined}
-                onClick={() => setValue(String(d.ratio))}
+                aria-pressed={current}
+                onClick={() => onApply(d.ratio)}
+                data-testid="scale-quick"
               >
                 1:{d.ratio}
               </button>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

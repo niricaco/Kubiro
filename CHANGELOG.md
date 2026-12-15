@@ -2,12 +2,20 @@
 
 ## Unreleased
 
-## [1.54.1] - 2026-12-15
+## [1.55.1] - 2026-12-15
 
 ### Fixed
 - PDF scale detection: the pattern no longer uses a regular-expression lookbehind, which Safari before 16.4 cannot read; there, it stopped the whole app from loading.
 - Walk mode: Shift is also the run key, so Shift + drag selects only while no movement key is held; running and turning the view with the mouse works as before. Not while the pointer is locked for mouse-look either.
 - Walk mode from a Top view: looking straight down, the heading is taken from which way is up on the screen, so entering Walk keeps the view turned as it was (before, it always swung to face the same direction).
+- PDF scale: a detected scale that arrives while the user's own scale is still being built no longer replaces it, and when two scales are started one after the other only the last one's result is kept (the other is freed).
+- The end-to-end tests for detected PDF scales now check the automatic behaviour of 1.55.0.
+
+## [1.55.0] - 2026-12-15
+
+### Changed
+- The scale a PDF sheet states (in its text, or read by text recognition when the letters are outlines) is now applied automatically: no Enter or Set needed. The best one is used (the title block first, then the bottom edge), the header shows it as "1:100 (detected)", and the other scales found on the sheet stay as quick buttons; one click on a button switches to that scale.
+- A scale the user has set or calibrated is never replaced by a detected one, and only that user-set or calibrated scale is remembered for the file. Detection alone is not remembered.
 
 ## [1.54.0] - 2026-12-15
 

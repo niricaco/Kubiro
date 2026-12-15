@@ -2205,21 +2205,22 @@ test("markup on a tablet: a palm landing during a Pencil stroke neither cancels 
   expect(await page.evaluate(() => document.querySelector("canvas")!.dataset.camDist)).toBe(camBefore);
 });
 
-test("a scale written on the PDF sheet is offered for confirmation, not applied by itself", async ({ page }) => {
+test("a scale written on the PDF sheet is applied by itself; the other scales found are quick buttons", async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 800 });
   await page.setInputFiles("input[type=file]", "tests/fixtures/plan-scale.pdf");
   await expect(page.getByTestId("scale-control")).toBeVisible({ timeout: 30_000 });
+  const toggle = page.getByTestId("scale-control-toggle");
+  // the title block's scale is applied at once and marked as detected
+  await expect(toggle).toContainText("1:100");
+  await expect(toggle).toContainText("(detected)");
+  await toggle.click();
   const det = page.getByTestId("scale-detected");
-  await expect(det).toBeVisible();
-  // the scale of the title block is in the field and the detail view's scale is offered too
-  await expect(page.getByLabel("Scale denominator")).toHaveValue("100");
-  await expect(det.getByRole("button", { name: "1:100" })).toBeVisible();
-  await expect(det.getByRole("button", { name: "1:10", exact: true })).toBeVisible();
-  // nothing was applied yet: the header still shows the assumed 1:50
-  await expect(page.getByTestId("scale-control-toggle")).toContainText("1:50");
-  await page.getByLabel("Scale denominator").press("Enter");
-  await expect(page.getByTestId("scale-control-toggle")).toContainText("1:100");
-  await expect(page.getByTestId("scale-detected")).toHaveCount(0);
+  await expect(det.getByRole("button", { name: "1:100" })).toHaveAttribute("aria-pressed", "true");
+  // one click on the detail view's scale switches to it, and it is then the user's own choice
+  await det.getByRole("button", { name: "1:10", exact: true }).click();
+  await expect(toggle).toContainText("1:10");
+  await expect(toggle).not.toContainText("(detected)");
+  await expect(det.getByRole("button", { name: "1:10", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("Walk mode: Shift + drag box-selects, but not while walking (Shift is the run key then)", async ({ page }) => {
@@ -2252,19 +2253,38 @@ test("Walk mode: Shift + drag box-selects, but not while walking (Shift is the r
   await expect(page.getByTestId("box-select-bar")).toHaveCount(0);
 });
 
-test("a PDF without scale text: the scale is read off the bottom strip of the page and offered for confirmation", async ({ page }) => {
+test("a PDF without scale text: the scale is read off the bottom strip of the page and applied", async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1400, height: 800 });
   const requests: string[] = [];
   page.on("request", (r) => /ocr|tesseract|traineddata/i.test(r.url()) && requests.push(r.url()));
   await page.setInputFiles("input[type=file]", "tests/fixtures/plan-ocr.pdf");
   await expect(page.getByTestId("scale-control")).toBeVisible({ timeout: 30_000 });
-  const det = page.getByTestId("scale-detected");
-  await expect(det).toBeVisible({ timeout: 90_000 });
-  await expect(det.getByRole("button", { name: "1:100" })).toBeVisible();
+  const toggle = page.getByTestId("scale-control-toggle");
+  await expect(toggle).toContainText("(detected)", { timeout: 90_000 });
+  await expect(toggle).toContainText("1:100");
+  await toggle.click();
+  await expect(page.getByTestId("scale-detected").getByRole("button", { name: "1:100" })).toBeVisible();
   await expect(page.getByLabel("Scale denominator")).toHaveValue("100");
-  // nothing is applied by itself, and the recognition files came from our own origin only
-  await expect(page.getByTestId("scale-control-toggle")).toContainText("1:50");
+  // the recognition files came from our own origin only
   expect(requests.length).toBeGreaterThan(2);
   expect(requests.every((u) => u.startsWith("http://localhost:4173/"))).toBe(true);
+});
+
+test("a PDF scale the user sets while the sheet is still being read is not replaced by the detected one", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/plan-ocr.pdf");
+  await expect(page.getByTestId("scale-control")).toBeVisible({ timeout: 30_000 });
+  const toggle = page.getByTestId("scale-control-toggle");
+  await toggle.click();
+  const field = page.getByLabel("Scale denominator");
+  await field.fill("20");
+  await field.press("Enter");
+  await expect(toggle).toContainText("1:20");
+  // the recognition finishes later: its scale is offered as a button, the user's 1:20 stays
+  await expect(page.getByTestId("scale-detected").getByRole("button", { name: "1:100" })).toBeVisible({ timeout: 90_000 });
+  await page.waitForTimeout(1500);
+  await expect(toggle).toContainText("1:20");
+  await expect(toggle).not.toContainText("(detected)");
 });
