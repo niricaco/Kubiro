@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.47.4] - 2026-12-15
+
+### Changed
+- Enter in an input runs its own button: in the PDF scale block the ratio field sets the scale and the actual-length field calibrates; in the cloud link dialog the link field opens the link.
+
 ## [1.47.3] - 2026-12-15
 
 ### Changed
