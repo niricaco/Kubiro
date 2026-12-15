@@ -26,7 +26,7 @@ test("opens a GLB file and lists it", async ({ page }) => {
   await expect(page.getByText("red-box.glb").first()).toBeVisible({
     timeout: 20_000,
   });
-  await expect(page.getByText(/1 elem/).first()).toBeVisible();
+  await expect(page.getByText(/1\selem/).first()).toBeVisible();
 });
 
 test("opens a DXF file and shows its layers", async ({ page }) => {
@@ -1962,4 +1962,38 @@ test("loading several files keeps going when the tab is in the background", asyn
   await page.setInputFiles("input[type=file]", [1, 2, 3].map((n) => ({ name: `bg${n}.obj`, mimeType: "text/plain", buffer: box(n) })));
   await expect(page.getByText("bg3.obj").first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(/Local 3D processing/)).toHaveCount(0, { timeout: 20_000 });
+});
+
+test("measuring an uncalibrated PDF offers its scale once, with the measured length ready", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/plan.pdf");
+  await expect(page.getByTestId("scale-control")).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(1500);
+  const canvas = page.locator("canvas").first();
+  const b = (await canvas.boundingBox())!;
+  // the fixture's top and bottom walls lie at about 29 % and 71 % of the canvas height, from 30 % to 70 % of its width
+  const measure = async (fy: number) => {
+    await page.keyboard.press("Escape");
+    await page.getByTestId("main-dock").getByRole("button", { name: /^Measure$/ }).click();
+    for (const fx of [0.38, 0.62]) {
+      const p: [number, number] = [b.x + b.width * fx, b.y + b.height * fy];
+      await page.mouse.move(...p);
+      await page.waitForTimeout(250);
+      await page.mouse.click(...p);
+      await page.waitForTimeout(250);
+    }
+  };
+  await page.getByRole("complementary").getByRole("button", { name: /^Measure/ }).click();
+  await measure(217 / 752);
+  // the Files tab opens with the scale block and the length field focused
+  const actual = page.getByLabel("Actual length");
+  await expect(actual).toBeFocused({ timeout: 10_000 });
+  await expect(actual).not.toHaveValue("");
+  // a second measurement leaves the panel and the keyboard alone
+  await page.getByRole("complementary").getByRole("button", { name: /^Measure/ }).click();
+  await canvas.click({ position: { x: 5, y: 5 }, button: "right" }).catch(() => undefined);
+  await measure(533 / 752);
+  await page.waitForTimeout(800);
+  await expect(page.getByText(/M-2/).first()).toBeVisible();
+  await expect(page.getByLabel("Actual length")).toHaveCount(0);
 });

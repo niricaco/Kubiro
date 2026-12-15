@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.48.2] - 2026-12-15
+
+### Fixed
+- Measuring an uncalibrated PDF opens its scale block only for the first measurement on that page. Before, every further measurement switched the side panel back to Files and moved the keyboard focus into the length field, which turned the viewport shortcuts (WASD, Esc, M) off until the user clicked the view again.
+- Files panel: a file's size no longer breaks between the number and "KB" (and the element count between number and "elems") in the narrower cards.
+
 ## [1.48.1] - 2026-12-15
 
 ### Fixed

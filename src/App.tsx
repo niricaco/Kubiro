@@ -170,6 +170,9 @@ export default function App() {
   const [cloudError, setCloudError] = useState<string | null>(null);
   const [pendingFiles, setPendingFiles] = useState<string[]>([]);
   const [scaleFocus, setScaleFocus] = useState<{ modelId: string; n: number } | null>(null);
+  // the scale block is offered once per PDF page: its focused field turns the viewport shortcuts (WASD, Esc, M) off,
+  // so doing it on every measurement would get in the way of someone who simply keeps measuring
+  const scalePromptedRef = useRef<Set<string>>(new Set());
   const reopenPending = async () => {
     const items = await reopenPendingHandleModels();
     if (items.length > 0) await loadFilesBuffers(items.map((m) => ({ fileName: m.fileName, buffer: m.buffer, storageId: m.id })), false, 'none');
@@ -1929,8 +1932,11 @@ export default function App() {
         .map((mm) => mm.id);
       // a PDF whose scale the user has never set: open its scale block with the measured length ready to confirm
       if (!m.kind || m.kind === 'distance') {
-        const target = modelIds.map((mid) => models.find((x) => x.id === mid)).find((x) => x?.drawingScale && !x.drawingScale.userSet);
+        const target = modelIds
+          .map((mid) => models.find((x) => x.id === mid))
+          .find((x) => x?.drawingScale && !x.drawingScale.userSet && !scalePromptedRef.current.has(x.id));
         if (target) {
+          scalePromptedRef.current.add(target.id);
           setInspectorOpen(true);
           setActiveTab('models');
           setScaleFocus({ modelId: target.id, n: Date.now() });
