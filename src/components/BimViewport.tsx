@@ -610,8 +610,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           vec2 w = max(fwidth(c), vec2(1e-6));
           vec2 g = abs(fract(c - 0.5) - 0.5) / w;
           float line = 1.0 - min(min(g.x, g.y), 1.0);
-          // lines closer together than ~4 px vanish, fully drawn from ~16 px spacing
-          float density = 1.0 - smoothstep(0.06, 0.25, max(w.x, w.y));
+          // lines closer together than ~8 px vanish, fully drawn from ~20 px spacing (fine levels stay quiet while zooming in)
+          float density = 1.0 - smoothstep(0.05, 0.125, max(w.x, w.y));
           return line * density;
         }
         void main() {

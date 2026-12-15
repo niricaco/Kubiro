@@ -2,10 +2,20 @@
 
 ## Unreleased
 
-## [1.47.3] - 2026-12-15
+## [1.47.5] - 2026-12-15
 
 ### Fixed
 - Loading several files stalled while the Kubiro tab was in the background. The loader gave the browser time to breathe with `setTimeout(0)` and `requestAnimationFrame`; hidden tabs clamp timers to one second (later one per minute) and never run animation frames. It now yields through a message channel, which browsers do not throttle, and only waits for a paint while the tab is visible. In a simulated background tab a six-file load that did not get past the first file in 100 s now finishes in about a second.
+
+## [1.47.4] - 2026-12-15
+
+### Changed
+- Enter in an input runs its own button: in the PDF scale block the ratio field sets the scale and the actual-length field calibrates; in the cloud link dialog the link field opens the link.
+
+## [1.47.3] - 2026-12-15
+
+### Changed
+- The fine background grid appears later when zooming in: its lines show only once they are at least about 8 px apart, and are fully drawn from about 20 px. The view stays calmer at close zoom.
 
 ## [1.47.2] - 2026-12-15
 

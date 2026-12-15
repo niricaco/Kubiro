@@ -49,7 +49,20 @@ export function CloudLinkDialog({ open, onClose, onOpenLink, baseUrl, hasDriveKe
           <p className="text-[11px] text-slate-400">{t.cloud.openHelp}</p>
           <p className="text-[11px] text-slate-500">{t.cloud.folderHint}</p>
           <div className="flex gap-2">
-            <input value={openUrl} onChange={(e) => setOpenUrl(e.target.value)} placeholder={t.cloud.placeholder} className={input} data-testid="cloud-open-input" />
+            <input
+              value={openUrl}
+              onChange={(e) => setOpenUrl(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && openSrc) {
+                  e.preventDefault();
+                  onOpenLink(openSrc.url);
+                  onClose();
+                }
+              }}
+              placeholder={t.cloud.placeholder}
+              className={input}
+              data-testid="cloud-open-input"
+            />
             <button
               disabled={!openSrc}
               onClick={() => {
