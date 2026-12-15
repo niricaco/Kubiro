@@ -435,6 +435,29 @@ export async function removeSavedWorkspaceModel(id: string): Promise<void> {
   }
 }
 
+/** Removes this session's saved models except the given ids (documents of the side panel stay too). */
+export async function clearSavedWorkspaceModelsExcept(keepIds: string[]): Promise<void> {
+  try {
+    const sid = await ensureSession();
+    const db = await openWorkspaceDb();
+    const keep = new Set(keepIds);
+    const tx = db.transaction(MODEL_STORE, 'readwrite');
+    const req = tx.objectStore(MODEL_STORE).openCursor(sessionRange(sid));
+    req.onsuccess = () => {
+      const cur = req.result;
+      if (!cur) return;
+      const v = cur.value as { id?: string; fileName?: string };
+      if (!keep.has(String(v.id)) && !String(v.fileName ?? '').startsWith(DOC_FILE_PREFIX)) cur.delete();
+      cur.continue();
+    };
+    await done(tx);
+    db.close();
+    notifyStorageChanged();
+  } catch {
+    // ignore
+  }
+}
+
 export async function clearSavedWorkspaceModels(): Promise<void> {
   try {
     const sid = await ensureSession();

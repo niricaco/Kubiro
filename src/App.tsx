@@ -68,6 +68,7 @@ import {
 } from './types/bim';
 import {
   clearSavedWorkspaceModels,
+  clearSavedWorkspaceModelsExcept,
   DOC_FILE_PREFIX,
   getWorkspaceMode,
   loadSavedWorkspaceModels,
@@ -272,11 +273,19 @@ export default function App() {
     z: { enabled: false, position: 0, flip: false },
   });
   const [alignToSharedOrigin, setAlignToSharedOrigin] = useState(true);
-  const [bgColor, setBgColor] = useState<string>(initialViewportBg);
+  // the viewport colour the user picked; a visible PDF sheet shows on white unless the user picks again while it is shown
+  const [userBgColor, setUserBgColor] = useState<string>(initialViewportBg);
+  const pdfShown = models.some((m) => m.visible && m.schema === 'PDF');
+  const [pdfBgOverridden, setPdfBgOverridden] = useState(false);
+  useEffect(() => {
+    setPdfBgOverridden(false);
+  }, [pdfShown]);
+  const bgColor = pdfShown && !pdfBgOverridden ? '#FFFFFF' : userBgColor;
   const [cameraCommand, setCameraCommand] = useState<CameraCommand | null>(null);
 
   const handleChangeBgColor = useCallback((hex: string) => {
-    setBgColor(hex);
+    setUserBgColor(hex);
+    setPdfBgOverridden(true);
     storeViewportBg(hex);
   }, []);
 
@@ -403,10 +412,6 @@ export default function App() {
       setErrorMsg(null);
       if (resetExisting) {
         sharedOffsetRef.current = null;
-      }
-
-      if (persistAction === 'replace') {
-        await clearSavedWorkspaceModels();
       }
 
       const newlyLoaded: LoadedIfcModel[] = [];
@@ -683,6 +688,11 @@ export default function App() {
         } catch (err) {
           setErrorMsg(err instanceof Error ? err.message : `${t.error.parseFailed} ${entry.fileName}`);
         }
+      }
+
+      if (persistAction === 'replace' && loadGenRef.current === gen && newlyLoaded.length > 0 && (epoch === undefined || epoch === loadEpochRef.current)) {
+        // the old saved set is removed only now that the new files are in: a cancel or a failure keeps it
+        await clearSavedWorkspaceModelsExcept(newlyLoaded.map((m) => m.storageId).filter((x): x is string => !!x));
       }
 
       if (loadGenRef.current !== gen) {

@@ -2,10 +2,25 @@
 
 ## Unreleased
 
-## [1.52.1] - 2026-12-15
+## [1.52.4] - 2026-12-15
 
 ### Fixed
 - PDF text labels (legend, title block) were drawn about 40% too large and overlapped: the PDF gives the font size (one em) but the viewer treated it as the cap height. They now have the right size and each string is fitted to the exact length it has in the file, so the labels no longer run into each other or past their frames. (With the page picture shown, the picture's own text is what you see; this fixes the selectable text layer and the view with the picture hidden.)
+
+## [1.52.3] - 2026-12-15
+
+### Fixed
+- PDF scale: after a calibration or a set, the "1 :" field shows the new scale. Values within 0.1 % of a standard scale show as that scale (for example 1:100), other values with up to two decimals.
+
+## [1.52.2] - 2026-12-15
+
+### Changed
+- While a PDF sheet is visible the viewport background is white, so the sheet reads like paper. When no PDF is shown, the background goes back to the one chosen before. A manual pick still wins while the PDF is shown.
+
+## [1.52.1] - 2026-12-15
+
+### Fixed
+- Opening new files that replace the saved set removes the old saved copies only after the new files have loaded. A cancel or a failed load keeps the previous saved models.
 
 ## [1.52.0] - 2026-12-15
 
