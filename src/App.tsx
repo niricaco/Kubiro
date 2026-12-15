@@ -274,21 +274,28 @@ export default function App() {
     z: { enabled: false, position: 0, flip: false },
   });
   const [alignToSharedOrigin, setAlignToSharedOrigin] = useState(true);
-  // the viewport colour the user picked; a visible PDF sheet shows on white unless the user picks again while it is shown
+  // the viewport colour the user picked (saved). While a PDF sheet is visible the viewport shows white instead,
+  // and a pick made then only lasts for that PDF view: the saved colour is what comes back when no PDF is shown.
   const [userBgColor, setUserBgColor] = useState<string>(initialViewportBg);
   const pdfShown = models.some((m) => m.visible && m.schema === 'PDF');
-  const [pdfBgOverridden, setPdfBgOverridden] = useState(false);
+  const [pdfViewBg, setPdfViewBg] = useState<string | null>(null);
   useEffect(() => {
-    setPdfBgOverridden(false);
+    setPdfViewBg(null);
   }, [pdfShown]);
-  const bgColor = pdfShown && !pdfBgOverridden ? '#FFFFFF' : userBgColor;
+  const bgColor = pdfShown ? (pdfViewBg ?? '#FFFFFF') : userBgColor;
   const [cameraCommand, setCameraCommand] = useState<CameraCommand | null>(null);
 
-  const handleChangeBgColor = useCallback((hex: string) => {
-    setUserBgColor(hex);
-    setPdfBgOverridden(true);
-    storeViewportBg(hex);
-  }, []);
+  const handleChangeBgColor = useCallback(
+    (hex: string) => {
+      if (pdfShown) {
+        setPdfViewBg(hex);
+        return;
+      }
+      setUserBgColor(hex);
+      storeViewportBg(hex);
+    },
+    [pdfShown],
+  );
 
   // Layers & Storeys visibility
   const [hiddenTypes, setHiddenTypes] = useState<Set<string>>(() => new Set());

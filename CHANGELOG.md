@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.52.7] - 2026-12-15
+
+### Fixed
+- The viewport background goes back to the saved colour when the last PDF is removed. A colour picked while a PDF is shown now applies to that PDF view only and is not saved as the background.
+
 ## [1.52.6] - 2026-12-15
 
 ### Fixed
