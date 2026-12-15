@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.46.5] - 2026-12-15
+
+### Fixed
+- The viewport no longer slows to a crawl after a large clash run (965 results on three big models made panning stutter and orbiting nearly impossible, and it was smooth again after Clear). Causes fixed: every clash had its own box and dot object (about two thousand draw calls per frame; now all markers are merged into a few objects, the active clash separate), a new run rebuilt the edges of the whole model although they do not depend on the results unless the view is isolated to them, and the result list (hundreds of rows) was re-rendered on every app update; it is now rendered only when the results or the active clash change.
+
 ## [1.46.4] - 2026-12-15
 
 ### Fixed

@@ -3210,54 +3210,56 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       }
     }
 
+    // All markers are merged into a few objects (one line set and one point set for every clash, plus the active one):
+    // thousands of separate objects meant thousands of draw calls per frame and a nearly frozen viewport.
+    const boxEdgeCorners = [
+      [0, 1], [1, 3], [3, 2], [2, 0], [4, 5], [5, 7], [7, 6], [6, 4], [0, 4], [1, 5], [2, 6], [3, 7],
+    ];
+    const linePos: number[] = [];
+    const dotPos: number[] = [];
+    let activeLine: number[] | null = null;
+    let activeDot: number[] | null = null;
     for (const c of clashes) {
       const isFocused = c.id === activeClashId;
-      const box = new THREE.Box3(
-        new THREE.Vector3(...c.intersectionMin),
-        new THREE.Vector3(...c.intersectionMax)
-      );
-      const size = new THREE.Vector3();
-      box.getSize(size);
-      const center = new THREE.Vector3(...c.intersectionCenter);
-
-      const sx = Math.max(size.x, 0.28);
-      const sy = Math.max(size.y, 0.28);
-      const sz = Math.max(size.z, 0.28);
-
-      const boxGeom = new THREE.BoxGeometry(sx, sy, sz);
-      const edges = new THREE.EdgesGeometry(boxGeom);
-      boxGeom.dispose();
-
-      const line = new THREE.LineSegments(
-        edges,
-        new THREE.LineBasicMaterial({
-          color: isFocused ? 0xfef08a : 0xef4444,
-          depthTest: false,
-        })
-      );
-      line.position.copy(center);
-      line.renderOrder = 950;
-      ref.clashGroup.add(line);
-
-      // a small dot of fixed screen size marks the spot; it never grows with the model or hides the contact itself
-      const dotGeom = new THREE.BufferGeometry();
-      dotGeom.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3));
-      const dot = new THREE.Points(
-        dotGeom,
-        new THREE.PointsMaterial({
-          color: isFocused ? 0xfacc15 : 0xef4444,
-          // sizeAttenuation off = drawing-buffer pixels: scale by the pixel ratio so the dot is not half as big on HiDPI
-          size: (isFocused ? 9 : 5) * ref.renderer.getPixelRatio(),
-          sizeAttenuation: false,
-          depthTest: false,
-          transparent: true,
-          opacity: 0.9,
-        })
-      );
-      dot.position.copy(center);
-      dot.renderOrder = 951;
-      ref.clashGroup.add(dot);
+      const min = c.intersectionMin;
+      const max = c.intersectionMax;
+      const cx = c.intersectionCenter[0];
+      const cy = c.intersectionCenter[1];
+      const cz = c.intersectionCenter[2];
+      // boxes are at least 0.28 m so that a flush contact stays visible
+      const hx = Math.max(max[0] - min[0], 0.28) / 2;
+      const hy = Math.max(max[1] - min[1], 0.28) / 2;
+      const hz = Math.max(max[2] - min[2], 0.28) / 2;
+      const corner = (i: number): [number, number, number] => [cx + (i & 1 ? hx : -hx), cy + (i & 2 ? hy : -hy), cz + (i & 4 ? hz : -hz)];
+      const target = isFocused ? (activeLine = []) : linePos;
+      for (const [i, j] of boxEdgeCorners) target.push(...corner(i), ...corner(j));
+      if (isFocused) activeDot = [cx, cy, cz];
+      else dotPos.push(cx, cy, cz);
     }
+    const addLines = (pos: number[], color: number, order: number) => {
+      if (pos.length === 0) return;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, depthTest: false }));
+      l.renderOrder = order;
+      l.frustumCulled = false;
+      ref.clashGroup.add(l);
+    };
+    // a small dot of fixed screen size marks the spot; it never grows with the model or hides the contact itself
+    const addDots = (pos: number[], color: number, size: number, order: number) => {
+      if (pos.length === 0) return;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      const pts = new THREE.Points(g, new THREE.PointsMaterial({ color, size, sizeAttenuation: false, depthTest: false, transparent: true, opacity: 0.9 }));
+      pts.renderOrder = order;
+      pts.frustumCulled = false;
+      ref.clashGroup.add(pts);
+    };
+    addLines(linePos, 0xef4444, 950);
+    addLines(activeLine ?? [], 0xfef08a, 952);
+    addDots(dotPos, 0xef4444, 5, 951);
+    addDots(activeDot ?? [], 0xfacc15, 9, 953);
+    ref.renderer.domElement.dataset.clashObjects = String(ref.clashGroup.children.length);
 
     ref.requestRender();
   }, [
@@ -3282,6 +3284,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   ]);
 
   // Rebuild edges only when the set of visible models changes (not on opacity / tint changes).
+  // the edges only depend on the clash results when the view is isolated to them: a new run must not rebuild every edge
+  const clashIsolationKey =
+    isolateClashes && clashes.length > 0 ? `${clashes.length}:${clashes[0].id}:${clashes[clashes.length - 1].id}` : '';
   const edgeKey = models.map((m) => `${m.id}:${m.visible ? 1 : 0}`).join('|');
 
   // Merged CAD-style edges (one draw call). Built in time slices so huge models never freeze the UI;
@@ -3431,7 +3436,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [edgeKey, hiddenTypes, hiddenStoreys, hiddenElementIds, showEdges, isolateClashes, clashes, focusIds, focusIsolate]);
+  }, [edgeKey, hiddenTypes, hiddenStoreys, hiddenElementIds, showEdges, clashIsolationKey, focusIds, focusIsolate]);
 
   // Exploded view: every level (storey / top-level group, whatever the format provides) is lifted by its rank
   // times a step. Done by moving the BatchedMesh instances, so picking, layers and sections keep working.

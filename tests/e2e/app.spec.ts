@@ -1906,3 +1906,15 @@ test("dropping a folder opens the supported files inside it (Chromium handles an
   await dropDir("empty", false);
   await expect(page.getByText("The folder holds no file that Kubiro can open.")).toBeVisible({ timeout: 10_000 });
 });
+
+test("clash markers are merged into a few objects however many clashes there are", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.getByRole("button", { name: "Load Sample Project" }).click();
+  await expect(page.getByText(/IFC2X3|IFC4/).first()).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("complementary").getByRole("button", { name: /^Clash/ }).click();
+  await page.getByRole("button", { name: /Run clash detection|Run/i }).first().click();
+  await expect(page.getByRole("button", { name: /Run clash detection|Run/i }).first()).toBeEnabled({ timeout: 60_000 });
+  await page.waitForTimeout(800);
+  const n = await page.evaluate(() => Number(document.querySelector("canvas")!.dataset.clashObjects ?? "0"));
+  expect(n).toBeLessThanOrEqual(4);
+});

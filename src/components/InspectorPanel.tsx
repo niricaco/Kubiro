@@ -216,8 +216,76 @@ export const SIDEBAR_MIN_WIDTH = 280;
 export const clampSidebarWidth = (w: number) =>
   Math.round(Math.max(SIDEBAR_MIN_WIDTH, Math.min(w, 720, window.innerWidth * 0.6)));
 
+type ClashHandlers = { current: { select: (c: ClashRecord) => void; status: (id: string, s: ClashStatus) => void } };
+
+/**
+ * The clash list. Memoised on its data only: the app re-renders on every mouse move (cursor coordinates), and
+ * re-rendering hundreds of rows each time made the viewport nearly unusable after a big clash run.
+ */
+const ClashRows = React.memo(
+  function ClashRows({ clashes, activeClashId, t, onSelectRef }: { clashes: ClashRecord[]; activeClashId: string | null; t: ReturnType<typeof useTranslation>['t']; onSelectRef: ClashHandlers }) {
+    return (
+      <>
+    {clashes.map((c) => {
+                  const active = c.id === activeClashId;
+                  return (
+                    <div
+                      key={c.id}
+                      onClick={() => onSelectRef.current.select(c)}
+                      className={`py-2.5 px-2 -mx-2 rounded-lg cursor-pointer transition-colors space-y-1.5 ${
+                        active ? 'bg-red-500/12' : 'hover:bg-white/[0.04]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-slate-100 font-mono tabular-nums">
+                          #{c.index} ·{' '}
+                          {c.severity === 'hard'
+                            ? `${t.clashSeverity.hard} ${c.penetrationMm} mm`
+                            : `${t.clashSeverity.clearance} ${Math.abs(c.penetrationMm)} mm`}
+                        </span>
+                        <select
+                          value={c.status}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) =>
+                            onSelectRef.current.status(c.id, e.target.value as ClashStatus)
+                          }
+                          className="bg-[#0E1116] border border-white/10 rounded px-1.5 py-0.5 text-[11px] text-slate-300"
+                        >
+                          <option value="open">Open</option>
+                          <option value="fix">Fix</option>
+                          <option value="approved">Approved</option>
+                        </select>
+                      </div>
+                      <div className="text-xs text-red-300 truncate">
+                        A: {c.elementAName}
+                      </div>
+                      <div className="text-xs text-amber-300 truncate">
+                        B: {c.elementBName}
+                      </div>
+                      <div className="text-[11px] text-slate-400 truncate">
+                        A: {c.modelAName}
+                      </div>
+                      <div className="text-[11px] text-slate-400 truncate" title={c.modelBName}>
+                        B: {c.modelBName} · {c.storeyName}
+                      </div>
+                      {c.groupAName !== undefined && (
+                        <div className="text-[11px] text-sky-300/80 truncate">
+                          {c.groupAName} × {c.groupBName}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+      </>
+    );
+  },
+  (a, b) => a.clashes === b.clashes && a.activeClashId === b.activeClashId && a.t === b.t,
+);
+
 export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
   const { lang, t } = useTranslation();
+  const clashHandlers = React.useRef({ select: props.onSelectClash, status: props.onChangeClashStatus });
+  clashHandlers.current = { select: props.onSelectClash, status: props.onChangeClashStatus };
   const [viewLinkNames, setViewLinkNames] = useState(false);
   const [viewLinkLang, setViewLinkLang] = useState<Language | null>(null);
   const {
@@ -1312,56 +1380,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
               </div>
             ) : (
               <div className="divide-y divide-white/[0.06]">
-                {clashes.map((c) => {
-                  const active = c.id === activeClashId;
-                  return (
-                    <div
-                      key={c.id}
-                      onClick={() => onSelectClash(c)}
-                      className={`py-2.5 px-2 -mx-2 rounded-lg cursor-pointer transition-colors space-y-1.5 ${
-                        active ? 'bg-red-500/12' : 'hover:bg-white/[0.04]'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-slate-100 font-mono tabular-nums">
-                          #{c.index} ·{' '}
-                          {c.severity === 'hard'
-                            ? `${t.clashSeverity.hard} ${c.penetrationMm} mm`
-                            : `${t.clashSeverity.clearance} ${Math.abs(c.penetrationMm)} mm`}
-                        </span>
-                        <select
-                          value={c.status}
-                          onClick={(e) => e.stopPropagation()}
-                          onChange={(e) =>
-                            onChangeClashStatus(c.id, e.target.value as ClashStatus)
-                          }
-                          className="bg-[#0E1116] border border-white/10 rounded px-1.5 py-0.5 text-[11px] text-slate-300"
-                        >
-                          <option value="open">Open</option>
-                          <option value="fix">Fix</option>
-                          <option value="approved">Approved</option>
-                        </select>
-                      </div>
-                      <div className="text-xs text-red-300 truncate">
-                        A: {c.elementAName}
-                      </div>
-                      <div className="text-xs text-amber-300 truncate">
-                        B: {c.elementBName}
-                      </div>
-                      <div className="text-[11px] text-slate-400 truncate">
-                        A: {c.modelAName}
-                      </div>
-                      <div className="text-[11px] text-slate-400 truncate" title={c.modelBName}>
-                        B: {c.modelBName} · {c.storeyName}
-                      </div>
-                      {c.groupAName !== undefined && (
-                        <div className="text-[11px] text-sky-300/80 truncate">
-                          {c.groupAName} × {c.groupBName}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+                <ClashRows clashes={clashes} activeClashId={activeClashId} t={t} onSelectRef={clashHandlers} />
               </div>
             )}
           </div>
