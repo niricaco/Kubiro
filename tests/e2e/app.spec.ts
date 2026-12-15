@@ -2204,3 +2204,20 @@ test("markup on a tablet: a palm landing during a Pencil stroke neither cancels 
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => document.querySelector("canvas")!.dataset.camDist)).toBe(camBefore);
 });
+
+test("a scale written on the PDF sheet is offered for confirmation, not applied by itself", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/plan-scale.pdf");
+  await expect(page.getByTestId("scale-control")).toBeVisible({ timeout: 30_000 });
+  const det = page.getByTestId("scale-detected");
+  await expect(det).toBeVisible();
+  // the scale of the title block is in the field and the detail view's scale is offered too
+  await expect(page.getByLabel("Scale denominator")).toHaveValue("100");
+  await expect(det.getByRole("button", { name: "1:100" })).toBeVisible();
+  await expect(det.getByRole("button", { name: "1:10", exact: true })).toBeVisible();
+  // nothing was applied yet: the header still shows the assumed 1:50
+  await expect(page.getByTestId("scale-control-toggle")).toContainText("1:50");
+  await page.getByLabel("Scale denominator").press("Enter");
+  await expect(page.getByTestId("scale-control-toggle")).toContainText("1:100");
+  await expect(page.getByTestId("scale-detected")).toHaveCount(0);
+});

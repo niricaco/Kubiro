@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## [1.52.7] - 2026-12-15
+## [1.53.1] - 2026-12-15
 
 ### Fixed
 - PDF on the new white background: with the page picture hidden (or not made), the lines and texts were lifted to light grey for a dark background and vanished on white. Their colours now follow the actual background: dark colours are lifted on a dark background, light ones darkened on a light one, and with the picture shown the real colours stay.
@@ -13,6 +13,16 @@
 - PDF names: only a real Windows short name (8 characters, like UNI-TI-2.PDF or PLAN~1.PDF) is replaced by the document title; ordinary upper-case drawing names such as PLAN-2.PDF or S-01.PDF keep their own name.
 - Markup on a tablet: a palm or finger that lands while the Pencil draws no longer cancels the stroke or moves the view.
 - Markup storage: coordinates are kept to 7 significant digits (a pen stroke takes about half the room) and the limit is raised to 3.5 MB; when the browser still refuses to store, the bar says so instead of losing the marks silently. Pending marks are also saved at once when the tab goes to the background (iPadOS may close background tabs).
+
+## [1.53.0] - 2026-12-15
+
+### Added
+- PDF drawing scale is read from the sheet itself: on every PDF page the text is searched for "M1:100", "1:50", "SCALE / LÉPTÉK / MÉRETARÁNY : 1:100" and similar (a scale label next to the number, standard scales, and the bottom strip and title block corner count most). The scale block opens with the best one in the field; one Enter (or Set) confirms it, nothing is applied by itself. If several scales are written (detail views), they are offered as buttons. Calibrating by measuring still overrides it, and a scale confirmed once is remembered for that file.
+
+## [1.52.7] - 2026-12-15
+
+### Fixed
+- The viewport background goes back to the saved colour when the last PDF is removed. A colour picked while a PDF is shown now applies to that PDF view only and is not saved as the background.
 
 ## [1.52.6] - 2026-12-15
 

@@ -154,7 +154,7 @@ export interface LoadedIfcModel {
   pointCloud?: PointCloudInfo;
   /** PDF pages: the real-world scale (1:N, paper = 1) and a way to rebuild the model at another scale. */
   /** userSet: the user has typed or calibrated the scale (the default 1:50 is not user-set). */
-  drawingScale?: { ratio: number; userSet?: boolean; rescale: (ratio: number) => Promise<{ model: LoadedIfcModel }> };
+  drawingScale?: { ratio: number; userSet?: boolean; /** Scales read from the sheet's own text (PDF), best first; offered to the user, never applied by itself. */ detected?: { ratio: number; labelled: boolean; count: number }[]; rescale: (ratio: number) => Promise<{ model: LoadedIfcModel }> };
   storeys: { name: string; elevation: number; count: number }[];
   rawBuffer?: Uint8Array;
   storageId?: string;
