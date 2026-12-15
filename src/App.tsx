@@ -68,6 +68,7 @@ import {
 } from './types/bim';
 import {
   clearSavedWorkspaceModels,
+  clearSavedWorkspaceModelsExcept,
   DOC_FILE_PREFIX,
   getWorkspaceMode,
   loadSavedWorkspaceModels,
@@ -405,10 +406,6 @@ export default function App() {
         sharedOffsetRef.current = null;
       }
 
-      if (persistAction === 'replace') {
-        await clearSavedWorkspaceModels();
-      }
-
       const newlyLoaded: LoadedIfcModel[] = [];
       const baseIndex = resetExisting ? 0 : models.length;
       let anyPersisted = false;
@@ -683,6 +680,11 @@ export default function App() {
         } catch (err) {
           setErrorMsg(err instanceof Error ? err.message : `${t.error.parseFailed} ${entry.fileName}`);
         }
+      }
+
+      if (persistAction === 'replace' && loadGenRef.current === gen && newlyLoaded.length > 0 && (epoch === undefined || epoch === loadEpochRef.current)) {
+        // the old saved set is removed only now that the new files are in: a cancel or a failure keeps it
+        await clearSavedWorkspaceModelsExcept(newlyLoaded.map((m) => m.storageId).filter((x): x is string => !!x));
       }
 
       if (loadGenRef.current !== gen) {

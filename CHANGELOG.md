@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.52.1] - 2026-12-15
+
+### Fixed
+- Opening new files that replace the saved set removes the old saved copies only after the new files have loaded. A cancel or a failed load keeps the previous saved models.
+
 ## [1.52.0] - 2026-12-15
 
 ### Added
