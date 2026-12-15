@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [1.49.2] - 2026-12-15
+
+### Changed
+- Lower memory for big plans and models, measured on a PDF with a million paths and a 325 MB IFC (nothing is dropped): the PDF peak went from about 4.7 GB to 3.7 GB of browser memory and settles at 1.4 GB (was 1.5 GB); a large IFC settles at 1.5 GB instead of 2.15 GB, because the IFC engine's WebAssembly memory, which never shrinks, is released after files over 48 MB.
+- PDF pages: line colours are stored as bytes (a quarter of the memory), the page's operator list is freed before the picture is rendered, blank white margin tiles of the page picture are plain white quads without a texture, and the picture size follows the device memory (4096 px at 4 GB or less, 3072 px at 2 GB, 8192 px otherwise).
+- Reading a big PDF page no longer freezes the interface: the reader hands the thread back every 40 000 operators.
+
 ## [1.49.1] - 2026-12-15
 
 ### Fixed
