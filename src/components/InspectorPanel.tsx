@@ -527,7 +527,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     return out;
   }, [models]);
   const renderModelCard = (m: LoadedIfcModel) => (
-                  <div key={m.id + (flashNav?.key === `model:${m.id}` ? `:${flashNav.n}` : '')} {...navAttrs(`model:${m.id}`)} className={`py-3 first:pt-0 space-y-2.5 ${flashNav?.key === `model:${m.id}` ? 'kubiro-flash' : ''}`}>
+                  <div key={m.id + (flashNav?.key === `model:${m.id}` ? `:${flashNav.n}` : '')} {...navAttrs(`model:${m.id}`)} className={`rounded-lg border border-white/[0.08] bg-white/[0.03] p-2.5 space-y-2 transition-opacity ${m.visible ? '' : 'opacity-60'} ${flashNav?.key === `model:${m.id}` ? 'kubiro-flash' : ''}`}>
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-slate-100 truncate">
@@ -860,12 +860,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                   </button>
                 </div>
               )}
-              <div className="divide-y divide-white/[0.06]">
+              <div className="space-y-2">
                 {fileEntries.map((entry) =>
                   entry.kind === 'single' ? (
                     renderModelCard(entry.model)
                   ) : (
-                    <div key={`pdf:${entry.base}`} className="py-3 first:pt-0 space-y-2.5" data-testid="pdf-group">
+                    <div key={`pdf:${entry.base}`} className="rounded-lg border border-white/[0.08] bg-white/[0.03] p-2.5 space-y-2" data-testid="pdf-group">
                       <div className="flex items-start justify-between gap-2">
                         <button
                           onClick={() => toggleGroupOpen(entry.base)}
@@ -910,7 +910,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                         </div>
                       </div>
                       {openGroups.has(entry.base) && (
-                        <div className="pl-3 border-l border-white/10 divide-y divide-white/[0.06]">
+                        <div className="pl-3 border-l border-white/10 space-y-2">
                           {entry.pages.map((pg) => renderModelCard(pg))}
                         </div>
                       )}

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.47.7] - 2026-12-15
+
+### Changed
+- Files panel: each file is a compact card with its own background, border and rounded corners, with a small gap between cards. Hidden (toggled-off) files are slightly dimmed.
+
 ## [1.47.6] - 2026-12-15
 
 ### Fixed
