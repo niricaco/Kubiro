@@ -23,6 +23,8 @@ export interface WorkspaceState {
   inspectorOpen: boolean;
   dockCollapsed: boolean;
   selection: { fileName: string; expressID: number } | null;
+  /** Order of the file cards in the Files panel (entry keys: file name, or pdf:<base>). */
+  fileOrder?: string[];
 }
 
 const TABS: InspectorTab[] = ['models', 'layers', 'clash', 'measure', 'views'];
@@ -76,6 +78,7 @@ export function parseWorkspaceState(text: string | null): WorkspaceState | null 
         sel && typeof sel.fileName === 'string' && typeof sel.expressID === 'number'
           ? { fileName: sel.fileName, expressID: sel.expressID }
           : null,
+      fileOrder: strings(r.fileOrder),
     };
   } catch {
     return null;

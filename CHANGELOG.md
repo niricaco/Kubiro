@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.50.1] - 2026-12-15
+
+### Changed
+- The Files panel card order is saved with the rest of the workspace, so it survives a reload and a browser restart, like the other saved session state.
+
 ## [1.50.0] - 2026-12-15
 
 ### Added
