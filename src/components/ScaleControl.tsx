@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 import { useTranslation } from '../i18n/useTranslation';
 import { formatDistance } from '../utils/units';
 import type { UnitSystem } from '../types/bim';
@@ -36,15 +37,23 @@ export const ScaleControl: React.FC<Props> = ({ ratio, lastMeasured, unit, onApp
   };
   // Enter in a field presses that field's own button
   const enterPresses = (action: () => void) => (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
+    // not while an input method (IME) is composing: that Enter confirms the composed text
+    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
       e.preventDefault();
       action();
     }
   };
   return (
     <details className="group mt-2 rounded-md border border-white/10 bg-white/[0.03] px-2.5 py-2" data-testid="scale-control">
-      <summary className="cursor-pointer list-none flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-200 select-none">
-        <span>{t.pdfScale.title}</span>
+      {/* closed by default; the chevron says it opens (list-none hides the browser marker; Safari needs the webkit rule too) */}
+      <summary
+        data-testid="scale-control-toggle"
+        className="cursor-pointer list-none [&::-webkit-details-marker]:hidden flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-200 select-none"
+      >
+        <span className="flex items-center gap-1">
+          <ChevronRight className="w-3 h-3 text-slate-400 transition-transform group-open:rotate-90" />
+          {t.pdfScale.title}
+        </span>
         <span className="font-mono font-normal text-slate-400">1:{Math.round(ratio * 1000) / 1000}</span>
       </summary>
       <div className="mt-2 space-y-2">

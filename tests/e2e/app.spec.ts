@@ -1044,10 +1044,16 @@ test("PDF: vector page opens as a drawing with layers, selection and scale contr
     .getByRole("complementary")
     .getByRole("button", { name: /^Files/ })
     .click();
-  await page.getByTestId("scale-control").locator("summary").click(); // the block is collapsed by default
+  // the scale block is closed by default and shows the current scale in its header
+  await expect(page.getByLabel("Scale denominator")).toBeHidden();
+  await page.getByTestId("scale-control-toggle").click();
   await page.getByLabel("Scale denominator").fill("100");
   await page.getByRole("button", { name: "Set", exact: true }).click();
   await expect(page.getByLabel("Scale denominator")).toHaveValue("100");
+  // Enter in the field applies it too
+  await page.getByLabel("Scale denominator").fill("200");
+  await page.getByLabel("Scale denominator").press("Enter");
+  await expect(page.getByTestId("scale-control")).toContainText("1:200");
 });
 
 test("opening a file while the start-up sample is still loading is not overwritten by the sample", async ({

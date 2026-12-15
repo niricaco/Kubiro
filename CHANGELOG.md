@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.47.6] - 2026-12-15
+
+### Fixed
+- PDF drawing scale block: a chevron shows that the closed block opens (the browser's own marker was hidden, so nothing said it was clickable; Safari also hides its marker now). End-to-end test for Enter in the scale field.
+- Enter in the scale, calibration and cloud link fields is ignored while an input method (IME) is still composing text.
+
 ## [1.47.5] - 2026-12-15
 
 ### Fixed

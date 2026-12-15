@@ -53,7 +53,7 @@ export function CloudLinkDialog({ open, onClose, onOpenLink, baseUrl, hasDriveKe
               value={openUrl}
               onChange={(e) => setOpenUrl(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && openSrc) {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing && openSrc) {
                   e.preventDefault();
                   onOpenLink(openSrc.url);
                   onClose();
