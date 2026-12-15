@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.48.5] - 2026-12-15
+
+### Changed
+- Long file names in the Files panel are shortened in the middle, keeping the start and the end visible, and re-fitted when the panel is resized. The tooltip and the click-to-expand still show the full name.
+
 ## [1.48.4] - 2026-12-15
 
 ### Changed

@@ -44,6 +44,7 @@ import { useTranslation, type Language } from '../i18n/useTranslation';
 import { LangChoice } from './LangChoice';
 import { CopyButton } from './CopyButton';
 import { ReopenPrompt } from './ReopenPrompt';
+import { MiddleEllipsis } from './MiddleEllipsis';
 
 interface InspectorPanelProps {
   open: boolean;
@@ -556,7 +557,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                           data-testid="file-name"
                           className={`block w-full text-left text-xs font-semibold text-slate-100 ${fullNames.has(m.id) ? 'whitespace-normal break-all' : 'truncate'}`}
                         >
-                          {m.fileName}
+                          {fullNames.has(m.id) ? m.fileName : <MiddleEllipsis text={m.fileName} />}
                         </button>
                         {m.georef && (
                           <div className="text-[10px] text-sky-300/90 font-mono tabular-nums mt-0.5" data-testid="georef-info">
