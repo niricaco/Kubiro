@@ -110,7 +110,7 @@ export async function parsePdfFile(
       onProgress?.(10 + Math.round((80 * (p - 1)) / pages));
       const page = await doc.getPage(p);
       const view = page.getViewport({ scale: 1 });
-      const { done, imageCount } = await extractPdfPage(
+      const { done, imageCount, scales } = await extractPdfPage(
         page as never,
         pdfjs.OPS as never,
         ocg as never,
@@ -268,6 +268,7 @@ export async function parsePdfFile(
         },
       );
       if (remembered && first.model.drawingScale) first.model.drawingScale.userSet = true; // calibrated before: no prompt
+      else if (scales.length > 0 && first.model.drawingScale) first.model.drawingScale.detected = scales; // offered, not applied
       first.model.schema = "PDF"; // the file name carries the page suffix, so the extension-based schema would be the page number
       if (p > 1) first.model.visible = false;
       const warn: string[] = [];

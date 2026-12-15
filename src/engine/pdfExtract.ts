@@ -1,3 +1,4 @@
+import { detectScales, type ScaleCandidate, type ScaleText } from '../utils/scaleDetect';
 import { yieldNow } from '../utils/yieldNow';
 import type { CadEntityInfo, CadFileDiag, CadLayerResult, CadTextItem, CadWorkerResponse } from './cadWorker';
 
@@ -110,7 +111,7 @@ export async function extractPdfPage(
   isGroupVisible: (id: string) => boolean,
   /** The page's /Rotate (degrees, clockwise): the drawing is shown the way a PDF viewer shows it. */
   rotation = 0
-): Promise<{ done: PdfDone; imageCount: number }> {
+): Promise<{ done: PdfDone; imageCount: number; scales: ScaleCandidate[] }> {
   const ol = await page.getOperatorList();
   const layers = new Map<string, Buf>();
   const entities: CadEntityInfo[] = [];
@@ -295,6 +296,7 @@ export async function extractPdfPage(
   // Text
   const tc = await page.getTextContent();
   let textCount = 0;
+  const scaleTexts: ScaleText[] = [];
   for (const it of tc.items as { str?: string; transform?: number[]; height?: number; width?: number }[]) {
     if (!it.str || !it.str.trim() || !it.transform) continue;
     const [a, b, c, dd, e, f] = mulM(pageRot, it.transform as Mat);
@@ -314,6 +316,14 @@ export async function extractPdfPage(
       e: ent,
     });
     textCount++;
+    if (scaleTexts.length < 20000) scaleTexts.push({ str: it.str, x: e, y: f, h: Math.hypot(c, dd) });
+  }
+  // the printed scale, if the page has text that says it (the title block corner is found relative to the text's own extent)
+  let scales: ScaleCandidate[] = [];
+  if (scaleTexts.length > 0) {
+    const minX = Math.min(...scaleTexts.map((i) => i.x)), maxX = Math.max(...scaleTexts.map((i) => i.x));
+    const minY = Math.min(...scaleTexts.map((i) => i.y)), maxY = Math.max(...scaleTexts.map((i) => i.y));
+    scales = detectScales(scaleTexts.map((i) => ({ ...i, x: i.x - minX, y: i.y - minY })), maxX - minX, maxY - minY);
   }
 
   const out: CadLayerResult[] = [];
@@ -330,5 +340,6 @@ export async function extractPdfPage(
   return {
     done: { type: 'done', layers: out, entities, insUnits: PDF_POINT_UNITS, entityCount: entities.length, skipped: {}, truncated, diag },
     imageCount,
+    scales,
   };
 }

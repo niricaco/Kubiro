@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.53.0] - 2026-12-15
+
+### Added
+- PDF drawing scale is read from the sheet itself: on every PDF page the text is searched for "M1:100", "1:50", "SCALE / LÉPTÉK / MÉRETARÁNY : 1:100" and similar (a scale label next to the number, standard scales, and the bottom strip and title block corner count most). The scale block opens with the best one in the field; one Enter (or Set) confirms it, nothing is applied by itself. If several scales are written (detail views), they are offered as buttons. Calibrating by measuring still overrides it, and a scale confirmed once is remembered for that file.
+
 ## [1.52.7] - 2026-12-15
 
 ### Fixed

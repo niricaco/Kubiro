@@ -16,6 +16,8 @@ interface Props {
   onOpenAsDocument?: () => void;
   /** Changes on each measurement that should open this block with the measured length ready to confirm. */
   focusKey?: number;
+  /** Scales found in the sheet's text, best first: shown for confirmation, never applied on their own. */
+  detected?: { ratio: number; labelled: boolean; count: number }[];
 }
 
 const STANDARD_SCALES = [1, 2, 5, 10, 20, 25, 50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750, 1000, 1250, 1500, 2000, 2500, 5000, 10000];
@@ -30,17 +32,26 @@ export function formatScaleRatio(r: number): string {
 const METRES_PER_UNIT: Record<UnitSystem, number> = { m: 1, cm: 0.01, mm: 0.001, ft: 0.3048, in: 0.0254 };
 
 /** Scale of a PDF drawing: type a ratio (1:50) or calibrate from a measured known distance. */
-export const ScaleControl: React.FC<Props> = ({ ratio, lastMeasured, unit, onApply, onOpenAsDocument, focusKey }) => {
+export const ScaleControl: React.FC<Props> = ({ ratio, lastMeasured, unit, onApply, onOpenAsDocument, focusKey, detected }) => {
   const { t } = useTranslation();
-  const [value, setValue] = useState(() => formatScaleRatio(ratio));
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+  const best = detected && detected.length > 0 ? detected[0].ratio : null;
+  const [value, setValue] = useState(() => formatScaleRatio(best ?? ratio));
   // the field follows the scale whenever it changes (typed, calibrated or set)
   useEffect(() => {
-    setValue(formatScaleRatio(ratio));
+    setValue(formatScaleRatio(detected && detected.length > 0 ? detected[0].ratio : ratio));
   }, [ratio]);
+  // a scale read from the sheet: the block opens with it in the field, one Enter (or the button) confirms it
+  const detectedKey = detected?.map((d) => d.ratio).join(',') ?? '';
+  useEffect(() => {
+    if (!detectedKey) return;
+    if (detailsRef.current) detailsRef.current.open = true;
+    setValue(formatScaleRatio(Number(detectedKey.split(',')[0])));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detectedKey]);
   const [actual, setActual] = useState('');
   const unitLabel = unit;
   const toMetres = (v: number) => v * METRES_PER_UNIT[unit];
-  const detailsRef = useRef<HTMLDetailsElement>(null);
   const actualRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!focusKey || lastMeasured === null) return;
@@ -85,9 +96,30 @@ export const ScaleControl: React.FC<Props> = ({ ratio, lastMeasured, unit, onApp
           <ChevronRight className="w-3 h-3 text-slate-400 transition-transform group-open:rotate-90" />
           {t.pdfScale.title}
         </span>
-        <span className="font-mono font-normal text-slate-400">1:{formatScaleRatio(ratio)}</span>
+        <span className="font-mono font-normal text-slate-400">
+          {best !== null && <span className="text-sky-300 mr-1">{t.pdfScale.detected} 1:{formatScaleRatio(best)}</span>}
+          1:{formatScaleRatio(ratio)}
+        </span>
       </summary>
       <div className="mt-2 space-y-2">
+      {detected && detected.length > 0 && (
+        <div className="space-y-1" data-testid="scale-detected">
+          <div className="text-[10px] text-sky-300 leading-snug">{detected.length === 1 ? t.pdfScale.detectedOne : t.pdfScale.detectedMany}</div>
+          <div className="flex flex-wrap gap-1">
+            {detected.map((d) => (
+              <button
+                key={d.ratio}
+                type="button"
+                className={`px-1.5 py-0.5 rounded border text-[11px] font-mono ${parse(value) === d.ratio ? 'border-sky-400 bg-sky-500/20 text-sky-100' : 'border-white/15 text-slate-300 hover:bg-white/10'}`}
+                title={d.labelled ? t.pdfScale.detectedLabelled : undefined}
+                onClick={() => setValue(String(d.ratio))}
+              >
+                1:{d.ratio}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="flex items-center gap-1.5 text-xs text-slate-300">
         <span>1 :</span>
         <input aria-label={t.pdfScale.ratio} className={inputCls} value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={enterPresses(applyRatio)} />
