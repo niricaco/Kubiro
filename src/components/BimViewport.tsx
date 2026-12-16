@@ -1064,6 +1064,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       // diagnostics/tests: camera-to-target distance
       renderer.domElement.dataset.camDist = camera.position.distanceTo(controls.target).toFixed(5);
       renderer.domElement.dataset.camHeight = camera.position.y.toFixed(5);
+      renderer.domElement.dataset.camPos = camera.position.toArray().map((v) => v.toFixed(4)).join(",");
     };
     function updateProjectedLabels() {
       const s = stateRef.current;
@@ -2626,8 +2627,14 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       if (hit) {
         const depth = hit.point.clone().sub(camera.position).dot(fwd);
         if (depth > 1e-4 && Number.isFinite(depth)) lastHitDepth = depth;
-        if (depth > 1e-4 && Number.isFinite(depth) && (depth < dist * 0.8 || depth > dist * 1.25)) {
-          controls.target.copy(camera.position).addScaledVector(fwd, depth);
+        if (depth > 1e-4 && Number.isFinite(depth)) {
+          const zoomingIn = me.deltaY < 0;
+          // Zooming in: never put the target nearer than 2 x minDistance, or the controls clamp the camera back out
+          // (zoom "jumps back" next to a surface). Zooming out: only ever push the target farther (no crawling).
+          const want = zoomingIn ? Math.max(depth, controls.minDistance * 2) : depth;
+          if ((zoomingIn && (want < dist * 0.8 || want > dist * 1.25)) || (!zoomingIn && want > dist * 1.25)) {
+            controls.target.copy(camera.position).addScaledVector(fwd, want);
+          }
         }
         return true;
       }

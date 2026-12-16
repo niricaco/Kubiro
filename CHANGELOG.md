@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.65.3] - 2026-12-17
+
+### Fixed
+- Wheel zoom toward the cursor next to a surface: zooming in started and then jumped back out, and zooming out crawled. The zoom pivot is no longer put nearer than twice the minimum distance (the controls clamped the camera back out), and zooming out only ever moves the pivot farther.
+
 ## [1.65.2] - 2026-12-16
 
 ### Changed

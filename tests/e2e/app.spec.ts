@@ -2561,3 +2561,25 @@ test("module API: pick snaps to model edges and midpoints, raycast finds the mod
   expect(r.miss).toBeNull();
   expect(r.short).toBeNull();
 });
+
+test("wheel zoom in over a model never jumps back out", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/storeys.ifc");
+  await expect(page.getByText("storeys.ifc").first()).toBeVisible({ timeout: 30_000 });
+  await fitView(page);
+  const [x, y] = await at(page, 520, 380);
+  await page.mouse.move(x, y);
+  const pos = () => page.evaluate(() => document.querySelector("canvas")!.dataset.camPos!.split(",").map(Number));
+  const p0 = await pos();
+  // the camera moves along its zoom path: the distance travelled from the start never shrinks (no jumping back)
+  let prev = 0;
+  for (let i = 0; i < 40; i++) {
+    await page.mouse.wheel(0, -150);
+    await page.waitForTimeout(80);
+    const p = await pos();
+    const d = Math.hypot(p[0] - p0[0], p[1] - p0[1], p[2] - p0[2]);
+    expect(d, `step ${i}`).toBeGreaterThanOrEqual(prev - 0.02);
+    prev = d;
+  }
+  expect(prev).toBeGreaterThan(0.5);
+});
