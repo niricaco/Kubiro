@@ -138,7 +138,8 @@ function apply(m: Mat, x: number, y: number, z0: number): Vec3 {
 
 /** Object coordinate system (arbitrary axis algorithm) for entities with an extrusion direction. */
 function ocsMatrix(n?: Vec3): Mat {
-  if (!n || (Math.abs(n.x) < 1e-9 && Math.abs(n.y) < 1e-9 && Math.abs(n.z - 1) < 1e-9)) return ident();
+  // A zero extrusion vector (seen in some files) means "not set", not "collapse everything to the origin"
+  if (!n || Math.hypot(n.x, n.y, n.z) < 1e-9 || (Math.abs(n.x) < 1e-9 && Math.abs(n.y) < 1e-9 && Math.abs(n.z - 1) < 1e-9)) return ident();
   const len = Math.hypot(n.x, n.y, n.z) || 1;
   const nx = n.x / len;
   const ny = n.y / len;

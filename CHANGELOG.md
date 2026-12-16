@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.57.4] - 2026-12-16
+
+### Fixed
+- DWG: entities whose extrusion direction is stored as a zero vector (as in the road/axis layers of some underlays) collapsed to the drawing origin, which looked like a far-away stray group of thousands of points. A zero vector now means "not set" (plain XY plane). Checked on the real file: no vertex is left near the origin and the top view matches the PDF.
+
 ## [1.57.3] - 2026-12-16
 
 ### Fixed
