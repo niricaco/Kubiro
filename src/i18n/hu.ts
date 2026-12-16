@@ -413,7 +413,7 @@ export const hu = {
     intro: 'A Kubiro Viewer ingyenes marad. Ezek a modulok épülnek rá.',
     soon: 'Hamarosan',
     cloud: { name: 'Kubiro Cloud', desc: 'Megosztás, csapatmunka és riportok projektekhez és csapatokhoz.' },
-    sprinkler: { name: 'Kubiro Sprinkler', desc: 'Tűzoltó sprinklertervezés és hidraulikai méretezés a 3D modellen.' },
+    sprinkler: { name: 'Kubiro Sprinkler', desc: 'Sprinklerrendszer-tervezés és hidraulikai méretezés a 3D modellen.' },
     stock: { name: 'Kubiro Stock', desc: 'Raktár- és készletkezelés anyagokhoz és alkatrészekhez.' },
     close: 'Bezárás',
   },

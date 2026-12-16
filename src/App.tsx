@@ -10,7 +10,7 @@ import { viewerToFile } from './utils/coords';
 import { decodeSharedView, encodeSharedView, type SharedView } from './utils/viewLink';
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Box, Camera, Cloud, Table2, MapPin, FilePlus2, Grid3x3, Keyboard, PanelLeftOpen, Square, WifiOff, X } from 'lucide-react';
+import { Blocks, Box, Camera, Cloud, Table2, MapPin, FilePlus2, Grid3x3, Keyboard, PanelLeftOpen, Square, WifiOff, X } from 'lucide-react';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { BimViewport, CameraCommand, formatDistance } from './components/BimViewport';
 import { BottomDock } from './components/BottomDock';
@@ -2299,7 +2299,9 @@ export default function App() {
         </a>
 
         {/* Zone 2: Clean Single-Line Nav Links */}
-        <nav className="hidden md:flex items-center gap-3 lg:gap-6 text-xs font-medium text-slate-300">
+        {/* the side panel's own tabs, repeated here on wide screens only (below 1280 px they would push the buttons on the
+            right off screen); it shrinks and scrolls sideways rather than overflow */}
+        <nav className="hidden xl:flex min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden items-center gap-3 lg:gap-6 text-xs font-medium text-slate-300">
           <button
             onClick={() => openInspectorTab('models')}
             className={`hover:text-white transition-colors whitespace-nowrap shrink-0 ${
@@ -2340,23 +2342,10 @@ export default function App() {
           >
             {t.nav.measure}
           </button>
-          <button
-            onClick={() => setHelpOpen(true)}
-            className="hover:text-white transition-colors whitespace-nowrap shrink-0"
-          >
-            {t.nav.help}
-          </button>
-          <button
-            onClick={() => setModulesOpen(true)}
-            className="hover:text-white transition-colors whitespace-nowrap shrink-0"
-            data-testid="nav-modules"
-          >
-            {t.nav.modules}
-          </button>
         </nav>
 
-        {/* Zone 3: Language Toggle, Primary Action & PWA Install */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Zone 3: Language Toggle, Primary Action & PWA Install (scrolls sideways on a phone instead of running off screen) */}
+        <div className="flex items-center gap-2 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <button
             onClick={toggleLang}
             className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-xs font-semibold text-slate-200 transition-colors uppercase tracking-wider shrink-0"
@@ -2454,13 +2443,33 @@ export default function App() {
             {t.docs.headerButton}
             {docs.length > 0 ? ` ${docs.length}` : ''}
           </button>
+          <button
+            onClick={() => setHelpOpen(true)}
+            className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-xs font-semibold text-slate-200 transition-colors shrink-0 flex items-center gap-1.5"
+            title={t.nav.help}
+            aria-label={t.nav.help}
+            data-testid="nav-help"
+          >
+            <Keyboard className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => setModulesOpen(true)}
+            className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-xs font-semibold text-slate-200 transition-colors shrink-0 flex items-center gap-1.5"
+            title={t.nav.modules}
+            aria-label={t.nav.modules}
+            data-testid="nav-modules"
+          >
+            <Blocks className="w-3.5 h-3.5" />
+          </button>
           <PWAInstallButton />
           <button
             onClick={() => void openFilePicker()}
+            title={t.nav.openIfc}
+            aria-label={t.nav.openIfc}
             className="px-3.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
           >
             <FilePlus2 className="w-3.5 h-3.5" />
-            <span>{t.nav.openIfc}</span>
+            <span className="hidden lg:inline">{t.nav.openIfc}</span>
           </button>
         </div>
       </header>

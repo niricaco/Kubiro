@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.59.1] - 2026-12-16
+
+### Fixed
+- Header on a tablet or a narrow window: the buttons on the right (Open Model, Docs, ...) no longer run off screen. Controls and Modules are now icon buttons next to Docs, so they are always reachable; the repeated side-panel tabs (Files, Layers, ...) show in the header only on wide screens (1280 px and up), and on a phone the button row scrolls sideways. Below 1024 px the Open Model button shows its icon only.
+- Modules panel: a water-drop icon for Kubiro Sprinkler, dialog role for screen readers, and clearer Hungarian wording.
+
 ## [1.59.0] - 2026-12-16
 
 ### Added

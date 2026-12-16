@@ -1,5 +1,5 @@
 import React from 'react';
-import { Layers, Sprout, Warehouse, Cloud, X } from 'lucide-react';
+import { Layers, Droplets, Warehouse, Cloud, X } from 'lucide-react';
 import { useTranslation } from '../i18n/useTranslation';
 import { useBackdropDismiss } from '../hooks/useBackdropDismiss';
 
@@ -13,7 +13,7 @@ export const ModulesDialog: React.FC<Props> = ({ onClose }) => {
   const backdrop = useBackdropDismiss(onClose);
   const items = [
     { key: 'cloud', icon: Cloud, ...t.modules.cloud },
-    { key: 'sprinkler', icon: Sprout, ...t.modules.sprinkler },
+    { key: 'sprinkler', icon: Droplets, ...t.modules.sprinkler },
     { key: 'stock', icon: Warehouse, ...t.modules.stock },
   ];
   return (
@@ -21,6 +21,9 @@ export const ModulesDialog: React.FC<Props> = ({ onClose }) => {
       <div
         className="w-full max-w-lg rounded-xl bg-[#141922] border border-white/10 p-6 space-y-4 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t.modules.title}
         data-testid="modules-dialog"
       >
         <div className="flex items-center justify-between">
