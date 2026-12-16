@@ -2441,7 +2441,17 @@ test("a module installed from a file gets a panel, picks on the model and surviv
       }});
     }`;
   await page.getByTestId("nav-modules").click();
+  // a declined confirmation installs nothing; an accepted one installs and starts the module
+  page.once("dialog", (d) => void d.dismiss());
   await page.getByTestId("module-file-input").setInputFiles({ name: "probe.js", mimeType: "text/javascript", buffer: Buffer.from(code) });
+  await expect(page.getByTestId("installed-modules")).toContainText("No module installed");
+  let asked = "";
+  page.once("dialog", (d) => {
+    asked = d.message();
+    void d.accept();
+  });
+  await page.getByTestId("module-file-input").setInputFiles({ name: "probe.js", mimeType: "text/javascript", buffer: Buffer.from(code) });
+  expect(asked).toContain("probe.js");
   await expect(page.getByTestId("installed-modules").getByText("Running")).toBeVisible();
   await page.keyboard.press("Escape");
   await page.mouse.click(5, 5);
@@ -2459,4 +2469,8 @@ test("a module installed from a file gets a panel, picks on the model and surviv
   expect((res.models as { fileName: string }[])[0]!.fileName).toBe("red-box.glb");
   await page.reload();
   await expect(page.getByTestId("module-panel-p")).toBeVisible({ timeout: 20_000 });
+  // ?safe starts without installed modules
+  await page.goto("/?safe");
+  await page.waitForTimeout(3000);
+  await expect(page.getByTestId("module-panel-p")).toHaveCount(0);
 });

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.61.1] - 2026-12-16
+
+### Security
+- Installing a module from a file now asks for confirmation first, naming the file and saying that it is program code that runs with the app's access; a declined confirmation installs and runs nothing. The warning under the button is shown more clearly.
+- Safe start: `?safe` at the end of Kubiro's address starts it without any installed module, so a module that breaks the app can be switched off or removed (described in docs/modules.md and in the warning).
+
 ## [1.61.0] - 2026-12-16
 
 ### Added

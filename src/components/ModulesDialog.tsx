@@ -21,6 +21,11 @@ const InstalledModules: React.FC<{ manager: ExtensionManager }> = ({ manager }) 
   useEffect(refresh, [manager, status]);
   const onFile = async (f: File | undefined) => {
     if (!f) return;
+    // the file is program code: it runs as soon as it is read, so the user confirms by name first
+    if (!window.confirm(t.modules.installConfirm.replace('{file}', f.name))) {
+      if (fileRef.current) fileRef.current.value = '';
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -71,7 +76,7 @@ const InstalledModules: React.FC<{ manager: ExtensionManager }> = ({ manager }) 
         <Upload className="w-3.5 h-3.5" />
         {t.modules.install}
       </button>
-      <p className="text-[11px] text-slate-500">{t.modules.installWarning}</p>
+      <p className="text-[11px] text-amber-300/90">{t.modules.installWarning}</p>
       {error && <p className="text-xs text-red-400">{error}</p>}
     </div>
   );

@@ -1526,6 +1526,8 @@ export default function App() {
   }, [extensions]);
   useEffect(() => {
     // the viewport fills its hooks in its first effect; start the modules right after
+    // ?safe in the address starts Kubiro without any installed module (a module that breaks the app can then be removed)
+    if (new URLSearchParams(window.location.search).has('safe')) return;
     const id = window.setTimeout(() => void extensions.startAll(), 0);
     return () => window.clearTimeout(id);
   }, [extensions]);
