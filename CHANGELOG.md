@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.57.2] - 2026-12-16
+
+### Fixed
+- iPhone and iPad: .ifc, .dwg and other CAD files were greyed out in the Open file picker, because iOS disables every file type it does not know when the input has a type filter. On iOS/iPadOS the filter is now left off for the open, PDF and BCF pickers (desktop keeps it); unsupported files are still turned down with a message after the pick.
+
 ## [1.57.1] - 2026-12-15
 
 ### Added

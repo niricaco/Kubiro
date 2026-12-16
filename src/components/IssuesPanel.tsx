@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Camera, Download, Trash2, Upload } from 'lucide-react';
+import { fileAccept } from '../utils/platform';
 import { useTranslation } from '../i18n/useTranslation';
 import { BCF_PRIORITIES, BCF_STATUSES, type BcfTopic, type BcfVersion, type BcfViewpointData } from '../engine/bcf';
 
@@ -141,7 +142,7 @@ export const IssuesPanel: React.FC<Props> = ({
         <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
           ref={fileRef}
           type="file"
-          accept=".bcf,.bcfzip,.zip"
+          accept={fileAccept(".bcf,.bcfzip,.zip")}
           className="hidden"
           data-testid="bcf-file-input"
           onChange={(e) => {

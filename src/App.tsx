@@ -39,6 +39,7 @@ import { buildQuantityRows, CSV_FORMAT_EN, CSV_FORMAT_HU, quantityCsv } from './
 import { classifyPdf, pdfTitle, parsePdfFile } from './engine/pdfParser';
 import { IssuesPanel, type IssueForm } from './components/IssuesPanel';
 import { deliverFile } from './utils/exportFile';
+import { fileAccept } from './utils/platform';
 import { AnnotationLayer, type MarkupBcf } from './components/AnnotationLayer';
 import type { AnnotationApi } from './utils/annotations';
 import { buildBcfZip, newGuid, parseBcfZip, type BcfComponent, type BcfTopic, type BcfVersion, type BcfViewpointData, type V3 } from './engine/bcf';
@@ -2244,7 +2245,7 @@ export default function App() {
         <input
           ref={docInputRef}
           type="file"
-          accept=".pdf,application/pdf"
+          accept={fileAccept(".pdf,application/pdf")}
           multiple
           className="hidden"
           data-testid="doc-file-input"
@@ -2259,7 +2260,7 @@ export default function App() {
       <input
         ref={fileInputRef}
         type="file"
-        accept=".ifc,.gltf,.glb,.obj,.stl,.fbx,.3mf,.dae,.ply,.3ds,.wrl,.vrml,.svg,.las,.laz,.xyz,.pts,.pcd,.skp,.pdf,.stp,.step,.igs,.iges,.brep,.dwg,.dxf,.nwd,.nwc,.rvt"
+        accept={fileAccept(".ifc,.gltf,.glb,.obj,.stl,.fbx,.3mf,.dae,.ply,.3ds,.wrl,.vrml,.svg,.las,.laz,.xyz,.pts,.pcd,.skp,.pdf,.stp,.step,.igs,.iges,.brep,.dwg,.dxf,.nwd,.nwc,.rvt")}
         multiple
         className="hidden"
         onChange={(e) => {
