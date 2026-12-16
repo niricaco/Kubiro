@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.57.3] - 2026-12-16
+
+### Fixed
+- DWG with bound external references (underlays) fell apart: an xref block inserted with a unit-conversion scale such as 0.001, although its coordinates already sit in the drawing's own system, was shrunk a thousandfold into a far-away "stray" group. When the content lines up with the other underlays only without that scale, the scale is now ignored (listed in the file diagnostics as `unitScaleIgnored`).
+
 ## [1.57.2] - 2026-12-16
 
 ### Fixed

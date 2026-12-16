@@ -5,6 +5,7 @@
 import { Dwg_File_Type, LibreDwg } from '@mlightcad/libredwg-web';
 import type { DwgDatabase, DwgEntity } from '@mlightcad/libredwg-web';
 import { cleanCadText } from './cadTextClean';
+import { fixUnitScaledInserts } from './cadUnitFix';
 
 export interface CadWorkerRequest {
   buffer: ArrayBuffer;
@@ -65,6 +66,8 @@ export interface CadFileDiag {
   /** Line segments produced per entity type (after block expansion). */
   segmentsByType: Record<string, number>;
   insertCount: number;
+  /** Block INSERTs whose unit-conversion scale was ignored (content already in host coordinates). */
+  unitScaleIgnored?: string[];
   blockCount: number;
   blockEntityTotal: number;
   paperSpaceEntities: number;
@@ -841,6 +844,7 @@ async function convert(req: CadWorkerRequest) {
   };
 
   const modelEntities = db.entities ?? [];
+  const unitFixes = fixUnitScaledInserts(modelEntities as unknown as Record<string, unknown>[], blocks as unknown as Map<string, Record<string, unknown>[]>);
   const typeCounts: Record<string, number> = {};
   for (const e of modelEntities) {
     entityCount++;
@@ -895,6 +899,7 @@ async function convert(req: CadWorkerRequest) {
     layerCount: layerInfo.size,
     hiddenLayerCount: Array.from(layerInfo.values()).filter((l) => l.hidden).length,
     textItems: textCount,
+    unitScaleIgnored: unitFixes.length ? unitFixes : undefined,
     pointCount: pointList.length,
     header: {
       insUnits: header?.INSUNITS as number | undefined,
