@@ -35,7 +35,8 @@ jobs:
             os: windows-latest
             cmd: npm run dist:win
           - label: macOS
-            os: macos-latest
+            # Intel runner: the Apple Silicon pool is often out of capacity; it builds both .dmg files.
+            os: macos-15-intel
             cmd: npm run dist:mac
           - label: Linux
             os: ubuntu-latest

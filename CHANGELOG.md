@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.65.1] - 2026-12-16
+
+### Fixed
+- Desktop build: the macOS installers are built on GitHub's Intel macOS runner, because jobs for the Apple Silicon runners were cancelled for lack of capacity. Both `.dmg` files (Apple Silicon and Intel) are still produced, ad-hoc signed and without the hardened runtime (which needs notarization and would stop the app from starting).
+
 ## [1.65.0] - 2026-12-16
 
 ### Added
