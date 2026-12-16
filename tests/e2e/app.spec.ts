@@ -2416,3 +2416,47 @@ test("flatten to 2D can be switched on and off for a loaded model", async ({ pag
   await btn.click();
   await expect(btn).toHaveAttribute("aria-pressed", "false");
 });
+
+test("a module installed from a file gets a panel, picks on the model and survives a reload", async ({ page }) => {
+  await page.setInputFiles("input[type=file] >> nth=0", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
+  const code = `
+    export const manifest = { id: "e2e-probe", name: "E2E probe", version: "0.0.1", apiVersion: 1 };
+    export function activate(host) {
+      const T = host.three;
+      const marker = new T.Mesh(new T.SphereGeometry(0.01), new T.MeshBasicMaterial());
+      host.viewport.addObject(marker);
+      host.commands.register({ name: "e2e-probe.ping", description: "echo", run: (a) => ({ pong: a.n, models: host.models.list().length }) });
+      host.ui.addPanel({ id: "p", title: "Probe panel", mount(el) {
+        const b = document.createElement("button");
+        b.textContent = "pick centre";
+        const out = document.createElement("div");
+        out.setAttribute("data-testid", "probe-out");
+        b.onclick = () => {
+          const r = host.viewport.canvas().getBoundingClientRect();
+          const hit = host.viewport.pick(r.left + r.width / 2, r.top + r.height / 2);
+          out.textContent = hit ? "hit " + (hit.normal ? "normal " : "") + host.models.list().length : "miss";
+        };
+        el.append(b, out);
+      }});
+    }`;
+  await page.getByTestId("nav-modules").click();
+  await page.getByTestId("module-file-input").setInputFiles({ name: "probe.js", mimeType: "text/javascript", buffer: Buffer.from(code) });
+  await expect(page.getByTestId("installed-modules").getByText("Running")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.mouse.click(5, 5);
+  const panel = page.getByTestId("module-panel-p");
+  await expect(panel).toBeVisible();
+  await panel.getByRole("button", { name: "pick centre" }).click();
+  await expect(page.getByTestId("probe-out")).toHaveText("hit normal 1");
+  // scripting: the module's command and Kubiro's own are reachable on window.kubiro
+  const res = await page.evaluate(async () => {
+    const k = (window as unknown as { kubiro: { run: (n: string, a?: object) => Promise<unknown>; commands: () => { name: string }[] } }).kubiro;
+    return { ping: await k.run("e2e-probe.ping", { n: 7 }), names: k.commands().map((c) => c.name), models: await k.run("kubiro.models") };
+  });
+  expect(res.ping).toEqual({ pong: 7, models: 1 });
+  expect(res.names).toContain("kubiro.pick");
+  expect((res.models as { fileName: string }[])[0]!.fileName).toBe("red-box.glb");
+  await page.reload();
+  await expect(page.getByTestId("module-panel-p")).toBeVisible({ timeout: 20_000 });
+});

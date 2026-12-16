@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Peter Kubis (github.com/niricaco)
+//
+// The Kubiro extension API: the types a module loaded at run time sees. This one file is licensed under the MIT
+// license (not the AGPL of the rest of Kubiro), so modules can be written against it under any license.
+// It is deliberately generic and format-agnostic: everything a module gets works the same for every file format.
+
+/** Raised when the API changes in a way that old modules cannot follow. */
+export const KUBIRO_EXTENSION_API_VERSION = 1;
+
+/** Viewer coordinates: metres, Y up (x, y, z) = (file x, file z, -file y). */
+export type Vec3 = [number, number, number];
+
+export interface PickResult {
+  /** Point on the model under the cursor (snapped to a vertex / line end when `snapped`). */
+  point: Vec3;
+  /** Normal of the picked face (unit vector, viewer space); null for lines and points. */
+  normal: Vec3 | null;
+  snapped: boolean;
+  /** Picked element (`modelId:id`), when known. */
+  elementId: string | null;
+  modelId: string | null;
+}
+
+export interface PropertyInfo {
+  set: string;
+  name: string;
+  value: string;
+}
+
+export interface ElementInfo {
+  id: string;
+  modelId: string;
+  /** Category / layer key (IFC class, DWG layer, mesh group, ...). */
+  type: string;
+  name: string;
+  storey: string;
+  box: { min: Vec3; max: Vec3 };
+  properties: PropertyInfo[];
+}
+
+export interface ModelInfo {
+  id: string;
+  fileName: string;
+  visible: boolean;
+  elementCount: number;
+  box: { min: Vec3; max: Vec3 } | null;
+  storeys: { name: string; elevation: number }[];
+}
+
+export interface CameraInfo {
+  position: Vec3;
+  target: Vec3;
+  /** Unit viewing direction. */
+  direction: Vec3;
+}
+
+export interface ViewportApi {
+  /** Model point under the screen position (client pixels), with vertex/line snapping unless `snap` is false. */
+  pick(clientX: number, clientY: number, opts?: { snap?: boolean }): PickResult | null;
+  /** Viewer position -> pixels inside the viewport element; null when behind the camera. */
+  project(p: Vec3): { x: number; y: number } | null;
+  /** The ray under a screen position (client pixels), for intersecting the module's own planes. */
+  ray(clientX: number, clientY: number): { origin: Vec3; direction: Vec3 } | null;
+  /** Adds a three.js object (made with `host.three`) to the scene; returns a function that removes it. */
+  addObject(object: unknown): () => void;
+  requestRender(): void;
+  /** The WebGL canvas, for the module's own pointermove / hover handling. */
+  canvas(): HTMLCanvasElement | null;
+  /**
+   * Called for every pointerdown on the viewport before the viewer sees it; return true to take the gesture
+   * (navigation stays off until `release`). One interceptor per module.
+   */
+  setPointerInterceptor(fn: ((e: PointerEvent) => boolean) | null): void;
+  release(): void;
+  /** Called after every rendered frame; returns an unsubscribe function. */
+  onFrame(cb: () => void): () => void;
+  camera(): CameraInfo | null;
+}
+
+export interface PanelSpec {
+  id: string;
+  title: string;
+  /** Builds the panel into an empty element; may return a cleanup function. */
+  mount(el: HTMLElement): void | (() => void);
+}
+
+export interface UiApi {
+  /** Floating panel over the viewport. Returns a function that removes it. */
+  addPanel(spec: PanelSpec): () => void;
+  /**
+   * Keyboard handler that runs before Kubiro's own shortcuts (not while a text field has focus).
+   * Return true when the key was used: Kubiro then ignores it.
+   */
+  addKeyHandler(fn: (e: KeyboardEvent) => boolean): () => void;
+  notify(message: string, kind?: 'info' | 'error'): void;
+  /** Saves a file through the browser (download) or the desktop save dialog. */
+  saveFile(name: string, data: Blob | string, mime?: string): void;
+}
+
+export interface StorageApi {
+  get<T>(key: string): Promise<T | undefined>;
+  set(key: string, value: unknown): Promise<void>;
+  del(key: string): Promise<void>;
+}
+
+export interface ModelsApi {
+  list(): ModelInfo[];
+  element(id: string): ElementInfo | null;
+  /** Called when models are opened, closed or shown/hidden. */
+  onChange(cb: () => void): () => void;
+}
+
+/**
+ * A scriptable command: JSON-serialisable arguments in, JSON-serialisable result out. Every module action that a user
+ * can do in its panel should also be a command, so scripts and AI agents can drive it (window.kubiro.run).
+ */
+export interface CommandSpec {
+  /** "<module id>.<verb>", e.g. "kubiro-sprinkler.addPipe". Module commands must start with the module id. */
+  name: string;
+  description: string;
+  /** JSON Schema of the arguments object (optional, shown by window.kubiro.commands()). */
+  params?: Record<string, unknown>;
+  run(args: Record<string, unknown>): unknown | Promise<unknown>;
+}
+
+export interface CommandInfo {
+  name: string;
+  description: string;
+  params?: Record<string, unknown>;
+}
+
+export interface CommandsApi {
+  register(spec: CommandSpec): () => void;
+  /** Runs any command (Kubiro's own "kubiro.*" ones or another module's). */
+  run(name: string, args?: Record<string, unknown>): Promise<unknown>;
+  list(): CommandInfo[];
+}
+
+/** What Kubiro puts on `window.kubiro` for scripts, browser automation and AI agents. */
+export interface KubiroScripting {
+  appVersion: string;
+  apiVersion: number;
+  commands(): CommandInfo[];
+  run(name: string, args?: Record<string, unknown>): Promise<unknown>;
+}
+
+export interface ExtensionHost {
+  apiVersion: number;
+  appVersion: string;
+  language: string;
+  /** The three.js namespace Kubiro renders with; build scene objects from this, never from a second copy. */
+  three: unknown;
+  viewport: ViewportApi;
+  models: ModelsApi;
+  ui: UiApi;
+  /** Storage private to this module (IndexedDB, kept between visits). */
+  storage: StorageApi;
+  commands: CommandsApi;
+}
+
+export interface ExtensionManifest {
+  /** Stable id, e.g. "kubiro-sprinkler". */
+  id: string;
+  name: string;
+  version: string;
+  /** Lowest API version the module needs. */
+  apiVersion?: number;
+}
+
+/** What a module file (an ES module) must export. */
+export interface ExtensionModule {
+  manifest: ExtensionManifest;
+  activate(host: ExtensionHost): void | (() => void) | Promise<void | (() => void)>;
+}

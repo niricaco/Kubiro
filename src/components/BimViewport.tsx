@@ -34,6 +34,7 @@ import {
 } from '../types/bim';
 import { yieldNow } from '../utils/yieldNow';
 import type { AnnotationApi } from '../utils/annotations';
+import type { HostViewport } from '../extensions/host';
 
 export interface CameraCommand {
   type: CameraPreset | 'focus-box' | 'focus-point' | 'focus-measurement' | 'viewpoint' | 'view-dir';
@@ -106,6 +107,8 @@ interface BimViewportProps {
   pngGetterRef?: React.MutableRefObject<(() => string | null) | null>;
   /** Filled by the viewport: projection, picking and frame hooks for the markup layer. */
   annotationApiRef?: React.MutableRefObject<AnnotationApi | null>;
+  /** Filled by the viewport: the generic hooks run-time modules use (see src/extensions/api.ts). */
+  extensionViewportRef?: React.MutableRefObject<HostViewport | null>;
   cameraStateGetterRef?: React.MutableRefObject<(() => { position: [number, number, number]; target: [number, number, number] }) | null>;
   measurements: MeasurementRecord[];
   showMeasureLabels: boolean;
@@ -357,6 +360,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   snapshotGetterRef,
   pngGetterRef,
   annotationApiRef,
+  extensionViewportRef,
   onToggleMeasure,
   measurements,
   showMeasureLabels,
@@ -2844,8 +2848,12 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     };
     // Markup layer: it asks to take a gesture before anything else in the viewer sees it.
     let annotIntercept: ((e: PointerEvent) => boolean) | null = null;
+    // Run-time modules (src/extensions): one pointer interceptor each, asked after the markup layer.
+    const extIntercepts = new Set<(e: PointerEvent) => boolean>();
     const onAnnotDown = (e: PointerEvent) => {
-      if (!annotIntercept || !annotIntercept(e)) return;
+      let taken = !!annotIntercept && annotIntercept(e);
+      if (!taken) for (const fn of extIntercepts) if (fn(e)) { taken = true; break; }
+      if (!taken) return;
       controls.enabled = false;
       suppressNextUp = true;
       e.stopImmediatePropagation();
@@ -2899,6 +2907,77 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         rect: () => renderer.domElement.getBoundingClientRect(),
       };
     }
+    if (extensionViewportRef) {
+      const extRay = new THREE.Raycaster();
+      const toNdc = (clientX: number, clientY: number) => {
+        const rect = renderer.domElement.getBoundingClientRect();
+        return new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+      };
+      const v3 = (v: THREE.Vector3): [number, number, number] => [v.x, v.y, v.z];
+      extensionViewportRef.current = {
+        pick: (clientX, clientY, opts) => {
+          const snap = opts?.snap !== false;
+          const res = raycastWithSnap(clientX, clientY, snap);
+          if (!res) return null;
+          let normal = res.normal ?? null;
+          const hit = res.hit;
+          if (!normal && hit.face && hit.object instanceof THREE.Mesh) {
+            if (hit.object instanceof THREE.BatchedMesh && typeof hit.batchId === 'number') {
+              hit.object.getMatrixAt(hit.batchId, _instMat);
+              _instMat.premultiply(hit.object.matrixWorld);
+            } else _instMat.copy(hit.object.matrixWorld);
+            normal = hit.face.normal.clone().transformDirection(_instMat);
+          }
+          // a face seen from behind: turn the normal towards the camera
+          if (normal && normal.dot(camera.position.clone().sub(res.point)) < 0) normal = normal.clone().negate();
+          return {
+            point: v3(res.point),
+            normal: normal ? v3(normal.clone().normalize()) : null,
+            snapped: res.snapped,
+            elementId: res.element?.id ?? null,
+            modelId: res.element?.modelId ?? null,
+          };
+        },
+        project: (p) => {
+          const v = new THREE.Vector3(p[0], p[1], p[2]).project(camera);
+          if (!(v.z > -1 && v.z < 1)) return null;
+          const rect = renderer.domElement.getBoundingClientRect();
+          return { x: ((v.x + 1) / 2) * rect.width, y: ((1 - v.y) / 2) * rect.height };
+        },
+        ray: (clientX, clientY) => {
+          camera.updateMatrixWorld();
+          extRay.setFromCamera(toNdc(clientX, clientY), camera);
+          return { origin: v3(extRay.ray.origin), direction: v3(extRay.ray.direction) };
+        },
+        addObject: (object) => {
+          const obj = object as THREE.Object3D;
+          if (!(obj instanceof THREE.Object3D)) throw new Error('addObject expects a three.js Object3D made with host.three');
+          scene.add(obj);
+          requestRender();
+          return () => {
+            scene.remove(obj);
+            requestRender();
+          };
+        },
+        requestRender: () => requestRender(),
+        canvas: () => renderer.domElement,
+        addPointerInterceptor: (fn) => {
+          extIntercepts.add(fn);
+          return () => extIntercepts.delete(fn);
+        },
+        release: () => {
+          controls.enabled = true;
+        },
+        onFrame: (cb) => {
+          annotListeners.add(cb);
+          return () => annotListeners.delete(cb);
+        },
+        camera: () => {
+          const dir = camera.getWorldDirection(new THREE.Vector3());
+          return { position: v3(camera.position), target: v3(controls.target), direction: v3(dir) };
+        },
+      };
+    }
     renderer.domElement.addEventListener('pointerdown', onBandDown, { capture: true });
     window.addEventListener('pointermove', onBandMove);
     window.addEventListener('pointerup', onBandUp);
@@ -2945,6 +3024,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       renderer.domElement.removeEventListener('pointerdown', onBoxDown, { capture: true });
       renderer.domElement.removeEventListener('pointerdown', onAnnotDown, { capture: true });
       if (annotationApiRef) annotationApiRef.current = null;
+      if (extensionViewportRef) extensionViewportRef.current = null;
       renderer.domElement.removeEventListener('pointerdown', onBandDown, { capture: true });
       window.removeEventListener('pointermove', onBandMove);
       window.removeEventListener('pointerup', onBandUp);
