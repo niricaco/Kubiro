@@ -8,8 +8,9 @@ import { deliverFile } from '../utils/exportFile';
 import type { IfcElementRecord, LoadedIfcModel } from '../types/bim';
 
 /** What the viewport fills in: the public viewport API, with one shared list of pointer interceptors. */
-export type HostViewport = Omit<ViewportApi, 'setPointerInterceptor'> & {
+export type HostViewport = Omit<ViewportApi, 'setPointerInterceptor' | 'setClickInterceptor'> & {
   addPointerInterceptor(fn: (e: PointerEvent) => boolean): () => void;
+  addClickInterceptor(fn: (e: PointerEvent) => boolean): () => void;
 };
 
 export interface InstalledModule {
@@ -257,6 +258,7 @@ export class ExtensionManager {
       return once;
     };
     let interceptor: (() => void) | null = null;
+    let clickInterceptor: (() => void) | null = null;
     const vp = () => d.viewport();
     const viewport: ViewportApi = {
       pick: (x, y, o) => vp()?.pick(x, y, o) ?? null,
@@ -274,6 +276,12 @@ export class ExtensionManager {
         interceptor = null;
         const v = vp();
         if (fn && v) interceptor = track(v.addPointerInterceptor(fn));
+      },
+      setClickInterceptor: (fn) => {
+        clickInterceptor?.();
+        clickInterceptor = null;
+        const v = vp();
+        if (fn && v) clickInterceptor = track(v.addClickInterceptor(fn));
       },
       release: () => vp()?.release(),
       onFrame: (cb) => {

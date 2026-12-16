@@ -2,10 +2,16 @@
 
 ## Unreleased
 
-## [1.63.1] - 2026-12-16
+## [1.64.1] - 2026-12-16
 
 ### Fixed
 - Header: Sign in, Install and Open Model sit in their own group at the right end that never scrolls away; before, on a tablet or a 1280 px window the scrolling button row pushed Open Model out of view, and the account menu's drop-down would have been clipped by it. The other buttons still scroll sideways when they do not fit.
+
+## [1.64.0] - 2026-12-16
+
+### Added
+- CAD style mouse: middle-drag pans and Shift + middle-drag orbits (wheel zooms at the cursor as before). Left-drag still orbits, so a touchpad works as before. Listed under keyboard shortcuts.
+- Module API: `viewport.setClickInterceptor` gives a module's drawing tool the clicks (press and release without dragging), so the view can still be orbited, panned and zoomed while a tool is active.
 
 ## [1.63.0] - 2026-12-16
 
