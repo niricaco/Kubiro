@@ -47,6 +47,9 @@ mac:
         - x64
         - arm64
   category: public.app-category.graphics-design
+  # Ad-hoc signature: required for Apple Silicon to run the app at all. Not notarized (needs a paid
+  # Apple Developer account), so macOS still asks once (see docs/INSTALL.md).
+  identity: "-"
   icon: electron/icon.png
   artifactName: Kubiro-${version}-mac-${arch}.${ext}
 
