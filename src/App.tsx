@@ -25,7 +25,7 @@ import { fetchCloudFile, listDriveFolder, CloudError, CONFIRM_BYTES, MAX_FOLDER_
 import { parseCloudLink, readOpenParams } from './utils/cloudLink';
 import { canPickFiles, keepModelsInBrowser, canSaveToDisk, collectDropped, MAX_FOLDER_FILES, fileHandleOf, pickFilesWithHandles, registerFileHandle, saveBytesWithPicker } from './utils/fileHandles';
 import { clearCloudOrigin } from './utils/cloudOrigin';
-import { buildLabel } from './buildInfo';
+import { appVersion, buildLabel } from './buildInfo';
 import { readWorkspaceState, writeWorkspaceState, type WorkspaceState } from './utils/workspaceState';
 import { readEdgesSetting, writeEdgesSetting } from './utils/edgesSetting';
 import { InspectorPanel, SIDEBAR_DEFAULT_WIDTH, clampSidebarWidth } from './components/InspectorPanel';
@@ -92,6 +92,8 @@ import {
 import { deleteViewpoint, loadViewpoints, parseViewpointsJson, putViewpoints } from './utils/viewpointStorage';
 import { useTranslation, type Language } from './i18n/useTranslation';
 import { yieldForPaint } from './utils/yieldNow';
+import { ExtensionManager, type HostViewport } from './extensions/host';
+import { ExtensionPanels } from './components/ExtensionPanels';
 
 /** At most this many individually hidden elements travel in a view link (each adds ~30 characters). */
 const LINK_MAX_HIDDEN = 200;
@@ -1492,6 +1494,44 @@ export default function App() {
   const snapshotGetterRef = useRef<(() => string | null) | null>(null);
   const pngGetterRef = useRef<(() => string | null) | null>(null);
   const annotationApiRef = useRef<AnnotationApi | null>(null);
+  // Run-time modules (Modules dialog): generic hooks only, see src/extensions/api.ts.
+  const extensionViewportRef = useRef<HostViewport | null>(null);
+  const modelsRef = useRef<LoadedIfcModel[]>([]);
+  modelsRef.current = models;
+  const langRef = useRef<string>(lang);
+  langRef.current = lang;
+  const [moduleToast, setModuleToast] = useState<string | null>(null);
+  const moduleToastTimer = useRef<number | undefined>(undefined);
+  const [extensions] = useState(
+    () =>
+      new ExtensionManager({
+        viewport: () => extensionViewportRef.current,
+        models: () => modelsRef.current,
+        language: () => langRef.current,
+        appVersion,
+        notify: (message, kind) => {
+          if (kind === 'error') {
+            setErrorMsg(message);
+            return;
+          }
+          setModuleToast(message);
+          window.clearTimeout(moduleToastTimer.current);
+          moduleToastTimer.current = window.setTimeout(() => setModuleToast(null), 4000);
+        },
+      }),
+  );
+  useEffect(() => {
+    // scripts, browser automation and AI agents: window.kubiro.commands() / window.kubiro.run(name, args)
+    (window as unknown as { kubiro?: unknown }).kubiro = extensions.scripting();
+  }, [extensions]);
+  useEffect(() => {
+    // the viewport fills its hooks in its first effect; start the modules right after
+    const id = window.setTimeout(() => void extensions.startAll(), 0);
+    return () => window.clearTimeout(id);
+  }, [extensions]);
+  useEffect(() => {
+    extensions.modelsChanged();
+  }, [models, extensions]);
   const [displayMode, setDisplayMode] = useState<'shaded' | 'wireframe' | 'edges'>('shaded');
   const nextDisplayMode = () =>
     setDisplayMode((m) => (m === 'shaded' ? 'wireframe' : m === 'wireframe' ? 'edges' : 'shaded'));
@@ -2702,6 +2742,7 @@ export default function App() {
           })()}
           <BimViewport
             annotationApiRef={annotationApiRef}
+            extensionViewportRef={extensionViewportRef}
             snapshotGetterRef={snapshotGetterRef}
             pngGetterRef={pngGetterRef}
             models={models}
@@ -2761,6 +2802,7 @@ export default function App() {
             onWalkSpeedChange={setWalkSpeed}
           />
 
+          <ExtensionPanels manager={extensions} toast={moduleToast} />
           <AnnotationLayer apiRef={annotationApiRef} models={models} ready={models.length > 0} onExportBcf={exportMarkupBcf} />
 
           {(boxSel.size > 0 || hiddenElementIds.size > 0) && (() => {
@@ -3177,7 +3219,7 @@ export default function App() {
         clashCount={clashes.length}
         settings={{ language: lang, keepModelsInBrowser: keepModelsInBrowser(), perfOverlay }}
       />
-      {modulesOpen && <ModulesDialog onClose={() => setModulesOpen(false)} />}
+      {modulesOpen && <ModulesDialog onClose={() => setModulesOpen(false)} manager={extensions} />}
       {helpOpen && (
         <div
           className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"

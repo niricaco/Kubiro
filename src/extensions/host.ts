@@ -1,0 +1,362 @@
+// Run-time modules: builds the ExtensionHost each module gets, keeps the installed module files and loads them.
+// Generic on purpose: nothing here knows what a module does (see ARCHITECTURE.md, "Modules").
+import * as THREE from 'three';
+import type { CommandInfo, CommandSpec, KubiroScripting, ElementInfo, ExtensionHost, ExtensionModule, ModelInfo, PanelSpec, Vec3, ViewportApi } from './api';
+import { KUBIRO_EXTENSION_API_VERSION } from './api';
+import { kvStore } from '../utils/kvStore';
+import { deliverFile } from '../utils/exportFile';
+import type { IfcElementRecord, LoadedIfcModel } from '../types/bim';
+
+/** What the viewport fills in: the public viewport API, with one shared list of pointer interceptors. */
+export type HostViewport = Omit<ViewportApi, 'setPointerInterceptor'> & {
+  addPointerInterceptor(fn: (e: PointerEvent) => boolean): () => void;
+};
+
+export interface InstalledModule {
+  id: string;
+  name: string;
+  version: string;
+  enabled: boolean;
+  /** The module's ES module source code. */
+  code: string;
+  installedAt: number;
+}
+
+export interface ActivePanel extends PanelSpec {
+  moduleId: string;
+  key: string;
+}
+
+export interface ModuleStatus {
+  id: string;
+  name: string;
+  version: string;
+  enabled: boolean;
+  state: 'off' | 'loading' | 'running' | 'error';
+  error?: string;
+}
+
+export interface HostDeps {
+  viewport: () => HostViewport | null;
+  models: () => LoadedIfcModel[];
+  language: () => string;
+  appVersion: string;
+  notify: (message: string, kind: 'info' | 'error') => void;
+}
+
+const box = (b: THREE.Box3 | null | undefined): { min: Vec3; max: Vec3 } | null =>
+  b && !b.isEmpty() ? { min: [b.min.x, b.min.y, b.min.z], max: [b.max.x, b.max.y, b.max.z] } : null;
+
+export function elementInfo(el: IfcElementRecord): ElementInfo {
+  return {
+    id: el.id,
+    modelId: el.modelId,
+    type: el.ifcType,
+    name: el.name,
+    storey: el.storeyName,
+    box: box(el.worldBox) ?? { min: [0, 0, 0], max: [0, 0, 0] },
+    properties: el.propertySets.flatMap((ps) => ps.properties.map((p) => ({ set: ps.name, name: p.name, value: String(p.value) }))),
+  };
+}
+
+const store = kvStore('kubiro_modules', 'modules');
+const dataStore = kvStore('kubiro_module_data', 'data');
+
+/** Reads the manifest of a module source without keeping it running. */
+export async function importModule(code: string): Promise<ExtensionModule> {
+  const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+  try {
+    const mod = (await import(/* @vite-ignore */ url)) as Partial<ExtensionModule> & { default?: Partial<ExtensionModule> };
+    const m = mod.manifest ? mod : mod.default;
+    if (!m || !m.manifest || typeof m.manifest.id !== 'string' || typeof m.activate !== 'function') {
+      throw new Error('Not a Kubiro module: it must export `manifest` and `activate`.');
+    }
+    return m as ExtensionModule;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+export class ExtensionManager {
+  private panels: ActivePanel[] = [];
+  private status = new Map<string, ModuleStatus>();
+  private running = new Map<string, () => void>();
+  private listeners = new Set<() => void>();
+  private modelListeners = new Set<() => void>();
+  private panelSeq = 0;
+  private commands = new Map<string, CommandSpec>();
+
+  constructor(private deps: HostDeps) {
+    this.registerCoreCommands();
+  }
+
+  /** Kubiro's own scriptable commands (read-only for now). */
+  private registerCoreCommands() {
+    const core = this.hostFor('kubiro', []);
+    const add = (spec: CommandSpec) => this.commands.set(spec.name, spec);
+    add({ name: 'kubiro.models', description: 'List the open models (id, file name, visibility, element count, box, levels).', run: () => core.models.list() });
+    add({
+      name: 'kubiro.element',
+      description: 'Properties of one element by id ("modelId:id").',
+      params: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+      run: (a) => core.models.element(String(a.id)),
+    });
+    add({ name: 'kubiro.camera', description: 'Current camera position, target and viewing direction (viewer metres, Y up).', run: () => core.viewport.camera() });
+    add({
+      name: 'kubiro.pick',
+      description: 'Model point, face normal and element under a screen position (client pixels).',
+      params: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, snap: { type: 'boolean' } }, required: ['x', 'y'] },
+      run: (a) => core.viewport.pick(Number(a.x), Number(a.y), { snap: a.snap !== false }),
+    });
+    add({ name: 'kubiro.modules', description: 'Installed modules and their state.', run: () => this.getStatus() });
+  }
+
+  listCommands(): CommandInfo[] {
+    return [...this.commands.values()].map(({ name, description, params }) => ({ name, description, ...(params ? { params } : {}) }));
+  }
+
+  async runCommand(name: string, args: Record<string, unknown> = {}): Promise<unknown> {
+    const c = this.commands.get(name);
+    if (!c) throw new Error(`Unknown command "${name}". window.kubiro.commands() lists them.`);
+    return await c.run(args ?? {});
+  }
+
+  /** The object put on window.kubiro. */
+  scripting(): KubiroScripting {
+    return {
+      appVersion: this.deps.appVersion,
+      apiVersion: KUBIRO_EXTENSION_API_VERSION,
+      commands: () => this.listCommands(),
+      run: (name, args) => this.runCommand(name, args),
+    };
+  }
+
+  subscribe(cb: () => void): () => void {
+    this.listeners.add(cb);
+    return () => this.listeners.delete(cb);
+  }
+  private statusList: ModuleStatus[] = [];
+  private emit() {
+    // a fresh array only when something changed (useSyncExternalStore needs stable snapshots)
+    this.statusList = [...this.status.values()];
+    for (const cb of this.listeners) cb();
+  }
+  getPanels(): ActivePanel[] {
+    return this.panels;
+  }
+  getStatus(): ModuleStatus[] {
+    return this.statusList;
+  }
+  /** Call when models are opened, closed or shown/hidden. */
+  modelsChanged() {
+    for (const cb of this.modelListeners) cb();
+  }
+
+  async installed(): Promise<InstalledModule[]> {
+    try {
+      return (await store.all<InstalledModule>()).map((e) => e.value);
+    } catch {
+      return [];
+    }
+  }
+
+  /** Installs (or updates) a module from its source code and starts it. */
+  async install(code: string): Promise<InstalledModule> {
+    const mod = await importModule(code);
+    const m = mod.manifest;
+    if ((m.apiVersion ?? 1) > KUBIRO_EXTENSION_API_VERSION) {
+      throw new Error(`${m.name} needs a newer Kubiro (module API ${m.apiVersion}, this Kubiro has ${KUBIRO_EXTENSION_API_VERSION}).`);
+    }
+    const rec: InstalledModule = { id: m.id, name: m.name, version: m.version, enabled: true, code, installedAt: Date.now() };
+    await store.put(m.id, rec);
+    this.stop(m.id);
+    await this.start(rec, mod);
+    return rec;
+  }
+
+  async remove(id: string) {
+    this.stop(id);
+    this.status.delete(id);
+    await store.del(id);
+    this.emit();
+  }
+
+  async setEnabled(id: string, enabled: boolean) {
+    const rec = await store.get<InstalledModule>(id);
+    if (!rec) return;
+    rec.enabled = enabled;
+    await store.put(id, rec);
+    if (enabled) await this.start(rec);
+    else {
+      this.stop(id);
+      this.status.set(id, { id, name: rec.name, version: rec.version, enabled: false, state: 'off' });
+      this.emit();
+    }
+  }
+
+  /** Starts every enabled installed module (once, at app start). */
+  async startAll() {
+    for (const rec of await this.installed()) {
+      if (rec.enabled) await this.start(rec);
+      else this.status.set(rec.id, { id: rec.id, name: rec.name, version: rec.version, enabled: false, state: 'off' });
+    }
+    this.emit();
+  }
+
+  private stop(id: string) {
+    const dispose = this.running.get(id);
+    this.running.delete(id);
+    try {
+      dispose?.();
+    } catch (e) {
+      console.warn('[modules] deactivate failed', id, e);
+    }
+    this.panels = this.panels.filter((p) => p.moduleId !== id);
+    this.emit();
+  }
+
+  private async start(rec: InstalledModule, loaded?: ExtensionModule) {
+    if (this.running.has(rec.id)) return;
+    this.status.set(rec.id, { id: rec.id, name: rec.name, version: rec.version, enabled: true, state: 'loading' });
+    this.emit();
+    const cleanups: (() => void)[] = [];
+    try {
+      const mod = loaded ?? (await importModule(rec.code));
+      const ret = await mod.activate(this.hostFor(rec.id, cleanups));
+      if (typeof ret === 'function') cleanups.push(ret);
+      this.running.set(rec.id, () => {
+        for (const c of cleanups.reverse()) c();
+      });
+      this.status.set(rec.id, { id: rec.id, name: rec.name, version: rec.version, enabled: true, state: 'running' });
+    } catch (e) {
+      for (const c of cleanups.reverse()) {
+        try {
+          c();
+        } catch {
+          /* ignore */
+        }
+      }
+      const msg = e instanceof Error ? e.message : String(e);
+      console.error('[modules] start failed', rec.id, e);
+      this.status.set(rec.id, { id: rec.id, name: rec.name, version: rec.version, enabled: true, state: 'error', error: msg });
+    }
+    this.emit();
+  }
+
+  private hostFor(moduleId: string, cleanups: (() => void)[]): ExtensionHost {
+    const d = this.deps;
+    const track = (fn: () => void) => {
+      let done = false;
+      const once = () => {
+        if (done) return;
+        done = true;
+        fn();
+      };
+      cleanups.push(once);
+      return once;
+    };
+    let interceptor: (() => void) | null = null;
+    const vp = () => d.viewport();
+    const viewport: ViewportApi = {
+      pick: (x, y, o) => vp()?.pick(x, y, o) ?? null,
+      project: (p) => vp()?.project(p) ?? null,
+      ray: (x, y) => vp()?.ray(x, y) ?? null,
+      addObject: (obj) => {
+        const v = vp();
+        if (!v) throw new Error('The viewport is not ready');
+        return track(v.addObject(obj));
+      },
+      requestRender: () => vp()?.requestRender(),
+      canvas: () => vp()?.canvas() ?? null,
+      setPointerInterceptor: (fn) => {
+        interceptor?.();
+        interceptor = null;
+        const v = vp();
+        if (fn && v) interceptor = track(v.addPointerInterceptor(fn));
+      },
+      release: () => vp()?.release(),
+      onFrame: (cb) => {
+        const v = vp();
+        return v ? track(v.onFrame(cb)) : () => {};
+      },
+      camera: () => vp()?.camera() ?? null,
+    };
+    const ns = `${moduleId}:`;
+    return {
+      apiVersion: KUBIRO_EXTENSION_API_VERSION,
+      appVersion: d.appVersion,
+      get language() {
+        return d.language();
+      },
+      three: THREE,
+      viewport,
+      models: {
+        list: (): ModelInfo[] =>
+          d.models().map((m) => ({
+            id: m.id,
+            fileName: m.fileName,
+            visible: m.visible,
+            elementCount: m.elementCount,
+            box: box(m.worldBox),
+            storeys: m.storeys.map((s) => ({ name: s.name, elevation: s.elevation })),
+          })),
+        element: (id) => {
+          const [modelId, rest] = [id.slice(0, id.lastIndexOf(':')), id.slice(id.lastIndexOf(':') + 1)];
+          const m = d.models().find((x) => x.id === modelId);
+          const el = m?.elements.get(Number(rest)) ?? (m?.pickEntity ? m.pickEntity(Number(rest)) : null);
+          return el ? elementInfo(el) : null;
+        },
+        onChange: (cb) => {
+          this.modelListeners.add(cb);
+          return track(() => this.modelListeners.delete(cb));
+        },
+      },
+      ui: {
+        addPanel: (spec) => {
+          const p: ActivePanel = { ...spec, moduleId, key: `${moduleId}/${spec.id}/${++this.panelSeq}` };
+          this.panels = [...this.panels, p];
+          this.emit();
+          return track(() => {
+            this.panels = this.panels.filter((x) => x !== p);
+            this.emit();
+          });
+        },
+        addKeyHandler: (fn) => {
+          const h = (e: KeyboardEvent) => {
+            const t = e.target as HTMLElement | null;
+            const tag = (t?.tagName || '').toLowerCase();
+            if (tag === 'input' || tag === 'textarea' || tag === 'select' || t?.isContentEditable) return;
+            if (fn(e)) {
+              e.preventDefault();
+              e.stopImmediatePropagation();
+            }
+          };
+          // capture on window runs before Kubiro's own (bubbling) shortcut handlers
+          window.addEventListener('keydown', h, { capture: true });
+          return track(() => window.removeEventListener('keydown', h, { capture: true }));
+        },
+        notify: (msg, kind = 'info') => d.notify(msg, kind),
+        saveFile: (name, data, mime) => {
+          const blob = typeof data === 'string' ? new Blob([data], { type: mime ?? 'text/plain' }) : data;
+          void deliverFile(blob, name, moduleId);
+        },
+      },
+      commands: {
+        register: (spec) => {
+          if (!spec.name.startsWith(`${moduleId}.`)) throw new Error(`Command names of this module must start with "${moduleId}."`);
+          this.commands.set(spec.name, spec);
+          return track(() => {
+            if (this.commands.get(spec.name) === spec) this.commands.delete(spec.name);
+          });
+        },
+        run: (name, args) => this.runCommand(name, args),
+        list: () => this.listCommands(),
+      },
+      storage: {
+        get: (key) => dataStore.get(`${ns}${key}`),
+        set: (key, value) => dataStore.put(`${ns}${key}`, value),
+        del: (key) => dataStore.del(`${ns}${key}`),
+      },
+    };
+  }
+}

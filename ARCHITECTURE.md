@@ -29,3 +29,9 @@ drawing lines. The viewport, inspector, properties panel, layers, measure tool a
 2. Picking returns an `IfcElementRecord` and the selection highlight works.
 3. Add a fixture to `tests/fixtures` (self-generated or public sample, never client files) and a case to the
    "selection works for every format" e2e test in `tests/e2e/app.spec.ts`.
+
+## Modules (run-time extensions)
+
+Paid or third-party features (e.g. Kubiro Sprinkler) are **not** built into Kubiro. They are ES modules installed from
+the Modules dialog and loaded at run time. Kubiro only offers generic hooks (`src/extensions/`): nothing module-specific
+goes into this repository. Every module action is also a scriptable command (`window.kubiro.run`). See docs/modules.md.

@@ -19,6 +19,13 @@ network service.
 in the same way. Using them requires prior written permission from the
 copyright holder.
 
+Module API
+----------
+
+The file src/extensions/api.ts (the types modules are written against) is
+licensed under the MIT license, as stated in its header, so that modules loaded
+at run time may use any license. The rest of Kubiro stays under the AGPL.
+
 Third-party components
 ----------------------
 

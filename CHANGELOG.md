@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.61.0] - 2026-12-16
+
+### Added
+- Modules: the Modules dialog can install a module from a file (.js), switch it on or off and remove it. Installed modules are kept in the browser and start with the app. A module gets a generic, format-agnostic API (src/extensions/api.ts, MIT licensed): pick a point with its face normal and element on any model, draw its own 3D objects, a floating panel, keyboard handlers that run before Kubiro's shortcuts, private storage, and saving files. See docs/modules.md.
+- Scripting: `window.kubiro.commands()` and `window.kubiro.run(name, args)` run Kubiro's commands (models, element properties, camera, pick) and the commands of installed modules with JSON in and out, for scripts, browser automation and AI agents.
+
 ## [1.60.0] - 2026-12-16
 
 ### Added
