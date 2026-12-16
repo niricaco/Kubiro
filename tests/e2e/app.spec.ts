@@ -2521,3 +2521,43 @@ test("a module's click interceptor gets clicks, while dragging still moves the v
   const moved = Math.hypot(c.target[0] - a.target[0], c.target[1] - a.target[1], c.target[2] - a.target[2]);
   expect(moved).toBeGreaterThan(0.01); // the target moved: a pan, not a zoom
 });
+
+test("module API: pick snaps to model edges and midpoints, raycast finds the model", async ({ page }) => {
+  await page.setInputFiles("input[type=file] >> nth=0", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
+  const code = `
+    export const manifest = { id: "e2e-snap", name: "E2E snap", version: "0.0.1", apiVersion: 1 };
+    export function activate(host) { window.__host = host; }`;
+  await page.getByTestId("nav-modules").click();
+  page.once("dialog", (d) => void d.accept());
+  await page.getByTestId("module-file-input").setInputFiles({ name: "snap.js", mimeType: "text/javascript", buffer: Buffer.from(code) });
+  await expect(page.getByTestId("installed-modules").getByText("Running")).toBeVisible();
+  await page.keyboard.press("Escape");
+  const r = await page.evaluate(() => {
+    const h = (window as unknown as { __host: { viewport: { canvas: () => HTMLCanvasElement; pick: (x: number, y: number) => { point: number[]; snapKind?: string; edge?: { a: number[]; b: number[] } } | null; project: (p: number[]) => { x: number; y: number } | null; raycast: (o: number[], d: number[], m?: number) => { distance: number } | null }; models: { list: () => { box: { min: number[]; max: number[] } }[] } } }).__host;
+    const box = h.models.list()[0]!.box!;
+    const c = box.min.map((v, i) => (v + box.max[i]!) / 2);
+    const rect = h.viewport.canvas().getBoundingClientRect();
+    // scan the screen for a pick that reports an edge
+    const kinds = new Set<string>();
+    let edgeOk = false;
+    for (let y = rect.top + 20; y < rect.bottom - 20; y += 12) {
+      for (let x = rect.left + 20; x < rect.right - 20; x += 12) {
+        const p = h.viewport.pick(x, y);
+        if (!p) continue;
+        kinds.add(p.snapKind ?? "?");
+        if ((p.snapKind === "edge" || p.snapKind === "midpoint") && p.edge) edgeOk = true;
+      }
+    }
+    const above = [c[0]!, box.max[1]! + 5, c[2]!];
+    const hit = h.viewport.raycast(above, [0, -1, 0]);
+    const miss = h.viewport.raycast(above, [0, 1, 0]);
+    const short = h.viewport.raycast(above, [0, -1, 0], 1);
+    return { kinds: [...kinds], edgeOk, hit: hit?.distance ?? null, miss, short };
+  });
+  expect(r.edgeOk).toBe(true);
+  expect(r.kinds).toContain("surface");
+  expect(r.hit).toBeCloseTo(5, 3);
+  expect(r.miss).toBeNull();
+  expect(r.short).toBeNull();
+});

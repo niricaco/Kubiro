@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.65.0] - 2026-12-16
+
+### Added
+- Module API: `pick` also snaps to model edges and their midpoints (any format: mesh triangle edges and drawing lines) and reports `snapKind` and the `edge`; new `viewport.raycast(origin, direction, maxDistance)` finds the first model surface along a ray (e.g. clash checks of drawn pipes).
+
 ## [1.64.1] - 2026-12-16
 
 ### Fixed
