@@ -65,8 +65,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Install Electron packaging tools
-        run: npm install --no-save electron@${{ env.ELECTRON_VERSION }} electron-builder@${{ env.ELECTRON_BUILDER_VERSION }}
+      - name: Install Electron packaging tools (and this platform's native build tools)
+        shell: bash
+        run: npm install --no-save electron@${{ env.ELECTRON_VERSION }} electron-builder@${{ env.ELECTRON_BUILDER_VERSION }} $(node scripts/native-bindings.mjs)
 
       - name: Build desktop installers
         env:
