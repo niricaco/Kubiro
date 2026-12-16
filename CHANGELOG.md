@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.58.1] - 2026-12-16
+
+### Fixed
+- Flatten to 2D: covered by tests that picking (ray hits, snapping) and the element boxes used by the clash run come out flat too, because they are all computed from the world matrices at use time; the merged edge overlay is rebuilt when the switch changes.
+
 ## [1.58.0] - 2026-12-16
 
 ### Added

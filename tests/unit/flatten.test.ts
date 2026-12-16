@@ -35,4 +35,28 @@ describe('setModelFlat', () => {
     expect(m.worldBox.max.y).toBeCloseTo(152, 6);
     expect(m.el.worldBox.min.y).toBeCloseTo(100, 6);
   });
+
+  it('picking and boxes recomputed from world matrices follow the flattening', () => {
+    const group = new THREE.Group();
+    const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 100, 0), new THREE.Vector3(10, 100, 0)]);
+    const line = new THREE.LineSegments(geo, new THREE.LineBasicMaterial());
+    group.add(line);
+    group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 5), new THREE.Vector3(10, 0, 5)]), new THREE.LineBasicMaterial()));
+    group.updateMatrixWorld(true);
+    const worldBox = new THREE.Box3().setFromObject(group);
+    const model = { group, worldBox, elements: new Map() };
+    setModelFlat(model, true);
+    // same recomputation as the clash run and the snapping use
+    const box = geo.boundingBox ?? (geo.computeBoundingBox(), geo.boundingBox!);
+    const b = box.clone().applyMatrix4(line.matrixWorld);
+    expect(b.max.y - b.min.y).toBeLessThan(1e-6);
+    const rc = new THREE.Raycaster(new THREE.Vector3(5, 50, 0.0), new THREE.Vector3(0, 1, 0));
+    rc.params.Line = { threshold: 0.5 };
+    const hit = rc.intersectObject(line);
+    expect(hit.length).toBe(1);
+    expect(Math.abs(hit[0].point.y - 50)).toBeLessThan(0.1); // squashed about the middle of 0..100
+    // the stored model box is the same plane
+    expect(model.worldBox.max.y - model.worldBox.min.y).toBeCloseTo(0.1, 6);
+    expect(Math.abs(model.worldBox.max.y - b.max.y)).toBeLessThan(1e-6);
+  });
 });
