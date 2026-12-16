@@ -4,29 +4,10 @@ import { googleClientId } from '../config';
 import { DRIVE_SCOPE, DriveBackup } from './driveBackup';
 import { kvStore } from './kvStore';
 import { onExported } from './exportFile';
+import { loadGis, oauth, type TokenClient } from './googleGis';
 
 const ENABLED = 'kubiro_drive_enabled';
 const META = 'kubiro_drive_meta';
-const GIS = 'https://accounts.google.com/gsi/client';
-
-interface TokenResponse {
-  access_token?: string;
-  expires_in?: number;
-  error?: string;
-}
-interface TokenClient {
-  requestAccessToken(o?: { prompt?: string }): void;
-}
-interface GoogleOauth {
-  initTokenClient(c: {
-    client_id: string;
-    scope: string;
-    callback: (r: TokenResponse) => void;
-    error_callback?: (e: { type?: string }) => void;
-  }): TokenClient;
-  revoke(token: string, done?: () => void): void;
-}
-const oauth = (): GoogleOauth | undefined => (globalThis as unknown as { google?: { accounts?: { oauth2?: GoogleOauth } } }).google?.accounts?.oauth2;
 
 export const driveAvailable = (): boolean => googleClientId !== null;
 export const driveEnabled = (): boolean => {
@@ -70,18 +51,6 @@ let token: { value: string; exp: number } | null = null;
 let client: TokenClient | null = null;
 let lastSilent = 0;
 let pending: { resolve: (t: string | null) => void } | null = null;
-
-function loadGis(): Promise<boolean> {
-  if (oauth()) return Promise.resolve(true);
-  return new Promise((resolve) => {
-    const s = document.createElement('script');
-    s.src = GIS;
-    s.async = true;
-    s.onload = () => resolve(!!oauth());
-    s.onerror = () => resolve(false);
-    document.head.appendChild(s);
-  });
-}
 
 async function ensureClient(): Promise<TokenClient | null> {
   if (client) return client;

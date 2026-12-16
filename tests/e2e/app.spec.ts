@@ -2474,3 +2474,9 @@ test("a module installed from a file gets a panel, picks on the model and surviv
   await page.waitForTimeout(3000);
   await expect(page.getByTestId("module-panel-p")).toHaveCount(0);
 });
+
+test("Sign in with Google stays hidden when the build has no client ID, and modules see no user", async ({ page }) => {
+  await expect(page.getByTestId("main-dock")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("auth-signin")).toHaveCount(0);
+  await expect(page.getByTestId("auth-user")).toHaveCount(0);
+});

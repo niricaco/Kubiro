@@ -1,7 +1,7 @@
 // Run-time modules: builds the ExtensionHost each module gets, keeps the installed module files and loads them.
 // Generic on purpose: nothing here knows what a module does (see ARCHITECTURE.md, "Modules").
 import * as THREE from 'three';
-import type { CommandInfo, CommandSpec, KubiroScripting, ElementInfo, ExtensionHost, ExtensionModule, ModelInfo, PanelSpec, Vec3, ViewportApi } from './api';
+import type { AuthUser, CommandInfo, CommandSpec, KubiroScripting, ElementInfo, ExtensionHost, ExtensionModule, ModelInfo, PanelSpec, Vec3, ViewportApi } from './api';
 import { KUBIRO_EXTENSION_API_VERSION } from './api';
 import { kvStore } from '../utils/kvStore';
 import { deliverFile } from '../utils/exportFile';
@@ -40,6 +40,7 @@ export interface HostDeps {
   viewport: () => HostViewport | null;
   models: () => LoadedIfcModel[];
   language: () => string;
+  auth?: { user(): AuthUser | null; onChange(cb: () => void): () => void };
   appVersion: string;
   notify: (message: string, kind: 'info' | 'error') => void;
 }
@@ -310,6 +311,10 @@ export class ExtensionManager {
           this.modelListeners.add(cb);
           return track(() => this.modelListeners.delete(cb));
         },
+      },
+      auth: {
+        user: () => d.auth?.user() ?? null,
+        onChange: (cb) => track(d.auth?.onChange(cb) ?? (() => {})),
       },
       ui: {
         addPanel: (spec) => {

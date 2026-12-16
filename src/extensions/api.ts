@@ -98,6 +98,23 @@ export interface UiApi {
   saveFile(name: string, data: Blob | string, mime?: string): void;
 }
 
+/** The signed-in Google account (scopes openid, email, profile only). Never contains a token. */
+export interface AuthUser {
+  /** Stable Google account id (OpenID `sub`): use this, not the e-mail, as the key for a person. */
+  sub: string;
+  email: string;
+  emailVerified: boolean;
+  name: string;
+  picture?: string;
+}
+
+export interface AuthApi {
+  /** The signed-in user, or null (not signed in, or the build has no Google client). Signed out again after a reload. */
+  user(): AuthUser | null;
+  /** Called when the user signs in or out; returns an unsubscribe function. */
+  onChange(cb: () => void): () => void;
+}
+
 export interface StorageApi {
   get<T>(key: string): Promise<T | undefined>;
   set(key: string, value: unknown): Promise<void>;
@@ -153,6 +170,8 @@ export interface ExtensionHost {
   three: unknown;
   viewport: ViewportApi;
   models: ModelsApi;
+  /** Who is signed in (added in 1.63; older Kubiro versions have no `auth`: check before use). */
+  auth: AuthApi;
   ui: UiApi;
   /** Storage private to this module (IndexedDB, kept between visits). */
   storage: StorageApi;

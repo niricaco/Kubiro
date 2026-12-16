@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.63.0] - 2026-12-16
+
+### Added
+- "Sign in with Google" in the header (shown only when the build has a Google client ID, same one as the Drive back-up). It asks for `openid email profile` only, shows the name and e-mail, and keeps the token and profile in memory: nothing is stored in the browser, a reload signs out.
+- Module API: `host.auth.user()` and `host.auth.onChange()` (`src/extensions/api.ts`, MIT part) give modules the signed-in account (`sub`, e-mail, name); the token is never handed over.
+
 ## [1.62.2] - 2026-12-16
 
 ### Changed

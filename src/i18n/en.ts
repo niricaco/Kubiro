@@ -542,6 +542,13 @@ export const en = {
     copied: 'Copied!',
     pressCtrlC: 'Press Ctrl+C',
   },
+  auth: {
+    signIn: 'Sign in',
+    signInHint: 'Sign in with Google (name and e-mail only)',
+    failed: 'Sign-in did not complete. Click to try again.',
+    signOut: 'Sign out',
+    note: 'Only your name and e-mail are read. Nothing is stored in this browser; reloading the page signs you out.',
+  },
   drive: {
     title: 'Back up to Google Drive',
     hint: 'Optional. Exports (PDF, BCF, PNG) and the markup of each drawing are copied to a "Kubiro" folder in your own Drive, one sub-folder per drawing. Kubiro only sees the files it creates itself; the drawings are not uploaded. Files wait in this browser until they are uploaded.',

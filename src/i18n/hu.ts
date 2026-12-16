@@ -542,6 +542,13 @@ export const hu = {
     copied: 'Másolva!',
     pressCtrlC: 'Nyomd meg a Ctrl+C-t',
   },
+  auth: {
+    signIn: 'Bejelentkezés',
+    signInHint: 'Bejelentkezés Google-lel (csak név és e-mail)',
+    failed: 'A bejelentkezés nem fejeződött be. Kattints az újrapróbáláshoz.',
+    signOut: 'Kijelentkezés',
+    note: 'Csak a neved és az e-mail-címed olvassuk. A böngészőben semmi nem tárolódik, az oldal újratöltése kijelentkeztet.',
+  },
   drive: {
     title: 'Mentés a Google Drive-ra',
     hint: 'Opcionális. Az exportok (PDF, BCF, PNG) és az egyes rajzok jegyzetei a saját Drive-od „Kubiro" mappájába másolódnak, rajzonként egy almappába. A Kubiro csak a saját maga által létrehozott fájlokat látja; a rajzokat nem tölti fel. A fájlok addig ebben a böngészőben várnak, amíg fel nem töltődnek.',

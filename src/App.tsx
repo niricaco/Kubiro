@@ -93,6 +93,8 @@ import { deleteViewpoint, loadViewpoints, parseViewpointsJson, putViewpoints } f
 import { useTranslation, type Language } from './i18n/useTranslation';
 import { yieldForPaint } from './utils/yieldNow';
 import { ExtensionManager, type HostViewport } from './extensions/host';
+import { AccountChip } from './components/AccountChip';
+import { authUser, onAuthChange } from './utils/authRuntime';
 import { ExtensionPanels } from './components/ExtensionPanels';
 
 /** At most this many individually hidden elements travel in a view link (each adds ~30 characters). */
@@ -1508,6 +1510,7 @@ export default function App() {
         viewport: () => extensionViewportRef.current,
         models: () => modelsRef.current,
         language: () => langRef.current,
+        auth: { user: authUser, onChange: onAuthChange },
         appVersion,
         notify: (message, kind) => {
           if (kind === 'error') {
@@ -2503,6 +2506,7 @@ export default function App() {
           >
             <Blocks className="w-3.5 h-3.5" />
           </button>
+          <AccountChip />
           <PWAInstallButton />
           <button
             onClick={() => void openFilePicker()}

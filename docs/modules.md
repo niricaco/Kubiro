@@ -58,3 +58,17 @@ await kubiro.run('kubiro.pick', { x: 640, y: 400 });
 
 Module commands are named `<module id>.<verb>`. Module authors: whatever a panel button does, register it as a
 command too, and keep the panel a thin layer over the commands.
+
+## Who is signed in: `host.auth`
+
+Kubiro has an optional "Sign in with Google" button in the header (shown only when the build has a Google client ID). It
+asks for the scopes `openid email profile` only, keeps the token and profile in memory (nothing in localStorage; a reload
+signs out) and gives modules the result:
+
+```js
+const u = host.auth.user();            // { sub, email, emailVerified, name, picture? } or null
+const off = host.auth.onChange(() => { /* signed in or out */ });
+```
+
+Use `sub` (the stable Google account id) as the key for a person, not the e-mail. The access token is never handed to
+modules. `host.auth` exists from Kubiro 1.63; check that it is there when you target older versions.
