@@ -2938,10 +2938,61 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           }
           // a face seen from behind: turn the normal towards the camera
           if (normal && normal.dot(camera.position.clone().sub(res.point)) < 0) normal = normal.clone().negate();
+          // edge snapping: the nearest edge of the picked triangle (or the picked drawing line) within a few pixels,
+          // with its midpoint as a stronger snap; a vertex snap found above wins
+          let point = res.point;
+          let snapKind: 'vertex' | 'midpoint' | 'edge' | 'surface' = res.snapped ? 'vertex' : 'surface';
+          let edge: { a: [number, number, number]; b: [number, number, number] } | null = null;
+          if (snap && !altDown) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            const px = (v: THREE.Vector3) => {
+              const q = v.clone().project(camera);
+              return { x: rect.left + ((q.x + 1) / 2) * rect.width, y: rect.top + ((1 - q.y) / 2) * rect.height };
+            };
+            const cands: [THREE.Vector3, THREE.Vector3][] = [];
+            if (res.seg) cands.push([res.seg.a, res.seg.b]);
+            else if (hit.face && hit.object instanceof THREE.Mesh) {
+              const pos = hit.object.geometry.getAttribute('position');
+              if (pos) {
+                if (hit.object instanceof THREE.BatchedMesh && typeof hit.batchId === 'number') {
+                  hit.object.getMatrixAt(hit.batchId, _instMat);
+                  _instMat.premultiply(hit.object.matrixWorld);
+                } else _instMat.copy(hit.object.matrixWorld);
+                const t = [hit.face.a, hit.face.b, hit.face.c].map((i) => new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(_instMat));
+                cands.push([t[0], t[1]], [t[1], t[2]], [t[2], t[0]]);
+              }
+            }
+            let best = 10;
+            for (const [a, b] of cands) {
+              const pa = px(a);
+              const pb = px(b);
+              const dx = pb.x - pa.x;
+              const dy = pb.y - pa.y;
+              const l2 = dx * dx + dy * dy;
+              if (l2 < 4) continue;
+              const tt = Math.max(0, Math.min(1, ((clientX - pa.x) * dx + (clientY - pa.y) * dy) / l2));
+              const d = Math.hypot(pa.x + tt * dx - clientX, pa.y + tt * dy - clientY);
+              if (d >= best) continue;
+              best = d;
+              edge = { a: v3(a), b: v3(b) };
+              if (res.snapped) continue; // keep the vertex, but report the edge it lies on
+              const mid = a.clone().add(b).multiplyScalar(0.5);
+              const pm = px(mid);
+              if (Math.hypot(pm.x - clientX, pm.y - clientY) < 10) {
+                point = mid;
+                snapKind = 'midpoint';
+              } else {
+                point = a.clone().lerp(b, tt);
+                snapKind = 'edge';
+              }
+            }
+          }
           return {
-            point: v3(res.point),
+            point: v3(point),
             normal: normal ? v3(normal.clone().normalize()) : null,
-            snapped: res.snapped,
+            snapped: snapKind !== 'surface',
+            snapKind,
+            edge,
             elementId: res.element?.id ?? null,
             modelId: res.element?.modelId ?? null,
           };
@@ -2951,6 +3002,29 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           if (!(v.z > -1 && v.z < 1)) return null;
           const rect = renderer.domElement.getBoundingClientRect();
           return { x: ((v.x + 1) / 2) * rect.width, y: ((1 - v.y) / 2) * rect.height };
+        },
+        raycast: (origin, direction, maxDistance) => {
+          const dir = new THREE.Vector3(direction[0], direction[1], direction[2]);
+          if (dir.lengthSq() < 1e-18) return null;
+          extRay.set(new THREE.Vector3(origin[0], origin[1], origin[2]), dir.normalize());
+          extRay.near = 0;
+          extRay.far = maxDistance ?? Infinity;
+          const lookup = new Map<THREE.Object3D, { model: LoadedIfcModel; entry: ModelBatchEntry }>();
+          const meshes: THREE.Object3D[] = [];
+          for (const m of stateRef.current.models) {
+            if (!m.visible) continue;
+            for (const entry of m.batches) {
+              meshes.push(entry.mesh);
+              lookup.set(entry.mesh, { model: m, entry });
+            }
+          }
+          const hit = extRay.intersectObjects(meshes, false)[0];
+          extRay.far = Infinity;
+          if (!hit) return null;
+          const meta = lookup.get(hit.object);
+          const expressID = meta && typeof hit.batchId === 'number' ? meta.entry.instanceToExpressId.get(hit.batchId) : undefined;
+          const el = meta && expressID !== undefined ? meta.model.elements.get(expressID) : undefined;
+          return { point: v3(hit.point), distance: hit.distance, elementId: el?.id ?? null, modelId: meta?.model.id ?? null };
         },
         ray: (clientX, clientY) => {
           camera.updateMatrixWorld();

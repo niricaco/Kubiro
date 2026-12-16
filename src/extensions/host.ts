@@ -264,6 +264,7 @@ export class ExtensionManager {
       pick: (x, y, o) => vp()?.pick(x, y, o) ?? null,
       project: (p) => vp()?.project(p) ?? null,
       ray: (x, y) => vp()?.ray(x, y) ?? null,
+      raycast: (o, d, m) => vp()?.raycast?.(o, d, m) ?? null,
       addObject: (obj) => {
         const v = vp();
         if (!v) throw new Error('The viewport is not ready');

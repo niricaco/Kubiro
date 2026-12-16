@@ -17,6 +17,10 @@ export interface PickResult {
   /** Normal of the picked face (unit vector, viewer space); null for lines and points. */
   normal: Vec3 | null;
   snapped: boolean;
+  /** What the point snapped to (1.65+): a vertex, the midpoint of an edge, a point on an edge, or the plain surface. */
+  snapKind?: 'vertex' | 'midpoint' | 'edge' | 'surface';
+  /** The model edge under the cursor (1.65+): a triangle edge of a mesh or a drawing line segment. */
+  edge?: { a: Vec3; b: Vec3 } | null;
   /** Picked element (`modelId:id`), when known. */
   elementId: string | null;
   modelId: string | null;
@@ -60,6 +64,11 @@ export interface ViewportApi {
   pick(clientX: number, clientY: number, opts?: { snap?: boolean }): PickResult | null;
   /** Viewer position -> pixels inside the viewport element; null when behind the camera. */
   project(p: Vec3): { x: number; y: number } | null;
+  /**
+   * First model surface hit by a ray in viewer space (1.65+), e.g. to check a pipe segment for clashes;
+   * only visible models are tested. Check that it exists before use.
+   */
+  raycast?(origin: Vec3, direction: Vec3, maxDistance?: number): { point: Vec3; distance: number; elementId: string | null; modelId: string | null } | null;
   /** The ray under a screen position (client pixels), for intersecting the module's own planes. */
   ray(clientX: number, clientY: number): { origin: Vec3; direction: Vec3 } | null;
   /** Adds a three.js object (made with `host.three`) to the scene; returns a function that removes it. */
