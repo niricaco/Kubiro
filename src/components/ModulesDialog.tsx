@@ -3,6 +3,15 @@ import { Layers, Droplets, Warehouse, Cloud, X, Upload, Trash2, Puzzle } from 'l
 import type { ExtensionManager, InstalledModule } from '../extensions/host';
 import { useTranslation } from '../i18n/useTranslation';
 import { useBackdropDismiss } from '../hooks/useBackdropDismiss';
+import {
+  buildModuleLinks,
+  effectiveModuleLinks,
+  parseSafeLink,
+  readUserModuleLinks,
+  saveUserModuleLink,
+  type ModuleKey,
+  type ModuleLinks,
+} from '../utils/moduleLinks';
 
 interface Props {
   onClose: () => void;
@@ -82,14 +91,51 @@ const InstalledModules: React.FC<{ manager: ExtensionManager }> = ({ manager }) 
   );
 };
 
-/** Upcoming modules built on top of the free viewer. Information only: no links, no prices. */
+/** A module's own link on this computer: typed, saved or removed here. */
+const ModuleLinkField: React.FC<{ id: ModuleKey; value: string; onSaved: (links: ModuleLinks) => void }> = ({ id, value, onSaved }) => {
+  const { t } = useTranslation();
+  const [text, setText] = useState(value);
+  const [invalid, setInvalid] = useState(false);
+  const save = () => {
+    const trimmed = text.trim();
+    if (trimmed && !parseSafeLink(trimmed)) {
+      setInvalid(true);
+      return;
+    }
+    setInvalid(false);
+    onSaved(saveUserModuleLink(id, trimmed));
+    setText(trimmed);
+  };
+  return (
+    <div className="mt-1.5 flex items-center gap-1.5">
+      <input
+        aria-label={`${t.modules.linkLabel}: ${id}`}
+        className="flex-1 min-w-0 px-1.5 py-1 rounded bg-[#0E1116] border border-white/10 text-[11px] font-mono text-slate-100"
+        placeholder={t.modules.linkPlaceholder}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') save();
+        }}
+      />
+      <button className="px-2 py-1 rounded bg-white/[0.08] hover:bg-white/[0.16] text-[11px] text-slate-100" onClick={save}>
+        {t.modules.linkSave}
+      </button>
+      {invalid && <span className="text-[11px] text-red-400">{t.modules.linkInvalid}</span>}
+    </div>
+  );
+};
+
+/** Upcoming modules built on top of the free viewer. A module shows "Open" once a link is set, otherwise "Coming soon". */
 export const ModulesDialog: React.FC<Props> = ({ onClose, manager }) => {
   const { t } = useTranslation();
   const backdrop = useBackdropDismiss(onClose);
+  const [userLinks, setUserLinks] = useState<ModuleLinks>(() => readUserModuleLinks());
+  const links = effectiveModuleLinks(buildModuleLinks, userLinks);
   const items = [
-    { key: 'cloud', icon: Cloud, ...t.modules.cloud },
-    { key: 'sprinkler', icon: Droplets, ...t.modules.sprinkler },
-    { key: 'stock', icon: Warehouse, ...t.modules.stock },
+    { key: 'cloud' as const, icon: Cloud, ...t.modules.cloud },
+    { key: 'sprinkler' as const, icon: Droplets, ...t.modules.sprinkler },
+    { key: 'stock' as const, icon: Warehouse, ...t.modules.stock },
   ];
   return (
     <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4" {...backdrop}>
@@ -120,9 +166,26 @@ export const ModulesDialog: React.FC<Props> = ({ onClose, manager }) => {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-medium text-slate-100">{it.name}</span>
-                    <span className="text-[10px] px-1.5 py-0.5 rounded border border-white/15 text-slate-300">{t.modules.soon}</span>
+                    {links[it.key] ? (
+                      <a
+                        href={links[it.key]}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[11px] px-2 py-0.5 rounded bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold"
+                        data-testid={`module-open-${it.key}`}
+                      >
+                        {t.modules.open}
+                      </a>
+                    ) : (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded border border-white/15 text-slate-300">{t.modules.soon}</span>
+                    )}
                   </div>
                   <div className="text-xs text-slate-400 mt-0.5">{it.desc}</div>
+                  <ModuleLinkField
+                    id={it.key}
+                    value={userLinks[it.key] ?? ''}
+                    onSaved={(next) => setUserLinks(next)}
+                  />
                 </div>
               </div>
             );

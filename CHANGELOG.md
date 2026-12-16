@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.62.0] - 2026-12-16
+
+### Added
+- The Modules dialog can link each planned module to its page. A link set at build time (`VITE_MODULE_LINKS`, a JSON object such as `{"stock":"https://…"}`, https only) or typed in the dialog (kept on this computer only) shows an "Open" button in a new tab; without a link the module stays "Coming soon". No link is built into the app.
+
 ## [1.61.1] - 2026-12-16
 
 ### Security
