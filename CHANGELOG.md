@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.62.1] - 2026-12-16
+
+### Fixed
+- The GitHub Pages build now passes the repository variable `MODULE_LINKS` as `VITE_MODULE_LINKS`, so module links set for the build actually appear (before, only links typed on the device worked).
+
 ## [1.62.0] - 2026-12-16
 
 ### Added
