@@ -2324,7 +2324,7 @@ export default function App() {
       />
 
       {/* Top Bar (3-zone contract) */}
-      <header className="h-12 px-5 bg-[#11151D] border-b border-white/[0.08] flex items-center justify-between gap-4 lg:gap-8 shrink-0 z-30">
+      <header className="h-12 px-5 bg-[#11151D] border-b border-white/[0.08] flex items-center gap-4 lg:gap-8 shrink-0 z-30">
         {/* Zone 1: Brand Title */}
         <a
           href="#viewport"
@@ -2346,7 +2346,7 @@ export default function App() {
         {/* Zone 2: Clean Single-Line Nav Links */}
         {/* the side panel's own tabs, repeated here on wide screens only (below 1280 px they would push the buttons on the
             right off screen); it shrinks and scrolls sideways rather than overflow */}
-        <nav className="hidden xl:flex min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden items-center gap-3 lg:gap-6 text-xs font-medium text-slate-300">
+        <nav className="hidden xl:flex mx-auto min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden items-center gap-3 lg:gap-6 text-xs font-medium text-slate-300">
           <button
             onClick={() => openInspectorTab('models')}
             className={`hover:text-white transition-colors whitespace-nowrap shrink-0 ${
@@ -2390,7 +2390,7 @@ export default function App() {
         </nav>
 
         {/* Zone 3: Language Toggle, Primary Action & PWA Install (scrolls sideways on a phone instead of running off screen) */}
-        <div className="flex items-center gap-2 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="ml-auto flex items-center gap-2 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <button
             onClick={toggleLang}
             className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-xs font-semibold text-slate-200 transition-colors uppercase tracking-wider shrink-0"
@@ -2506,6 +2506,9 @@ export default function App() {
           >
             <Blocks className="w-3.5 h-3.5" />
           </button>
+        </div>
+        {/* never scrolled away: the main action, and the account menu (its drop-down would be clipped inside a scrolling row) */}
+        <div className="flex items-center gap-2 shrink-0 -ml-2 lg:-ml-6">
           <AccountChip />
           <PWAInstallButton />
           <button
