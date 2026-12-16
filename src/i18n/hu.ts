@@ -441,6 +441,7 @@ export const hu = {
     measureKey: 'Mérés eszköz (sarokpont illesztéssel)',
     boxSelectKey: 'Dobozos kijelölés (jobbról balra: érintők is)',
     toggleWalk: 'Váltás Orbit / WASD Séta között',
+    middlePan: 'Mozgatás (CAD-szerűen) / forgatás',
     zoomExtents: 'Teljes modell a nézetbe (Zoom Extents)',
     toggleToolbar: 'Alsó eszköztár elrejtése',
     localNote: 'Minden fájl helyben, a böngészőben kerül feldolgozásra — az adatok nem hagyják el a gépedet.',

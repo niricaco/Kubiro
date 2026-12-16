@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.64.0] - 2026-12-16
+
+### Added
+- CAD style mouse: middle-drag pans and Shift + middle-drag orbits (wheel zooms at the cursor as before). Left-drag still orbits, so a touchpad works as before. Listed under keyboard shortcuts.
+- Module API: `viewport.setClickInterceptor` gives a module's drawing tool the clicks (press and release without dragging), so the view can still be orbited, panned and zoomed while a tool is active.
+
 ## [1.63.0] - 2026-12-16
 
 ### Added

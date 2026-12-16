@@ -3275,6 +3275,10 @@ export default function App() {
                 <span className="font-mono text-sky-300">V</span>
               </div>
               <div className="py-2.5 flex justify-between gap-4">
+                <span className="text-slate-300">{t.help.middlePan}</span>
+                <span className="font-mono text-sky-300">{lang === 'hu' ? 'Középső gomb / Shift + középső' : 'Middle / Shift + middle'}</span>
+              </div>
+              <div className="py-2.5 flex justify-between gap-4">
                 <span className="text-slate-300">{t.help.zoomExtents}</span>
                 <span className="font-mono text-sky-300">F</span>
               </div>

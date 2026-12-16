@@ -441,6 +441,7 @@ export const en = {
     measureKey: 'Measure tool (vertex snap)',
     boxSelectKey: 'Box select (right-to-left: also touching)',
     toggleWalk: 'Toggle Orbit / Walk mode',
+    middlePan: 'Pan (CAD style) / orbit',
     zoomExtents: 'Zoom to fit all models (Zoom Extents)',
     toggleToolbar: 'Toggle toolbar visibility',
     localNote: 'All files are processed 100% locally in your browser — your data never leaves your computer.',

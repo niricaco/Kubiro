@@ -72,6 +72,12 @@ export interface ViewportApi {
    * (navigation stays off until `release`). One interceptor per module.
    */
   setPointerInterceptor(fn: ((e: PointerEvent) => boolean) | null): void;
+  /**
+   * Called for a left click on the viewport (pressed and released without dragging) before Kubiro selects anything;
+   * return true to take the click. Prefer this for drawing tools: dragging keeps orbiting / panning the view.
+   * Added in Kubiro 1.64 (API 1): check that it exists before use.
+   */
+  setClickInterceptor?(fn: ((e: PointerEvent) => boolean) | null): void;
   release(): void;
   /** Called after every rendered frame; returns an unsubscribe function. */
   onFrame(cb: () => void): () => void;
