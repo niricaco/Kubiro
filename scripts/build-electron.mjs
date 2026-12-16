@@ -1,4 +1,5 @@
 import { execSync } from 'node:child_process';
+import { buildElectronMain } from './build-electron-main.mjs';
 
 execSync('npx vite build', {
   stdio: 'inherit',
@@ -7,3 +8,5 @@ execSync('npx vite build', {
     ELECTRON: 'true',
   },
 });
+
+await buildElectronMain();

@@ -6,9 +6,19 @@ directories:
   buildResources: electron
 files:
   - dist/**/*
-  - electron/**/*
+  - build/electron/**/*
+  - electron/icon.png
   - package.json
+  # The main process is bundled (scripts/build-electron-main.mjs); the web app is in dist/.
+  - "!node_modules/**/*"
 asar: true
+
+# Update metadata (latest.yml, latest-linux.yml) for the in-app updater; the release
+# itself is created by .github/workflows/build-desktop.yml.
+publish:
+  provider: github
+  owner: niricaco
+  repo: Kubiro
 
 win:
   target:

@@ -1,7 +1,11 @@
-const { app, BrowserWindow, shell } = require('electron');
+const { app, BrowserWindow, shell, dialog, net } = require('electron');
 const path = require('path');
+const { setupUpdates } = require('./updates.cjs');
 
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
+
+// The bundled main file lives in build/electron/, the sources in electron/.
+const ROOT = path.join(__dirname, '..', '..');
 
 function createWindow() {
   const isDev = process.env.ELECTRON_DEV === '1';
@@ -13,7 +17,7 @@ function createWindow() {
     minHeight: 620,
     backgroundColor: '#0F2342',
     title: 'Kubiro',
-    icon: path.join(__dirname, 'icon.png'),
+    icon: path.join(ROOT, 'electron', 'icon.png'),
     autoHideMenuBar: true,
     webPreferences: {
       contextIsolation: true,
@@ -30,12 +34,14 @@ function createWindow() {
   if (isDev) {
     win.loadURL('http://localhost:3000');
   } else {
-    win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+    win.loadFile(path.join(ROOT, 'dist', 'index.html'));
   }
+  return win;
 }
 
 app.whenReady().then(() => {
-  createWindow();
+  const win = createWindow();
+  if (app.isPackaged) setupUpdates({ app, dialog, shell, net, getWindow: () => BrowserWindow.getAllWindows()[0] || win });
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

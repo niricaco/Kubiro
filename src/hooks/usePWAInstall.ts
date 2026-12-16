@@ -10,6 +10,7 @@ export function usePWAInstall() {
     useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
+  const [isElectron, setIsElectron] = useState(false);
 
   useEffect(() => {
     const isElectron =
@@ -21,6 +22,7 @@ export function usePWAInstall() {
       (window.navigator as unknown as { standalone?: boolean }).standalone ===
         true;
     setIsInstalled(isStandalone);
+    setIsElectron(isElectron);
 
     const ua = window.navigator.userAgent.toLowerCase();
     setIsIOS(/iphone|ipad|ipod/.test(ua));
@@ -63,6 +65,7 @@ export function usePWAInstall() {
     isInstallable: !!deferredPrompt,
     isInstalled,
     isIOS,
+    isElectron,
     install,
   };
 }

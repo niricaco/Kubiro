@@ -30,12 +30,24 @@ A **Kubiro** egy gyors, modern, 100%-ban helyben (WebAssembly `web-ifc` + Three.
 
 > A felhasználói felület angol (alapértelmezett) és magyar nyelvet is támogat, a felső sávban található nyelvváltóval.
 
-## Letöltés és indítás (Minden platformra)
+## Telepítés (minden platformra és eszközre)
 
-A kész indítófájlok a **[GitHub Releases](https://github.com/niricaco/Kubiro/releases/latest)** oldalon tölthetők le minden operációs rendszerhez:
+**Telepítés nélkül:** nyisd meg a **https://niricaco.github.io/Kubiro/** oldalt bármely modern böngészőben. Ha alkalmazásként
+szeretnéd, használd a fejléc **Telepítés** gombját: az adott eszközhöz mutatja a lépéseket és a letöltéseket.
 
-| Platform | Fájlnév (formátum) | Leírás és használat |
+| Eszköz | Hogyan | Frissítés |
 | :--- | :--- | :--- |
+| **Windows** | [Asztali telepítő](https://github.com/niricaco/Kubiro/releases/latest) `Kubiro-*-win-x64-Setup.exe` (vagy `-Portable.exe`), vagy webes alkalmazás Chrome / Edge böngészőből | Automatikus |
+| **macOS** (Apple Silicon / Intel) | Webes app: Safari → Fájl → **Hozzáadás a Dockhoz**, vagy Chrome / Edge telepítés ikon. Asztali: `Kubiro-*-mac-arm64.dmg` / `-mac-x64.dmg` | Webes app automatikus, az asztali szól |
+| **Linux** | `Kubiro-*-linux-x86_64.AppImage` vagy `.deb`, vagy webes app Chrome / Edge böngészőből | AppImage és webes app automatikus |
+| **iPhone / iPad** | Safari → Megosztás → **Főképernyőhöz adás** | Automatikus |
+| **Android** | Chrome → ⋮ → **Alkalmazás telepítése** | Automatikus |
+
+A webes alkalmazás az első indítás után offline is működik, a megnyitott modellek az eszközödön maradnak.
+Az asztali változat még nincs digitálisan aláírva, ezért a Windows és a macOS első indításkor figyelmeztet; a
+**[telepítési útmutató](./docs/INSTALL.md)** (angol) leírja, hogyan lehet továbblépni.
+
+--- | :--- | :--- |
 | **Windows (Telepítő)** | `Kubiro-*-win-x64-Setup.exe` | Klasszikus Windows telepítő varázslóval, Asztal és Start menü parancsikonnal. |
 | **Windows (Hordozható)** | `Kubiro-*-win-x64-Portable.exe` | Telepítés nélkül, közvetlenül pendrive-ról vagy bármely mappából indítható `.exe`. |
 | **macOS (Apple Silicon)** | `Kubiro-*-mac-arm64.dmg` | M1 / M2 / M3 / M4 Mac gépekre. Nyisd meg a `.dmg`-t és húzd az **Applications** mappába. |
@@ -142,7 +154,7 @@ npm run dist:mac     # macOS arm64 + x64 .dmg -> release/
 npm run dist:linux   # Linux .AppImage + .deb -> release/
 ```
 
-A GitHubon az **Actions → Build & Release Desktop Installers → Run workflow** futtatásával (vagy `v1.0.0` tag pusholásával) automatikusan elkészül az összes operációs rendszer telepítője és megjelenik a **Releases** oldalon.
+Egy verzió tag (`vX.Y.Z`, egyezzen a `package.json` verzióval) pusholásakor a GitHub elkészíti az összes telepítőt és kiadja a **Releases** oldalon; az **Actions → Build & Release Desktop Installers → Run workflow** csak próba-buildet készít, nem ad ki semmit. Részletek: [docs/INSTALL.md](./docs/INSTALL.md).
 
 ---
 

@@ -1,19 +1,28 @@
 name: Build & Release Desktop Installers
 
+# A release is made by pushing a version tag that matches package.json, e.g.:
+#   git tag v1.60.0 && git push origin v1.60.0
+# "Run workflow" by hand builds every installer as a test (downloadable from the run page)
+# and publishes nothing, unless "publish" is ticked.
+
 on:
-  workflow_dispatch:
-    inputs:
-      release_tag:
-        description: 'Release tag (e.g. v1.0.0)'
-        required: true
-        default: 'v1.0.0'
-        type: string
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish a GitHub Release for the version in package.json'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
+
+env:
+  ELECTRON_VERSION: 45.7.0
+  ELECTRON_BUILDER_VERSION: 26.18.0
 
 jobs:
   build:
@@ -22,13 +31,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - label: Windows (.exe)
+          - label: Windows
             os: windows-latest
             cmd: npm run dist:win
-          - label: macOS (.dmg)
+          - label: macOS
             os: macos-latest
             cmd: npm run dist:mac
-          - label: Linux (.AppImage & .deb)
+          - label: Linux
             os: ubuntu-latest
             cmd: npm run dist:linux
 
@@ -43,14 +52,25 @@ jobs:
         with:
           node-version: 22
 
+      - name: Check that the tag matches package.json
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          v=$(node -p "require('./package.json').version")
+          if [ "v$v" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $v"
+            exit 1
+          fi
+
       - name: Install dependencies
         run: npm ci
 
       - name: Install Electron packaging tools
-        run: npm install --no-save electron electron-builder
+        run: npm install --no-save electron@${{ env.ELECTRON_VERSION }} electron-builder@${{ env.ELECTRON_BUILDER_VERSION }}
 
       - name: Build desktop installers
         env:
+          # Not code-signed yet (see docs/INSTALL.md).
           CSC_IDENTITY_AUTO_DISCOVERY: false
         run: ${{ matrix.cmd }}
 
@@ -63,38 +83,58 @@ jobs:
             release/*.dmg
             release/*.AppImage
             release/*.deb
+            release/*.blockmap
+            release/latest*.yml
           if-no-files-found: error
 
   release:
     name: Publish GitHub Release
     needs: build
+    if: github.ref_type == 'tag' || inputs.publish
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Download all platform installers
         uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
 
-      - name: Determine release tag
+      - name: Release tag and notes
         id: tag
+        shell: bash
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "name=${{ github.event.inputs.release_tag }}" >> $GITHUB_OUTPUT
-          else
-            echo "name=${GITHUB_REF_NAME}" >> $GITHUB_OUTPUT
-          fi
+          v=$(node -p "require('./package.json').version")
+          echo "name=v$v" >> "$GITHUB_OUTPUT"
+          {
+            awk -v ver="$v" '
+              $0 ~ "^## \\[" ver "\\]" { on = 1; next }
+              on && /^## / { exit }
+              on { print }
+            ' CHANGELOG.md
+            echo
+            echo "Install guide: https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/INSTALL.md"
+            echo "Web app (no install needed): https://niricaco.github.io/Kubiro/"
+            echo "Full history: https://github.com/${GITHUB_REPOSITORY}/blob/main/CHANGELOG.md"
+          } > notes.md
+          cat notes.md
 
-      - name: Create GitHub Release with all launchers
+      - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.name }}
+          target_commitish: ${{ github.sha }}
           name: Kubiro ${{ steps.tag.outputs.name }}
-          generate_release_notes: true
+          body_path: notes.md
           draft: false
           prerelease: false
+          make_latest: true
           files: |
             artifacts/*.exe
             artifacts/*.dmg
             artifacts/*.AppImage
             artifacts/*.deb
+            artifacts/*.blockmap
+            artifacts/latest*.yml

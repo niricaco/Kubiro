@@ -30,12 +30,24 @@
 
 > The user interface supports both English (default) and Hungarian with an instant language switcher in the top bar (see [ROADMAP.md](./ROADMAP.md)).
 
-## Download & run (all platforms)
+## Install (every platform and device)
 
-Ready-to-run builds are available on the **[GitHub Releases](https://github.com/niricaco/Kubiro/releases/latest)** page:
+**No install needed:** open **https://niricaco.github.io/Kubiro/** in any modern browser. To get Kubiro as an app,
+use the **Install** button in its header: it shows the right steps and downloads for the device you are on.
 
-| Platform | File name | Description |
+| Device | How | Updates |
 | :--- | :--- | :--- |
+| **Windows** | [Desktop installer](https://github.com/niricaco/Kubiro/releases/latest) `Kubiro-*-win-x64-Setup.exe` (or `-Portable.exe`), or install the web app from Chrome / Edge | Automatic |
+| **macOS** (Apple Silicon / Intel) | Web app: Safari → File → **Add to Dock**, or Chrome / Edge install icon. Desktop: `Kubiro-*-mac-arm64.dmg` / `-mac-x64.dmg` | Web app automatic; desktop app notifies you |
+| **Linux** | `Kubiro-*-linux-x86_64.AppImage` or `.deb`, or the web app from Chrome / Edge | AppImage and web app automatic |
+| **iPhone / iPad** | Safari → Share → **Add to Home Screen** | Automatic |
+| **Android** | Chrome → ⋮ → **Install app** | Automatic |
+
+The web app works offline after the first start, and opened models stay on your device.
+Desktop builds are not code-signed yet, so Windows and macOS warn on first start; the
+**[install guide](./docs/INSTALL.md)** explains how to get past that, and how releases are made.
+
+--- | :--- | :--- |
 | **Windows (Installer)** | `Kubiro-*-win-x64-Setup.exe` | Standard Windows installer with desktop and Start menu shortcuts. |
 | **Windows (Portable)** | `Kubiro-*-win-x64-Portable.exe` | No installation; run directly from a USB stick or any folder. |
 | **macOS (Apple Silicon)** | `Kubiro-*-mac-arm64.dmg` | For M1 / M2 / M3 / M4 Macs. Open the `.dmg` and drag the app to **Applications**. |
@@ -142,7 +154,7 @@ npm run dist:mac     # macOS arm64 + x64 .dmg -> release/
 npm run dist:linux   # Linux .AppImage + .deb -> release/
 ```
 
-On GitHub, **Actions → Build & Release Desktop Installers → Run workflow** builds installers for all platforms and publishes them on the **Releases** page.
+Pushing a version tag (`vX.Y.Z`, matching `package.json`) builds every installer on GitHub and publishes them on the **Releases** page; **Actions → Build & Release Desktop Installers → Run workflow** makes a test build without publishing. See [docs/INSTALL.md](./docs/INSTALL.md).
 
 ---
 

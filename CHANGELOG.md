@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## [1.60.0] - 2026-12-16
+
+### Added
+- **Install** button in the header opens an Install dialog for every device: one-click install of the web app where the browser offers it, otherwise the exact steps for iPhone / iPad (Safari, Chrome, Edge), Android (Chrome, Samsung Internet), Safari on Mac and Chrome / Edge; Firefox users are pointed to the desktop app. On a computer it lists the latest desktop downloads from GitHub Releases, the ones for this computer first (Apple Silicon vs Intel guessed where the browser tells), with sizes and the first-start security steps.
+- Desktop app updates itself from GitHub Releases: the Windows installer and the Linux AppImage download new versions in the background and install them on restart; macOS, Windows Portable and `.deb` show a message with a link to the download page.
+- Install guide: `docs/INSTALL.md`; README install section for every platform and device.
+
+### Changed
+- Desktop build: the Electron main process is bundled into one file and the packaged app carries no `node_modules` (smaller installers). Releases are made by pushing a `vX.Y.Z` tag that matches `package.json`; the workflow checks the match, uses the CHANGELOG section as release notes and publishes the update metadata. "Run workflow" by hand makes a test build without publishing.
+
 ## [1.59.2] - 2026-12-16
 
 ### Added

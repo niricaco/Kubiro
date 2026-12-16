@@ -42,7 +42,7 @@ Set the new version in `package.json` and add the entry to `CHANGELOG.md` under 
 - `src/engine/sampleIfcModels.ts` — built-in 3-discipline STEP/IFC2X3 sample project generator
 - `src/components/BimViewport.tsx` — Three.js PBR viewport, Orbit + WASD walk, vertex-snap measurement, section planes
 - `src/components/InspectorPanel.tsx` — Files, Layers, Clash, Measurement and element property panels
-- `electron/main.cjs` — Electron desktop entry point
+- `electron/main.cjs` — Electron desktop entry point (bundled to `build/electron/main.cjs` by `scripts/build-electron-main.mjs`); `electron/updates.cjs` — desktop updates from GitHub Releases
 
 ## Format-agnostic behaviour
 

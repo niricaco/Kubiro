@@ -1,7 +1,7 @@
 {
   "name": "kubiro",
   "private": false,
-  "version": "1.59.2",
+  "version": "1.60.0",
   "description": "Cross-platform 3D IFC BIM viewer, inspector, section cutter, and clash detection workspace.",
   "author": {
     "name": "Peter Kubis",
@@ -10,12 +10,12 @@
   },
   "license": "AGPL-3.0-or-later",
   "type": "module",
-  "main": "electron/main.cjs",
+  "main": "build/electron/main.cjs",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
     "build:desktop": "node scripts/build-electron.mjs",
-    "electron:dev": "npx --yes electron .",
+    "electron:dev": "npm run build:electron-main && npx --yes electron .",
     "dist:win": "npm run build:desktop && npx --yes electron-builder --win --publish never",
     "dist:mac": "npm run build:desktop && npx --yes electron-builder --mac --publish never",
     "dist:linux": "npm run build:desktop && npx --yes electron-builder --linux --publish never",
@@ -24,7 +24,8 @@
     "clean": "rm -rf dist release server.js",
     "lint": "tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "build:electron-main": "node scripts/build-electron-main.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -56,6 +57,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
+    "electron-updater": "6.8.11",
     "esbuild": "^0.28.0",
     "tailwindcss": "^4.3.3",
     "tesseract.js-core": "^7.0.0",
