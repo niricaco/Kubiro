@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.59.2] - 2026-12-16
+
+### Added
+- Render smoke tests (tests/e2e/smoke.spec.ts): one small public sample per format family (IFC, georeferenced IFC, DXF, PDF plan, glTF, STEP, point cloud, OBJ) must load, draw a non-blank viewport and raise no page or console errors; plus the Modules dialog and a narrow window.
+- CI: the Pages deploy now waits for type check, unit tests and these smoke tests, so a broken build is not published. The full end-to-end suite keeps running on every push and pull request, now with type check and unit tests first and the failure artifacts kept.
+
 ## [1.59.1] - 2026-12-16
 
 ### Fixed

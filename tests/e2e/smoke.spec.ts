@@ -1,0 +1,87 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// Render smoke tests, one small public sample per format family. They fail when a format stops loading or the
+// viewport comes out blank, which the finer tests in app.spec.ts would only notice indirectly.
+// Fixtures are synthetic samples from tests/fixtures; never use client files here.
+
+const errors: string[] = [];
+
+test.beforeEach(async ({ page }) => {
+  errors.length = 0;
+  page.on("pageerror", (e) => errors.push("page error: " + e.message));
+  page.on("console", (m) => {
+    if (m.type() === "error" && !/Failed to load resource|favicon|fonts\.g/i.test(m.text())) errors.push("console: " + m.text());
+  });
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem("kubiro_keep_models", "1");
+    } catch {
+      // ignore
+    }
+  });
+  await page.goto("/");
+});
+
+/** Number of clearly different colours in the viewport picture (a blank or single-colour canvas gives 1-3). */
+async function distinctColours(page: Page): Promise<number> {
+  const shot = await page.locator("main canvas").first().screenshot();
+  const b64 = shot.toString("base64");
+  return page.evaluate(async (data) => {
+    const img = new Image();
+    img.src = "data:image/png;base64," + data;
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = Math.min(img.width, 400);
+    c.height = Math.min(img.height, 300);
+    const g = c.getContext("2d")!;
+    g.drawImage(img, 0, 0, c.width, c.height);
+    const px = g.getImageData(0, 0, c.width, c.height).data;
+    const seen = new Set<number>();
+    for (let i = 0; i < px.length; i += 4) seen.add(((px[i] >> 4) << 8) | ((px[i + 1] >> 4) << 4) | (px[i + 2] >> 4));
+    return seen.size;
+  }, b64);
+}
+
+const FAMILIES: [string, string][] = [
+  ["IFC", "storeys.ifc"],
+  ["IFC (georeferenced)", "geo.ifc"],
+  ["DXF drawing", "annotated.dxf"],
+  ["PDF plan", "plan.pdf"],
+  ["glTF", "red-box.glb"],
+  ["STEP", "box.step"],
+  ["point cloud", "room.las"],
+  ["mesh (OBJ)", "two-boxes.obj"],
+];
+
+for (const [family, fixture] of FAMILIES) {
+  test(`smoke: ${family} (${fixture}) loads, draws something and raises no errors`, async ({ page }) => {
+    await page.setViewportSize({ width: 1400, height: 800 });
+    await page.setInputFiles("input[type=file]", `tests/fixtures/${fixture}`);
+    await expect(page.getByText(fixture).first()).toBeVisible({ timeout: 30_000 });
+    await page.waitForTimeout(2500);
+    expect(await distinctColours(page), "the viewport must not be blank").toBeGreaterThan(4);
+    // the file card shows the model and the Layers tab has content
+    await expect(page.getByRole("complementary").getByRole("button", { name: /^Layers [1-9]/ })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+}
+
+test("smoke: the Modules dialog opens, lists the modules and closes", async ({ page }) => {
+  await page.getByTestId("nav-modules").click();
+  const dlg = page.getByTestId("modules-dialog");
+  await expect(dlg).toBeVisible();
+  await expect(dlg.locator("p, div").filter({ hasText: /Cloud/ }).first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  if (await dlg.isVisible()) await dlg.getByRole("button").first().click();
+  await expect(dlg).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test("smoke: narrow window keeps the header usable", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto("/");
+  await expect(page.getByTestId("main-dock")).toBeVisible({ timeout: 30_000 });
+  const m = await page.evaluate(() => ({ page: document.documentElement.scrollWidth, win: window.innerWidth }));
+  expect(m.page).toBeLessThanOrEqual(m.win + 1);
+  expect(errors).toEqual([]);
+});
