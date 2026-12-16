@@ -2480,3 +2480,44 @@ test("Sign in with Google stays hidden when the build has no client ID, and modu
   await expect(page.getByTestId("auth-signin")).toHaveCount(0);
   await expect(page.getByTestId("auth-user")).toHaveCount(0);
 });
+
+test("a module's click interceptor gets clicks, while dragging still moves the view", async ({ page }) => {
+  await page.setInputFiles("input[type=file] >> nth=0", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
+  const code = `
+    export const manifest = { id: "e2e-click", name: "E2E click", version: "0.0.1", apiVersion: 1 };
+    export function activate(host) {
+      window.__clicks = 0;
+      host.viewport.setClickInterceptor((e) => { window.__clicks++; return true; });
+    }`;
+  await page.getByTestId("nav-modules").click();
+  page.once("dialog", (d) => void d.accept());
+  await page.getByTestId("module-file-input").setInputFiles({ name: "click.js", mimeType: "text/javascript", buffer: Buffer.from(code) });
+  await expect(page.getByTestId("installed-modules").getByText("Running")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.mouse.click(5, 5);
+  await expect(page.getByTestId("modules-dialog")).toHaveCount(0);
+  const b = await canvasBox(page);
+  const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+  const cam = () => page.evaluate(async () => JSON.stringify(await (window as unknown as { kubiro: { run: (n: string) => Promise<unknown> } }).kubiro.run("kubiro.camera")));
+  await page.mouse.click(cx, cy);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __clicks: number }).__clicks)).toBe(1);
+  const before = await cam();
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx + 120, cy + 40, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+  expect(await cam()).not.toBe(before); // the drag orbited
+  expect(await page.evaluate(() => (window as unknown as { __clicks: number }).__clicks)).toBe(1); // and was no click
+  // middle-drag pans (CAD style)
+  const before2 = await cam();
+  await page.mouse.move(cx, cy);
+  await page.mouse.down({ button: "middle" });
+  await page.mouse.move(cx + 100, cy, { steps: 8 });
+  await page.mouse.up({ button: "middle" });
+  await page.waitForTimeout(400);
+  const a = JSON.parse(before2), c = JSON.parse(await cam());
+  const moved = Math.hypot(c.target[0] - a.target[0], c.target[1] - a.target[1], c.target[2] - a.target[2]);
+  expect(moved).toBeGreaterThan(0.01); // the target moved: a pan, not a zoom
+});

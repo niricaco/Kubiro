@@ -584,6 +584,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     controls.dampingFactor = 0.085;
     controls.screenSpacePanning = true;
     controls.zoomToCursor = true;
+    // CAD style mouse: middle-drag pans, Shift (or Ctrl) + middle-drag orbits (OrbitControls swaps PAN to rotate with a
+    // modifier); left-drag still orbits, so touchpads keep working as before. Clicks stay free for the active tool.
+    controls.mouseButtons.MIDDLE = THREE.MOUSE.PAN;
     controls.zoomSpeed = 1.35;
     controls.panSpeed = 1.15;
     controls.rotateSpeed = 0.9;
@@ -2391,6 +2394,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
 
       if (e.button !== 0) return;
 
+      // a run-time module's tool takes the click (placing a head, a pipe point, ...)
+      for (const fn of extClickIntercepts) if (fn(e)) return;
+
       // Click on an existing measurement line: tell the app (opens the Measure tab, flashes the entry)
       if (s.activeTool !== 'measure' && s.measurements.length > 0 && s.onPickMeasurement) {
         const rect = renderer.domElement.getBoundingClientRect();
@@ -2850,6 +2856,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     let annotIntercept: ((e: PointerEvent) => boolean) | null = null;
     // Run-time modules (src/extensions): one pointer interceptor each, asked after the markup layer.
     const extIntercepts = new Set<(e: PointerEvent) => boolean>();
+    // ...and click interceptors: asked on a left click (released without dragging), so dragging still navigates
+    const extClickIntercepts = new Set<(e: PointerEvent) => boolean>();
     const onAnnotDown = (e: PointerEvent) => {
       let taken = !!annotIntercept && annotIntercept(e);
       if (!taken) for (const fn of extIntercepts) if (fn(e)) { taken = true; break; }
@@ -2964,6 +2972,10 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         addPointerInterceptor: (fn) => {
           extIntercepts.add(fn);
           return () => extIntercepts.delete(fn);
+        },
+        addClickInterceptor: (fn) => {
+          extClickIntercepts.add(fn);
+          return () => extClickIntercepts.delete(fn);
         },
         release: () => {
           controls.enabled = true;
