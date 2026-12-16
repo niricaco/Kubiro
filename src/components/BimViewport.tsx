@@ -2733,6 +2733,29 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       controls.target.addScaledVector(fwd, step);
     };
     renderer.domElement.addEventListener('wheel', onWheelThrough, { passive: true });
+    // Safety net for zooming in over empty space: when a wheel step leaves the camera exactly where it was (pivot
+    // clamped, controls stalled), dolly along the cursor ray ourselves and take the target along.
+    const onWheelStall = (e: WheelEvent) => {
+      if (e.deltaY >= 0 || stateRef.current.navMode === 'walk') return;
+      const before = camera.position.clone();
+      const cx = e.clientX;
+      const cy = e.clientY;
+      window.setTimeout(() => {
+        if (camera.position.distanceToSquared(before) > 1e-10) return;
+        const rect = renderer.domElement.getBoundingClientRect();
+        const ndc = new THREE.Vector2(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
+        const rc = new THREE.Raycaster();
+        rc.setFromCamera(ndc, camera);
+        const dist = camera.position.distanceTo(controls.target);
+        const step = Math.max(controls.minDistance * 0.35, dist * 0.1);
+        const move = rc.ray.direction.clone().multiplyScalar(step);
+        camera.position.add(move);
+        controls.target.add(move);
+        controls.update();
+        renderer.domElement.dataset.zoomStallFix = String(Number(renderer.domElement.dataset.zoomStallFix ?? 0) + 1);
+      }, 50);
+    };
+    renderer.domElement.addEventListener('wheel', onWheelStall, { passive: true });
     // Section box handles: dragging a handle moves that face along its axis (orbit is suspended while dragging)
     let boxDrag: { axis: number; sign: number; pointerId: number } | null = null;
     const boxRay = new THREE.Raycaster();
@@ -3112,6 +3135,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       document.removeEventListener('pointerlockchange', onPointerLock);
       renderer.domElement.removeEventListener('mousedown', onMouseDown);
       renderer.domElement.removeEventListener('wheel', onWheelThrough);
+      renderer.domElement.removeEventListener('wheel', onWheelStall);
       renderer.domElement.removeEventListener('wheel', retargetToContent, { capture: true });
       renderer.domElement.removeEventListener('pointerdown', retargetToContent, { capture: true });
       renderer.domElement.removeEventListener('pointerdown', onBoxDown, { capture: true });

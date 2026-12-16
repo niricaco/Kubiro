@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.65.4] - 2026-12-17
+
+### Fixed
+- Wheel zoom in with the cursor over empty space (between members, over the floor grid) could stall: the step left the camera where it was. A wheel step that moves nothing is now followed by a dolly along the cursor ray (camera and target together). The root cause could not be reproduced with the test models, so this is a safety net; `data-zoom-stall-fix` on the canvas counts how often it fired.
+
 ## [1.65.3] - 2026-12-17
 
 ### Fixed

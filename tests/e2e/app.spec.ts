@@ -2583,3 +2583,21 @@ test("wheel zoom in over a model never jumps back out", async ({ page }) => {
   }
   expect(prev).toBeGreaterThan(0.5);
 });
+
+test("wheel zoom in with the cursor over empty space always moves the camera", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/storeys.ifc");
+  await expect(page.getByText("storeys.ifc").first()).toBeVisible({ timeout: 30_000 });
+  await fitView(page);
+  const box = await canvasBox(page);
+  await page.mouse.move(box.x + box.width * 0.93, box.y + box.height * 0.1);
+  const pos = () => page.evaluate(() => document.querySelector("canvas")!.dataset.camPos!.split(",").map(Number));
+  let prev = await pos();
+  for (let i = 0; i < 15; i++) {
+    await page.mouse.wheel(0, -150);
+    await page.waitForTimeout(150);
+    const p = await pos();
+    expect(Math.hypot(p[0] - prev[0], p[1] - prev[1], p[2] - prev[2]), `step ${i}`).toBeGreaterThan(1e-6);
+    prev = p;
+  }
+});
