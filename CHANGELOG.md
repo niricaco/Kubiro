@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.62.2] - 2026-12-16
+
+### Changed
+- The "Dark CAD" viewport background is pure black (#000000) instead of #0E1116, so OLED screens switch those pixels off. The grid lines stay as before.
+
 ## [1.62.1] - 2026-12-16
 
 ### Fixed

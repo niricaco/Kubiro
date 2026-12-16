@@ -128,7 +128,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   }, [collapsed]);
 
   const VIEWPORT_BG_PRESETS = [
-    { id: 'dark', label: t.viewport.bgDark, hex: '#0E1116' },
+    { id: 'dark', label: t.viewport.bgDark, hex: '#000000' },
     { id: 'slate', label: t.viewport.bgSlate, hex: '#26303D' },
     { id: 'steel', label: t.viewport.bgSteel, hex: '#64748B' },
     { id: 'light', label: t.viewport.bgLight, hex: '#E8EEF5' },
