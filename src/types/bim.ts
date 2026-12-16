@@ -135,6 +135,8 @@ export interface LoadedIfcModel {
   schema: string;
   visible: boolean;
   opacity: number;
+  /** Shown flattened as a plan (height squashed); see utils/flatten. */
+  flat?: boolean;
   tintColor: string;
   useTintColor: boolean;
   elementCount: number;

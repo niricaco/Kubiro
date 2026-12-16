@@ -1,4 +1,5 @@
 import { readMeasureLabelSize, writeMeasureLabelSize } from './utils/measureLabelSetting';
+import { setModelFlat } from './utils/flatten';
 import { CategoryColorMap, loadCategoryColors, saveCategoryColors } from './utils/categoryColors';
 import { SearchPanel } from './components/SearchPanel';
 import { TreePanel } from './components/TreePanel';
@@ -1285,6 +1286,12 @@ export default function App() {
     setModels((prev) => prev.map((m) => (m.id === modelId ? { ...m, opacity } : m)));
   };
 
+  const changeModelFlat = (modelId: string, flat: boolean) => {
+    const target = models.find((m) => m.id === modelId);
+    if (target) setModelFlat(target, flat);
+    setModels((prev) => prev.map((m) => (m.id === modelId ? { ...m, flat } : m)));
+  };
+
   const toggleModelTint = (modelId: string) => {
     setModels((prev) => prev.map((m) => (m.id === modelId ? { ...m, useTintColor: !m.useTintColor } : m)));
   };
@@ -2470,6 +2477,7 @@ export default function App() {
           onToggleModelVisibility={toggleModelVisibility}
           onSoloModel={soloModel}
           onModelOpacityChange={changeModelOpacity}
+          onModelFlatChange={changeModelFlat}
           onToggleModelTint={toggleModelTint}
           onChangeModelTintColor={changeModelTintColor}
           onRemoveModel={removeModel}

@@ -279,6 +279,8 @@ export const en = {
     alignShared: 'Align to shared coordinate origin (Site / Project)',
     opacity: 'Opacity:',
     tint: 'Single colour',
+    flat: 'Flatten to 2D',
+    flatHint: 'Show this model as a flat plan: heights are squashed, positions in plan stay the same',
     zoomToModel: 'Zoom to model',
     downloadModel: 'Download file',
     georef: 'Georeference',

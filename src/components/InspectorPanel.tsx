@@ -72,6 +72,7 @@ interface InspectorPanelProps {
   onToggleModelVisibility: (modelId: string) => void;
   onSoloModel: (modelId: string) => void;
   onModelOpacityChange: (modelId: string, opacity: number) => void;
+  onModelFlatChange?: (modelId: string, flat: boolean) => void;
   onToggleModelTint: (modelId: string) => void;
   onChangeModelTintColor: (modelId: string, color: string) => void;
   onRemoveModel: (modelId: string) => void;
@@ -358,6 +359,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     onToggleModelVisibility,
     onSoloModel,
     onModelOpacityChange,
+    onModelFlatChange,
     onToggleModelTint,
     onChangeModelTintColor,
     onRemoveModel,
@@ -739,6 +741,22 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                         </span>
                       </div>
                     </div>
+                    {onModelFlatChange && (
+                      <button
+                        data-testid="model-flat"
+                        aria-pressed={!!m.flat}
+                        title={t.inspector.flatHint}
+                        onClick={() => onModelFlatChange(m.id, !m.flat)}
+                        className={`px-2 py-1 rounded text-[11px] font-medium flex items-center gap-1.5 border transition-colors whitespace-nowrap ${
+                          m.flat
+                            ? 'border-sky-500/40 bg-sky-500/10 text-sky-300'
+                            : 'border-white/10 bg-white/[0.03] text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        <Layers className="w-3 h-3" />
+                        <span>{t.inspector.flat}</span>
+                      </button>
+                    )}
                     {m.diagnostics && <DiagnosticsButton model={m} />}
                     {m.pointCloud && onChangePointCloud && (
                       <div className="space-y-1.5" data-testid="point-cloud-controls">

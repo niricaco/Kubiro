@@ -3383,7 +3383,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   // the edges only depend on the clash results when the view is isolated to them: a new run must not rebuild every edge
   const clashIsolationKey =
     isolateClashes && clashes.length > 0 ? `${clashes.length}:${clashes[0].id}:${clashes[clashes.length - 1].id}` : '';
-  const edgeKey = models.map((m) => `${m.id}:${m.visible ? 1 : 0}`).join('|');
+  const edgeKey = models.map((m) => `${m.id}:${m.visible ? 1 : 0}${m.flat ? 'f' : ''}`).join('|');
 
   // Merged CAD-style edges (one draw call). Built in time slices so huge models never freeze the UI;
   // runs separately from colour/selection sync because edges depend only on geometry and visibility.

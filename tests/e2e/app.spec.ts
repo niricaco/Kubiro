@@ -2403,3 +2403,16 @@ test("the Google Drive back-up block stays hidden when the build has no client I
   await page.getByTestId("markup-open").click();
   await expect(page.getByTestId("drive-chip")).toHaveCount(0);
 });
+
+test("flatten to 2D can be switched on and off for a loaded model", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/annotated.dxf");
+  await expect(page.getByText("annotated.dxf").first()).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(1500);
+  const btn = page.getByTestId("model-flat").first();
+  await btn.click();
+  await expect(btn).toHaveAttribute("aria-pressed", "true");
+  await page.waitForTimeout(500);
+  await btn.click();
+  await expect(btn).toHaveAttribute("aria-pressed", "false");
+});

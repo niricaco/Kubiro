@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.58.0] - 2026-12-16
+
+### Added
+- "Flatten to 2D" switch on every model card (any format): squashes the height axis so a drawing that carries real elevations (e.g. an underlay with +150 m objects) looks like the plan again. Positions in plan stay the same; switching it off restores the heights.
+
 ## [1.57.4] - 2026-12-16
 
 ### Fixed

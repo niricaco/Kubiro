@@ -279,6 +279,8 @@ export const hu = {
     alignShared: 'Igazítás közös koordináta-origóhoz (Site / Project)',
     opacity: 'Átlátszóság:',
     tint: 'Egy szín',
+    flat: 'Lapítás 2D-re',
+    flatHint: 'A modell síkrajzként látszik: a magasságok összelapulnak, a vízszintes helyzetek nem változnak',
     zoomToModel: 'Ugrás a modellre',
     downloadModel: 'Fájl letöltése',
     georef: 'Georeferencia',
