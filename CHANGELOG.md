@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.65.2] - 2026-12-16
+
+### Changed
+- Desktop releases: the release notes now collect every CHANGELOG section since the previous release, not only the newest version's. The first desktop release, v1.65.1, is out on GitHub Releases.
+
 ## [1.65.1] - 2026-12-16
 
 ### Fixed

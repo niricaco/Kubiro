@@ -107,13 +107,17 @@ jobs:
       - name: Release tag and notes
         id: tag
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           v=$(node -p "require('./package.json').version")
           echo "name=v$v" >> "$GITHUB_OUTPUT"
+          # Notes = every CHANGELOG section since the previous release (all of them for the first one).
+          prev=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name 2>/dev/null | sed 's/^v//' || true)
           {
-            awk -v ver="$v" '
-              $0 ~ "^## \\[" ver "\\]" { on = 1; next }
-              on && /^## / { exit }
+            awk -v ver="$v" -v prev="$prev" '
+              $0 ~ "^## \\[" ver "\\]" { on = 1 }
+              on && prev != "" && $0 ~ "^## \\[" prev "\\]" { exit }
               on { print }
             ' CHANGELOG.md
             echo
