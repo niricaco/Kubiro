@@ -102,6 +102,7 @@ export const en = {
     views: 'Views',
     measure: 'Measurements',
     help: 'Controls',
+    modules: 'Modules',
     openIfc: 'Open Model',
     switchUnits: 'Switch between metric and imperial units',
     switchHu: 'Switch to Hungarian',
@@ -406,6 +407,15 @@ export const en = {
     headerGroupA: 'Group A',
     headerGroupB: 'Group B',
     headerStorey: 'Storey',
+  },
+  modules: {
+    title: 'Kubiro modules',
+    intro: 'Kubiro Viewer stays free. These modules are planned on top of it.',
+    soon: 'Coming soon',
+    cloud: { name: 'Kubiro Cloud', desc: 'Sharing, teamwork and reports for projects and teams.' },
+    sprinkler: { name: 'Kubiro Sprinkler', desc: 'Fire sprinkler design and hydraulic sizing on top of the 3D model.' },
+    stock: { name: 'Kubiro Stock', desc: 'Warehouse and inventory tracking for materials and parts.' },
+    close: 'Close',
   },
   help: {
     title: 'Navigation & Keyboard Shortcuts (Win / Mac / Linux)',

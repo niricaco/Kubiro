@@ -17,6 +17,7 @@ import { BottomDock } from './components/BottomDock';
 import { supportUrl, googleApiKey } from './config';
 import { initialViewportBg, storeViewportBg } from './utils/viewportBackground';
 import { useBackdropDismiss } from './hooks/useBackdropDismiss';
+import { ModulesDialog } from './components/ModulesDialog';
 import { isShortDosName, nameFromTitle } from './utils/shortName';
 import { ReopenPrompt } from './components/ReopenPrompt';
 import { CloudLinkDialog } from './components/CloudLinkDialog';
@@ -164,6 +165,7 @@ export default function App() {
   const [treeOpen, setTreeOpen] = useState<Set<string>>(() => new Set());
   const [dockCollapsed, setDockCollapsed] = useState(initialStateRef.current?.dockCollapsed ?? false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [modulesOpen, setModulesOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [perfOverlay, setPerfOverlay] = useState(() => {
     try {
@@ -2344,6 +2346,13 @@ export default function App() {
           >
             {t.nav.help}
           </button>
+          <button
+            onClick={() => setModulesOpen(true)}
+            className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+            data-testid="nav-modules"
+          >
+            {t.nav.modules}
+          </button>
         </nav>
 
         {/* Zone 3: Language Toggle, Primary Action & PWA Install */}
@@ -3159,6 +3168,7 @@ export default function App() {
         clashCount={clashes.length}
         settings={{ language: lang, keepModelsInBrowser: keepModelsInBrowser(), perfOverlay }}
       />
+      {modulesOpen && <ModulesDialog onClose={() => setModulesOpen(false)} />}
       {helpOpen && (
         <div
           className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"

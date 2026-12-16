@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.59.0] - 2026-12-16
+
+### Added
+- A "Modules" entry in the header lists the modules planned on top of the free viewer, each with a one-line description and a "Coming soon" badge: Kubiro Cloud (sharing, teamwork, reports), Kubiro Sprinkler (sprinkler design and hydraulic sizing) and Kubiro Stock (warehouse and inventory). Information only, in English and Hungarian.
+
 ## [1.58.1] - 2026-12-16
 
 ### Fixed

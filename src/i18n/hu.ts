@@ -102,6 +102,7 @@ export const hu = {
     views: 'Nézetek',
     measure: 'Mérések',
     help: 'Irányítás',
+    modules: 'Modulok',
     openIfc: 'Modell megnyitása',
     switchUnits: 'Váltás metrikus és angolszász mértékegységek között',
     switchHu: 'Váltás magyar nyelvre',
@@ -406,6 +407,15 @@ export const hu = {
     headerGroupA: 'A csoport',
     headerGroupB: 'B csoport',
     headerStorey: 'Szint',
+  },
+  modules: {
+    title: 'Kubiro modulok',
+    intro: 'A Kubiro Viewer ingyenes marad. Ezek a modulok épülnek rá.',
+    soon: 'Hamarosan',
+    cloud: { name: 'Kubiro Cloud', desc: 'Megosztás, csapatmunka és riportok projektekhez és csapatokhoz.' },
+    sprinkler: { name: 'Kubiro Sprinkler', desc: 'Tűzoltó sprinklertervezés és hidraulikai méretezés a 3D modellen.' },
+    stock: { name: 'Kubiro Stock', desc: 'Raktár- és készletkezelés anyagokhoz és alkatrészekhez.' },
+    close: 'Bezárás',
   },
   help: {
     title: 'Irányítás és billentyűparancsok (Win / Mac / Linux)',
