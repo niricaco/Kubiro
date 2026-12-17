@@ -2657,3 +2657,31 @@ test("module workspaces: header switch, hidden parts, regions, owned shortcuts, 
   await run("kubiro.workspace", { id: null });
   await expect(page.getByTestId("main-dock")).toBeVisible();
 });
+
+test("debug recording: off by default, shows a red bar, logs actions without content and saves one file", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file] >> nth=0", "tests/fixtures/storeys.ifc");
+  await expect(page.getByText("storeys.ifc").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("recorder-bar")).toHaveCount(0);
+  await page.getByRole("button", { name: /Controls|Help/ }).first().click();
+  await page.getByTestId("open-report").click();
+  await expect(page.getByTestId("recorder-start")).toBeVisible();
+  await page.getByTestId("recorder-start").click();
+  await expect(page.getByTestId("recorder-bar")).toBeVisible();
+  const box = await canvasBox(page);
+  await page.mouse.move(box.x + 400, box.y + 300);
+  await page.mouse.wheel(0, -200);
+  await page.waitForTimeout(400);
+  await page.keyboard.press("KeyF");
+  await page.waitForTimeout(300);
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByTestId("recorder-stop").click()]);
+  const text = await (await import("node:fs/promises")).readFile((await dl.path())!, "utf8");
+  const log = JSON.parse(text);
+  expect(log.kubiroDebugLog).toBe(1);
+  const kinds = log.events.map((e: { k: string }) => e.k);
+  for (const k of ["start", "wheel", "keydown", "camera", "models", "stop"]) expect(kinds, k).toContain(k);
+  // real file names are not in the log unless asked for
+  expect(text).not.toContain("storeys.ifc");
+  expect(log.models[0].file).toBe("file 1.ifc");
+  await expect(page.getByTestId("recorder-bar")).toHaveCount(0);
+});

@@ -1065,6 +1065,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       renderer.domElement.dataset.camDist = camera.position.distanceTo(controls.target).toFixed(5);
       renderer.domElement.dataset.camHeight = camera.position.y.toFixed(5);
       renderer.domElement.dataset.camPos = camera.position.toArray().map((v) => v.toFixed(4)).join(",");
+      renderer.domElement.dataset.camTarget = controls.target.toArray().map((v) => v.toFixed(4)).join(",");
+      renderer.domElement.dataset.camProj = camera.fov < 10 ? "ortho" : "persp";
     };
     function updateProjectedLabels() {
       const s = stateRef.current;

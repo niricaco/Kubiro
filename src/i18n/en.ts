@@ -545,6 +545,15 @@ export const en = {
     copied: 'Copied!',
     pressCtrlC: 'Press Ctrl+C',
   },
+  recorder: {
+    title: 'Record a session for debugging',
+    intro: 'Records what you do (mouse, wheel, touch, key presses, the camera after each action), the file sizes, the browser and graphics card, and errors, so a problem can be reproduced. Nothing leaves your computer: when you stop, one file is saved and you choose whether to send it. No model content is recorded; text typed into fields is not recorded.',
+    screenshots: 'Also take a small picture of the view every 5 seconds (it may show your model)',
+    fileNames: 'Include the real file names (otherwise "file 1", "file 2")',
+    start: 'Start recording',
+    recording: 'Recording · {n} events',
+    stopSave: 'Stop and save',
+  },
   workspace: {
     switch: 'Workspace',
     viewer: 'Viewer',

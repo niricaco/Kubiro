@@ -5,6 +5,7 @@ import { useTranslation } from '../i18n/useTranslation';
 import { useBackdropDismiss } from '../hooks/useBackdropDismiss';
 import { buildReport, defaultReportOptions, issueUrl, type ReportOptions } from '../utils/bugReport';
 import { liveStats } from './PerfWatch';
+import { debugRecorder } from '../utils/debugRecorder';
 
 interface Props {
   open: boolean;
@@ -21,6 +22,8 @@ export const BugReportDialog: React.FC<Props> = ({ open, onClose, models, clashC
   const [opts, setOpts] = useState<ReportOptions>(defaultReportOptions);
   const [note, setNote] = useState('');
   const [copied, setCopied] = useState(false);
+  const [recShots, setRecShots] = useState(false);
+  const [recNames, setRecNames] = useState(false);
 
   const text = useMemo(
     () =>
@@ -132,6 +135,29 @@ export const BugReportDialog: React.FC<Props> = ({ open, onClose, models, clashC
               {t.report.fileNames}
             </label>,
           )}
+        </div>
+        <div className="rounded-lg border border-white/10 p-3 space-y-2 text-xs text-slate-300" data-testid="recorder-section">
+          <div className="font-semibold text-slate-200">{t.recorder.title}</div>
+          <p className="text-[11px] text-slate-400 leading-relaxed">{t.recorder.intro}</p>
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" checked={recShots} onChange={(e) => setRecShots(e.target.checked)} />
+            {t.recorder.screenshots}
+          </label>
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" checked={recNames} onChange={(e) => setRecNames(e.target.checked)} />
+            {t.recorder.fileNames}
+          </label>
+          <button
+            data-testid="recorder-start"
+            onClick={() => {
+              debugRecorder.start({ screenshots: recShots, fileNames: recNames });
+              debugRecorder.setModels(models);
+              onClose();
+            }}
+            className="px-3 py-1.5 rounded bg-red-600 hover:bg-red-500 text-xs font-semibold text-white"
+          >
+            {t.recorder.start}
+          </button>
         </div>
         <div className="text-xs font-semibold text-slate-200">{t.report.preview}</div>
         <textarea

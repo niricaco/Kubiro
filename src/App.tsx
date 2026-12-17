@@ -94,6 +94,8 @@ import { useTranslation, type Language } from './i18n/useTranslation';
 import { yieldForPaint } from './utils/yieldNow';
 import { ExtensionManager, type HostViewport } from './extensions/host';
 import { AccountChip } from './components/AccountChip';
+import { RecorderBar } from './components/RecorderBar';
+import { debugRecorder } from './utils/debugRecorder';
 import { WorkspaceRegions, WorkspaceSwitch } from './components/WorkspaceUi';
 import { authUser, onAuthChange } from './utils/authRuntime';
 import { ExtensionPanels } from './components/ExtensionPanels';
@@ -1542,7 +1544,12 @@ export default function App() {
   }, [extensions]);
   useEffect(() => {
     extensions.modelsChanged();
+    if (debugRecorder.active) debugRecorder.setModels(models);
   }, [models, extensions]);
+  useEffect(() => {
+    debugRecorder.setCapture({ screenshot: () => snapshotGetterRef.current?.() ?? null });
+    return () => debugRecorder.setCapture(null);
+  }, []);
   // Module workspaces (see src/extensions/api.ts): the viewer's own state is never changed, only overridden below
   const wsList = useSyncExternalStore((cb) => extensions.subscribe(cb), () => extensions.getWorkspaces());
   const wsActiveId = useSyncExternalStore((cb) => extensions.subscribe(cb), () => extensions.getActiveWorkspace());
@@ -3260,6 +3267,7 @@ export default function App() {
         onCopied={setInfoMsg}
       />
       <PerfNotice onReport={() => setReportOpen(true)} />
+      <RecorderBar />
       {perfOverlay && <PerfOverlay />}
       <BugReportDialog
         open={reportOpen}

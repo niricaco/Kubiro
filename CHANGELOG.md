@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.67.0] - 2026-12-17
+
+### Added
+- Debug recording (Help > Report a problem > "Record a session for debugging"): logs mouse, wheel, touch and key events, the camera over time (so the state before and after each action is in the timeline), file sizes, app version, browser and graphics card, and errors. A red bar shows while recording; "Stop and save" downloads one JSON file. Off by default, in memory only, never uploaded. No model content; file names are replaced by "file 1", "file 2" unless ticked; text typed into fields is not recorded; small screenshots every 5 s only if ticked.
+
 ## [1.66.0] - 2026-12-17
 
 ### Added

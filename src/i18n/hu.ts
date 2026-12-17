@@ -545,6 +545,15 @@ export const hu = {
     copied: 'Másolva!',
     pressCtrlC: 'Nyomd meg a Ctrl+C-t',
   },
+  recorder: {
+    title: 'Munkamenet rögzítése hibakereséshez',
+    intro: 'Rögzíti, mit csinálsz (egér, görgő, érintés, billentyűleütések, a kamera minden művelet után), a fájlméreteket, a böngészőt és a videókártyát, valamint a hibákat, hogy a probléma reprodukálható legyen. Semmi nem hagyja el a gépedet: leállításkor egy fájl mentődik, és te döntöd el, elküldöd-e. Modelltartalom nem kerül bele; a beviteli mezőkbe gépelt szöveget sem rögzíti.',
+    screenshots: 'Készítsen kis képet a nézetről 5 másodpercenként (látszódhat rajta a modell)',
+    fileNames: 'A valódi fájlnevek is kerüljenek bele (különben "file 1", "file 2")',
+    start: 'Rögzítés indítása',
+    recording: 'Rögzítés · {n} esemény',
+    stopSave: 'Leállítás és mentés',
+  },
   workspace: {
     switch: 'Munkaterület',
     viewer: 'Nézegető',
