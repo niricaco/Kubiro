@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.75.2] - 2026-12-17
+
+### Fixed
+- Split screen: a divider dragged and released right after its last move could be saved one step short (the saved ratio came from the last drawn layout, not from the release point), so the layout after a reload differed from the one left. The release point is saved now.
+- The split-screen smoke test read the view width before the layout had settled after the drag (it failed on the slower CI machine and blocked the web deploy); it waits for the width to settle now, and a regression test covers the saved divider position.
+
 ## [1.75.1] - 2026-12-17
 
 ### Fixed

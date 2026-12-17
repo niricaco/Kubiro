@@ -1304,9 +1304,11 @@ export default function App() {
     e.preventDefault();
     const el = e.currentTarget;
     el.setPointerCapture(e.pointerId);
+    let latest = axis === 'x' ? splitColsRef.current : splitRowsRef.current;
     const move = (ev: PointerEvent) => {
       const r = axis === 'x' ? (ev.clientX - box.left) / box.width : (ev.clientY - box.top) / box.height;
       const v = Math.min(0.85, Math.max(0.15, r));
+      latest = v; // saved on release from here: React may not have re-rendered with the last move yet
       if (axis === 'x') setSplitCols(v);
       else setSplitRows(v);
     };
@@ -1315,7 +1317,7 @@ export default function App() {
       el.removeEventListener('pointerup', up);
       el.removeEventListener('pointercancel', up);
       try {
-        localStorage.setItem(axis === 'x' ? 'kubiro_split_cols' : 'kubiro_split_rows', String(axis === 'x' ? splitColsRef.current : splitRowsRef.current));
+        localStorage.setItem(axis === 'x' ? 'kubiro_split_cols' : 'kubiro_split_rows', String(latest));
       } catch { /* private mode */ }
     };
     el.addEventListener('pointermove', move);
