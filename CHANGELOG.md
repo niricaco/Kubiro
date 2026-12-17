@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.75.1] - 2026-12-17
+
+### Fixed
+- NOTICE names linkedom (ISC License), which the command line tools bundle.
+
 ## [1.75.0] - 2026-12-17
 
 ### Added
