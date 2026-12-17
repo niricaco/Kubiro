@@ -36,6 +36,9 @@ jobs:
       - name: Unit tests
         run: npm test
 
+      - name: Command line tools (build + smoke test on the fixtures)
+        run: npm run test:cli
+
       - name: Build Web + PWA bundle
         env:
           VITE_BASE_PATH: /

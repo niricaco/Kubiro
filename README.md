@@ -121,6 +121,20 @@ All viewer features (selection, properties, layers, measuring with snapping, sec
 
 ---
 
+## Command line & AI assistants (MCP)
+
+The same checks without a browser, for batch runs and scripts: `kubiro clash structure.ifc mep.ifc --bcf clashes.bcfzip`,
+`kubiro qto ./models -o quantities.csv`, `kubiro count model.ifc --by category+level`, `kubiro convert plan.dwg -o plan.glb`,
+`kubiro report ./incoming -o ./reports`. Every format works the same way.
+
+`kubiro mcp` is an [MCP](https://modelcontextprotocol.io) server: an AI assistant such as Claude can open your models
+locally and answer questions like *"how many sprinkler heads are on level 2?"* or *"what clashes with the ductwork?"*.
+
+Download `kubiro-cli-<version>.zip` from the [latest release](https://github.com/niricaco/Kubiro/releases/latest)
+(needs Node.js 22+). Guide: [docs/CLI.md](docs/CLI.md).
+
+---
+
 ## Keyboard shortcuts
 
 | Key | Action |

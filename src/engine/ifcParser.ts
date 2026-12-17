@@ -72,15 +72,21 @@ function projectLengthUnitToMetre(api: WebIFC.IfcAPI, modelID: number): number {
   return 1;
 }
 
+let wasmPathOverride: string | null = null;
+/** Folder of the web-ifc WASM files (ending in a slash); the command line tools (src/cli) point it next to their bundle. */
+export function setIfcWasmPath(path: string): void {
+  wasmPathOverride = path;
+}
+
 export async function getIfcApi(): Promise<WebIFC.IfcAPI> {
   if (ifcApiInstance) return ifcApiInstance;
   if (!initPromise) {
     initPromise = (async () => {
       const api = new WebIFC.IfcAPI();
-      const wasmUrl =
-        typeof document !== 'undefined'
+      const wasmUrl = wasmPathOverride
+        ?? (typeof document !== 'undefined'
           ? new URL('wasm/', document.baseURI).href
-          : 'public/wasm/';
+          : 'public/wasm/');
       api.SetWasmPath(wasmUrl, true);
       await api.Init(undefined, true);
       api.SetLogLevel(WebIFC.LogLevel.LOG_LEVEL_OFF);

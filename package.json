@@ -1,7 +1,7 @@
 {
   "name": "kubiro",
   "private": false,
-  "version": "1.74.1",
+  "version": "1.75.0",
   "description": "Cross-platform 3D IFC BIM viewer, inspector, section cutter, and clash detection workspace.",
   "author": {
     "name": "Peter Kubis",
@@ -25,7 +25,9 @@
     "lint": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "build:electron-main": "node scripts/build-electron-main.mjs"
+    "build:electron-main": "node scripts/build-electron-main.mjs",
+    "build:cli": "node scripts/build-cli.mjs",
+    "test:cli": "node scripts/build-cli.mjs && node tests/cli/smoke.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -59,6 +61,7 @@
     "autoprefixer": "^10.4.21",
     "electron-updater": "6.8.11",
     "esbuild": "^0.28.0",
+    "linkedom": "^0.18.15",
     "tailwindcss": "^4.3.3",
     "tesseract.js-core": "^7.0.0",
     "tsx": "^4.21.0",
