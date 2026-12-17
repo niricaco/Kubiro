@@ -7,6 +7,11 @@
 ### Added
 - Module workspaces (generic, optional in the MIT `src/extensions/api.ts`): `ui.addWorkspace`, `ui.onWorkspaceChange`, `ui.activeWorkspace` and `viewport.setView`. A workspace can hide the sidebar, dock, properties panel and grid, fills left, right and status regions, and sets projection, top view and a cut-above plane. The header gets a Kubiro-owned switch "Viewer | <workspace>". The viewer's own panel, projection and section state is only overridden while a workspace is active and is exactly back on leave. While one is active Kubiro's own single-letter shortcuts (H, M, F, V, walk) are off. The last active workspace is remembered and entered again when its module registers it; a stopped or removed module leaves it automatically. Scripting: `kubiro.workspace {id|null}`, `kubiro.workspaces`.
 
+## [1.65.5] - 2026-12-17
+
+### Added
+- Help > About shows a GitHub Sponsors link next to the Ko-fi support link (English and Hungarian labels).
+
 ## [1.65.4] - 2026-12-17
 
 ### Fixed

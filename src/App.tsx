@@ -14,7 +14,7 @@ import { Blocks, Box, Camera, Cloud, Table2, MapPin, FilePlus2, Grid3x3, Keyboar
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { BimViewport, CameraCommand, formatDistance } from './components/BimViewport';
 import { BottomDock } from './components/BottomDock';
-import { supportUrl, googleApiKey } from './config';
+import { supportUrl, googleApiKey, DEFAULT_SUPPORT_URL, GITHUB_SPONSORS_URL } from './config';
 import { initialViewportBg, storeViewportBg } from './utils/viewportBackground';
 import { useBackdropDismiss } from './hooks/useBackdropDismiss';
 import { ModulesDialog } from './components/ModulesDialog';
@@ -3379,7 +3379,16 @@ export default function App() {
               >
                 {t.help.sourceCode} ↗
               </a>
-              {supportUrl && (
+              <a
+                href={GITHUB_SPONSORS_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="sponsors-link"
+                className="ml-3 inline-block text-sky-400 hover:underline"
+              >
+                {t.help.sponsors} ↗
+              </a>
+              {supportUrl && supportUrl !== GITHUB_SPONSORS_URL && (
                 <a
                   href={supportUrl}
                   target="_blank"
@@ -3387,7 +3396,7 @@ export default function App() {
                   data-testid="support-link"
                   className="ml-3 inline-block text-sky-400 hover:underline"
                 >
-                  {t.help.support} ↗
+                  {supportUrl === DEFAULT_SUPPORT_URL ? t.help.kofi : t.help.support} ↗
                 </a>
               )}
               <div className="pt-2 text-xs font-semibold text-slate-200">{t.help.thirdPartyTitle}</div>
