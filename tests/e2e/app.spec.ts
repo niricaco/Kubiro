@@ -2634,6 +2634,10 @@ test("module workspaces: header switch, hidden parts, regions, owned shortcuts, 
   await page.getByTestId("workspace-e2e-ws.draw").click();
   await expect(page.getByTestId("workspace-left")).toHaveText("LEFT");
   await expect(page.getByTestId("workspace-status")).toHaveText("STATUS");
+  // the left region must not cover the view compass
+  const leftW = await page.getByTestId("workspace-left").evaluate((el) => el.getBoundingClientRect().right);
+  const compassL = await page.getByTestId("view-compass").evaluate((el) => el.getBoundingClientRect().left);
+  expect(compassL).toBeGreaterThanOrEqual(leftW - 1);
   await expect(page.getByTestId("main-dock")).toHaveCount(0);
   await expect(page.getByRole("complementary")).toHaveCount(0);
   // Kubiro's own letters do not fire: H would collapse the dock, the module sees it
@@ -2684,4 +2688,22 @@ test("debug recording: off by default, shows a red bar, logs actions without con
   expect(text).not.toContain("storeys.ifc");
   expect(log.models[0].file).toBe("file 1.ifc");
   await expect(page.getByTestId("recorder-bar")).toHaveCount(0);
+});
+
+test("full screen: Shift+F and the header button hide header and sidebar; the exit button and Esc bring them back", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file] >> nth=0", "tests/fixtures/storeys.ifc");
+  await expect(page.getByText("storeys.ifc").first()).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("zen-toggle").click();
+  await expect(page.locator("header")).toHaveCount(0);
+  await expect(page.getByRole("complementary")).toHaveCount(0);
+  await expect(page.getByTestId("zen-exit")).toBeVisible();
+  await page.getByTestId("zen-exit").click();
+  await expect(page.locator("header")).toHaveCount(1);
+  await page.keyboard.press("Shift+F");
+  await expect(page.locator("header")).toHaveCount(0);
+  await page.evaluate(() => document.fullscreenElement && document.exitFullscreen());
+  await page.keyboard.press("Escape");
+  await expect(page.locator("header")).toHaveCount(1);
+  await expect(page.getByRole("complementary")).toBeVisible();
 });

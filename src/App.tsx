@@ -10,7 +10,7 @@ import { viewerToFile } from './utils/coords';
 import { decodeSharedView, encodeSharedView, type SharedView } from './utils/viewLink';
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
-import { Blocks, Box, Camera, Cloud, Table2, MapPin, FilePlus2, Grid3x3, Keyboard, PanelLeftOpen, Square, WifiOff, X } from 'lucide-react';
+import { Blocks, Box, Camera, Maximize2, Minimize2, Cloud, Table2, MapPin, FilePlus2, Grid3x3, Keyboard, PanelLeftOpen, Square, WifiOff, X } from 'lucide-react';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { BimViewport, CameraCommand, formatDistance } from './components/BimViewport';
 import { BottomDock } from './components/BottomDock';
@@ -1256,6 +1256,39 @@ export default function App() {
 
   // id of the active module workspace: while one is active the module owns the single-letter shortcuts
   const activeWorkspaceRef = useRef<string | null>(null);
+  // Full-screen / distraction-free: the browser goes full screen where allowed, the header and the left panel go away
+  const [zen, setZen] = useState(false);
+  const toggleZen = useCallback((on?: boolean) => {
+    setZen((z) => {
+      const next = on ?? !z;
+      try {
+        if (next && !document.fullscreenElement) void document.documentElement.requestFullscreen?.().catch(() => undefined);
+        if (!next && document.fullscreenElement) void document.exitFullscreen?.().catch(() => undefined);
+      } catch {
+        // the layout still goes distraction-free
+      }
+      return next;
+    });
+  }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'Escape' && zen && !document.fullscreenElement) setZen(false);
+      else if (e.code === 'KeyF' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !activeWorkspaceRef.current) {
+        const tag = (document.activeElement?.tagName || '').toLowerCase();
+        if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') toggleZen();
+      }
+    };
+    // the browser's own Esc leaves full screen: follow it
+    const onFs = () => {
+      if (!document.fullscreenElement) setZen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    document.addEventListener('fullscreenchange', onFs);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.removeEventListener('fullscreenchange', onFs);
+    };
+  }, [zen, toggleZen]);
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (activeWorkspaceRef.current) return;
@@ -1270,7 +1303,7 @@ export default function App() {
       } else if (e.code === 'Escape') {
         // leaving the measure tool (a pending measurement is cancelled by the viewport)
         setActiveTool((prev) => (prev === 'measure' ? 'select' : prev));
-      } else if (e.code === 'KeyF') {
+      } else if (e.code === 'KeyF' && !e.shiftKey) {
         issueCameraCommand({ type: 'fit' });
       } else if (e.code === 'KeyV') {
         setNavMode((prev) => (prev === 'orbit' ? 'walk' : 'orbit'));
@@ -1581,7 +1614,7 @@ export default function App() {
       : sectionPlanes;
   const effShowGrid = showGrid && !wsHide.has('grid');
   const effNavMode: NavMode = wsEntry ? 'orbit' : navMode;
-  const effInspectorOpen = inspectorOpen && !wsHide.has('files') && !wsHide.has('tree');
+  const effInspectorOpen = inspectorOpen && !wsHide.has('files') && !wsHide.has('tree') && !zen;
   const [displayMode, setDisplayMode] = useState<'shaded' | 'wireframe' | 'edges'>('shaded');
   const nextDisplayMode = () =>
     setDisplayMode((m) => (m === 'shaded' ? 'wireframe' : m === 'wireframe' ? 'edges' : 'shaded'));
@@ -2369,7 +2402,7 @@ export default function App() {
       />
 
       {/* Top Bar (3-zone contract) */}
-      <header className="h-12 px-5 bg-[#11151D] border-b border-white/[0.08] flex items-center gap-4 lg:gap-8 shrink-0 z-30">
+      {!zen && <header className="h-12 px-5 bg-[#11151D] border-b border-white/[0.08] flex items-center gap-4 lg:gap-8 shrink-0 z-30">
         {/* Zone 1: Brand Title */}
         <a
           href="#viewport"
@@ -2554,6 +2587,15 @@ export default function App() {
         </div>
         {/* never scrolled away: the main action, and the account menu (its drop-down would be clipped inside a scrolling row) */}
         <div className="flex items-center gap-2 shrink-0 -ml-2 lg:-ml-6">
+          <button
+            onClick={() => toggleZen()}
+            className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-xs font-semibold text-slate-200 transition-colors shrink-0"
+            title={t.nav.fullscreen}
+            aria-label={t.nav.fullscreen}
+            data-testid="zen-toggle"
+          >
+            <Maximize2 className="w-3.5 h-3.5" />
+          </button>
           <WorkspaceSwitch manager={extensions} />
           <AccountChip />
           <PWAInstallButton />
@@ -2567,7 +2609,7 @@ export default function App() {
             <span className="hidden lg:inline">{t.nav.openIfc}</span>
           </button>
         </div>
-      </header>
+      </header>}
 
       {/* Main Workspace */}
       <div className="flex-1 flex min-h-0 relative">
@@ -2859,6 +2901,17 @@ export default function App() {
 
           <ExtensionPanels manager={extensions} toast={moduleToast} />
           <WorkspaceRegions entry={wsEntry} />
+          {zen && (
+            <button
+              onClick={() => toggleZen(false)}
+              data-testid="zen-exit"
+              title={t.nav.exitFullscreen}
+              aria-label={t.nav.exitFullscreen}
+              className="absolute top-2 right-2 z-40 p-1.5 rounded-md bg-[#11151c]/80 hover:bg-[#11151c] border border-white/10 text-slate-300 opacity-40 hover:opacity-100 transition-opacity"
+            >
+              <Minimize2 className="w-4 h-4" />
+            </button>
+          )}
           <AnnotationLayer apiRef={annotationApiRef} models={models} ready={models.length > 0} onExportBcf={exportMarkupBcf} />
 
           {(boxSel.size > 0 || hiddenElementIds.size > 0) && (() => {
@@ -2956,7 +3009,7 @@ export default function App() {
           )}
 
           {/* Reopen Inspector Button when collapsed */}
-          {!effInspectorOpen && !wsEntry && (
+          {!effInspectorOpen && !wsEntry && !zen && (
             <button
               data-testid="sidebar-reopen"
               onClick={() => setInspectorOpen(true)}

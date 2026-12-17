@@ -29,6 +29,17 @@ type Region = 'left' | 'right' | 'status';
 const RegionBody: React.FC<{ entry: WorkspaceEntry; region: Region; className: string; testId: string }> = ({ entry, region, className, testId }) => {
   const ref = useRef<HTMLDivElement>(null);
   const build = entry.spec.regions?.[region];
+  // the left region would cover the view compass: tell it how wide the region is (CSS variable --ws-left)
+  useEffect(() => {
+    const el = ref.current;
+    if (region !== 'left' || !el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--ws-left', `${el.offsetWidth}px`));
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      document.documentElement.style.removeProperty('--ws-left');
+    };
+  }, [region, build]);
   useEffect(() => {
     const el = ref.current;
     if (!el || !build) return;

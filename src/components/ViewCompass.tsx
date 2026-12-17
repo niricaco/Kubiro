@@ -333,7 +333,8 @@ export function ViewCompass({ axes, onView, lowered = false }: Props) {
 
   return (
     <div
-      className={`absolute ${lowered ? 'top-16' : 'top-3'} left-3 z-10 pointer-events-none`}
+      style={{ left: 'calc(0.75rem + var(--ws-left, 0px))' }}
+      className={`absolute ${lowered ? 'top-16' : 'top-3'} z-10 pointer-events-none`}
       data-testid="view-compass"
       data-style={style}
     >

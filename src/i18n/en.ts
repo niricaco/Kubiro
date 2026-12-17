@@ -96,6 +96,8 @@ export const en = {
     clear: 'Clear search',
   },
   nav: {
+    fullscreen: 'Full screen (Shift+F)',
+    exitFullscreen: 'Leave full screen (Esc)',
     files: 'Files',
     layers: 'Layers',
     clash: 'Clash Detection',
