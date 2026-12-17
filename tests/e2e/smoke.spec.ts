@@ -156,7 +156,8 @@ test("split screen: a click in the Top and Side views selects, the dividers resi
   expect(topH!.height).toBeLessThan(topBefore!.height - 100);
   // what is kept is the share of the split area: compare shares, the area itself can differ after a reload
   // (side panel, notices or a scroll bar coming up on a CI machine changed the pixel width before)
-  const share = async () => (await page.locator('[data-split-view="top"]').boundingBox())!.width / (await page.getByTestId("split-layout").boundingBox())!.width;
+  // (measured on the view's frame: its drawing canvas is only made once the main view is up again after the reload)
+  const share = async () => (await page.getByTestId("split-top").boundingBox())!.width / (await page.getByTestId("split-layout").boundingBox())!.width;
   const shareBefore = await share();
   const saved = await page.evaluate(() => localStorage.getItem("kubiro_split_cols"));
   const layoutBefore = (await page.getByTestId("split-layout").boundingBox())!.width;
@@ -179,6 +180,8 @@ test("split screen: a click in the Top and Side views selects, the dividers resi
       console.log(`split reload: before ${shareBefore.toFixed(3)}, after ${last.toFixed(3)}, saved ${saved}, stored now ${after}, layout ${layoutBefore} -> ${(await page.getByTestId("split-layout").boundingBox())!.width}`);
       throw e;
     });
+  // and the Top view gets its canvas back once the main view is up
+  await expect(page.locator('[data-split-view="top"]')).toBeVisible({ timeout: 30_000 });
 });
 
 test("split screen: measuring works from the Top view, its line is drawn there, and the low-resolution option halves the pixels", async ({ page }) => {
