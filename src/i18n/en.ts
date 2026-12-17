@@ -543,6 +543,10 @@ export const en = {
     copied: 'Copied!',
     pressCtrlC: 'Press Ctrl+C',
   },
+  workspace: {
+    switch: 'Workspace',
+    viewer: 'Viewer',
+  },
   auth: {
     signIn: 'Sign in',
     signInHint: 'Sign in with Google (name and e-mail only)',

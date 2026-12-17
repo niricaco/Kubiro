@@ -543,6 +543,10 @@ export const hu = {
     copied: 'Másolva!',
     pressCtrlC: 'Nyomd meg a Ctrl+C-t',
   },
+  workspace: {
+    switch: 'Munkaterület',
+    viewer: 'Nézegető',
+  },
   auth: {
     signIn: 'Bejelentkezés',
     signInHint: 'Bejelentkezés Google-lel (csak név és e-mail)',

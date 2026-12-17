@@ -8,7 +8,7 @@ import { TourControls, type TourSource } from './components/TourControls';
 import { searchElements } from './utils/elementSearch';
 import { viewerToFile } from './utils/coords';
 import { decodeSharedView, encodeSharedView, type SharedView } from './utils/viewLink';
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
 import { Blocks, Box, Camera, Cloud, Table2, MapPin, FilePlus2, Grid3x3, Keyboard, PanelLeftOpen, Square, WifiOff, X } from 'lucide-react';
 import { PWAInstallButton } from './components/PWAInstallButton';
@@ -94,6 +94,7 @@ import { useTranslation, type Language } from './i18n/useTranslation';
 import { yieldForPaint } from './utils/yieldNow';
 import { ExtensionManager, type HostViewport } from './extensions/host';
 import { AccountChip } from './components/AccountChip';
+import { WorkspaceRegions, WorkspaceSwitch } from './components/WorkspaceUi';
 import { authUser, onAuthChange } from './utils/authRuntime';
 import { ExtensionPanels } from './components/ExtensionPanels';
 
@@ -1251,8 +1252,11 @@ export default function App() {
   );
   handleFilesSelectedRef.current = handleFilesSelected;
 
+  // id of the active module workspace: while one is active the module owns the single-letter shortcuts
+  const activeWorkspaceRef = useRef<string | null>(null);
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (activeWorkspaceRef.current) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const tag = (document.activeElement?.tagName || '').toLowerCase();
       if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
@@ -1502,6 +1506,7 @@ export default function App() {
   modelsRef.current = models;
   const langRef = useRef<string>(lang);
   langRef.current = lang;
+  const setWsViewRef = useRef<((v: { projection?: 'ortho' | 'perspective'; direction?: 'top' | 'free'; cutAbove?: number | null }) => void) | null>(null);
   const [moduleToast, setModuleToast] = useState<string | null>(null);
   const moduleToastTimer = useRef<number | undefined>(undefined);
   const [extensions] = useState(
@@ -1511,6 +1516,7 @@ export default function App() {
         models: () => modelsRef.current,
         language: () => langRef.current,
         auth: { user: authUser, onChange: onAuthChange },
+        setView: (v) => setWsViewRef.current?.(v),
         appVersion,
         notify: (message, kind) => {
           if (kind === 'error') {
@@ -1537,6 +1543,38 @@ export default function App() {
   useEffect(() => {
     extensions.modelsChanged();
   }, [models, extensions]);
+  // Module workspaces (see src/extensions/api.ts): the viewer's own state is never changed, only overridden below
+  const wsList = useSyncExternalStore((cb) => extensions.subscribe(cb), () => extensions.getWorkspaces());
+  const wsActiveId = useSyncExternalStore((cb) => extensions.subscribe(cb), () => extensions.getActiveWorkspace());
+  const wsEntry = wsList.find((w) => w.spec.id === wsActiveId) ?? null;
+  activeWorkspaceRef.current = wsEntry ? wsEntry.spec.id : null;
+  const [wsView, setWsView] = useState<{ projection?: 'ortho' | 'perspective'; cutAbove?: number | null }>({});
+  setWsViewRef.current = (v) => {
+    if (!activeWorkspaceRef.current) return;
+    setWsView((prev) => ({
+      ...prev,
+      ...(v.projection !== undefined ? { projection: v.projection } : {}),
+      ...(v.cutAbove !== undefined ? { cutAbove: v.cutAbove } : {}),
+    }));
+    if (v.direction === 'top') issueCameraCommand({ type: 'top' });
+  };
+  useEffect(() => {
+    setWsView({});
+    if (wsActiveId && wsEntry?.spec.view?.direction === 'top') issueCameraCommand({ type: 'top' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wsActiveId]);
+  const wsHide = new Set(wsEntry?.spec.hide ?? []);
+  const wsProjection = wsView.projection ?? wsEntry?.spec.view?.projection;
+  const wsCut = wsView.cutAbove !== undefined ? wsView.cutAbove : wsEntry?.spec.view?.cutAbove;
+  const effOrtho = wsEntry && wsProjection ? wsProjection === 'ortho' : orthoMode;
+  const effSectionEnabled = wsEntry && wsCut !== undefined ? wsCut !== null : sectionEnabled;
+  const effSectionPlanes: SectionPlanesState =
+    wsEntry && typeof wsCut === 'number'
+      ? { x: { ...sectionPlanes.x, enabled: false }, z: { ...sectionPlanes.z, enabled: false }, y: { enabled: true, position: wsCut, flip: false } }
+      : sectionPlanes;
+  const effShowGrid = showGrid && !wsHide.has('grid');
+  const effNavMode: NavMode = wsEntry ? 'orbit' : navMode;
+  const effInspectorOpen = inspectorOpen && !wsHide.has('files') && !wsHide.has('tree');
   const [displayMode, setDisplayMode] = useState<'shaded' | 'wireframe' | 'edges'>('shaded');
   const nextDisplayMode = () =>
     setDisplayMode((m) => (m === 'shaded' ? 'wireframe' : m === 'wireframe' ? 'edges' : 'shaded'));
@@ -2509,6 +2547,7 @@ export default function App() {
         </div>
         {/* never scrolled away: the main action, and the account menu (its drop-down would be clipped inside a scrolling row) */}
         <div className="flex items-center gap-2 shrink-0 -ml-2 lg:-ml-6">
+          <WorkspaceSwitch manager={extensions} />
           <AccountChip />
           <PWAInstallButton />
           <button
@@ -2526,7 +2565,7 @@ export default function App() {
       {/* Main Workspace */}
       <div className="flex-1 flex min-h-0 relative">
         <InspectorPanel
-          open={inspectorOpen}
+          open={effInspectorOpen}
           activeTab={activeTab}
           onTabChange={setActiveTab}
           onClose={() => setInspectorOpen(false)}
@@ -2761,27 +2800,27 @@ export default function App() {
             hiddenTypes={hiddenTypes}
             hiddenStoreys={hiddenStoreys}
             explode={explode}
-            navMode={navMode}
+            navMode={effNavMode}
             activeTool={activeTool}
             measureKind={measureKind}
             walkSpeed={walkSpeed}
             unitSystem={unitSystem}
             bgColor={bgColor}
-            showGrid={showGrid}
+            showGrid={effShowGrid}
             showEdges={showEdges || displayMode === 'edges'}
             onEdgeProgress={setEdgeProgress}
-            compassLowered={!inspectorOpen}
+            compassLowered={!effInspectorOpen}
             xrayMode={xrayMode}
             displayMode={displayMode}
             colorByCategory={colorByCategory}
             colorOverrideAll={colorOverrideAll}
             categoryColors={categoryColors}
-            sectionEnabled={sectionEnabled}
-            sectionPlanes={sectionPlanes}
+            sectionEnabled={effSectionEnabled}
+            sectionPlanes={effSectionPlanes}
             sectionBox={sectionBox}
             onChangeSectionBox={setSectionBox}
             showCoords={showCoords}
-            orthoMode={orthoMode && navMode !== 'walk'}
+            orthoMode={effOrtho && effNavMode !== 'walk'}
             onCursorCoords={setCursorCoords}
             selectedElementId={selectedElement?.id ?? null}
             selectedElement={selectedElement}
@@ -2812,6 +2851,7 @@ export default function App() {
           />
 
           <ExtensionPanels manager={extensions} toast={moduleToast} />
+          <WorkspaceRegions entry={wsEntry} />
           <AnnotationLayer apiRef={annotationApiRef} models={models} ready={models.length > 0} onExportBcf={exportMarkupBcf} />
 
           {(boxSel.size > 0 || hiddenElementIds.size > 0) && (() => {
@@ -2890,7 +2930,7 @@ export default function App() {
             );
           })()}
 
-          {selectedElement && (
+          {selectedElement && !wsHide.has('properties') && (
             <PropertiesPanel
               element={selectedElement}
               modelName={models.find((m) => m.id === selectedElement.modelId)?.fileName}
@@ -2909,7 +2949,7 @@ export default function App() {
           )}
 
           {/* Reopen Inspector Button when collapsed */}
-          {!inspectorOpen && (
+          {!effInspectorOpen && !wsEntry && (
             <button
               data-testid="sidebar-reopen"
               onClick={() => setInspectorOpen(true)}
@@ -2955,7 +2995,7 @@ export default function App() {
           )}
 
           {/* Bottom Control Dock */}
-          {(() => {
+          {!wsHide.has('dock') && (() => {
             const getAxisBounds = (axis: SectionAxis): [number, number] => {
               let minV = Infinity;
               let maxV = -Infinity;

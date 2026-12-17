@@ -72,3 +72,27 @@ const off = host.auth.onChange(() => { /* signed in or out */ });
 
 Use `sub` (the stable Google account id) as the key for a person, not the e-mail. The access token is never handed to
 modules. `host.auth` exists from Kubiro 1.63; check that it is there when you target older versions.
+
+## Workspaces: `host.ui.addWorkspace`
+
+A workspace turns the whole window into a mode of your module (like a CAD drawing workspace). All parts are optional and
+exist from Kubiro 1.66 (check `host.ui.addWorkspace` before use).
+
+```js
+const ws = host.ui.addWorkspace({
+  id: 'my-module.draw', title: 'Draw',
+  hide: ['files', 'tree', 'dock', 'properties', 'grid'],      // parts of Kubiro to hide
+  regions: { left: (el) => {/* build */}, right: (el) => {}, status: (el) => {} },  // may return a cleanup function
+  view: { projection: 'ortho', direction: 'top', cutAbove: 3.2 },
+});
+ws.enter(); ws.leave(); ws.remove();
+host.ui.onWorkspaceChange((id) => {});   // id or null (plain viewer)
+host.viewport.setView({ projection: 'perspective', direction: 'top', cutAbove: null }); // only while active
+```
+
+Kubiro's header shows a switch "Viewer | your title". Hiding `files` or `tree` hides the whole left sidebar. The viewer's
+own panel, projection and section state is only overridden while the workspace is active and returns on leave (nothing
+saved is overwritten). While a workspace is active Kubiro's own single-letter shortcuts are off, so your module owns the
+letters (use `host.ui.addKeyHandler`). The last active workspace id is remembered and entered again when its module
+registers it after a reload; a stopped or removed module leaves automatically. Scripting: `kubiro.workspace {id|null}`,
+`kubiro.workspaces`.

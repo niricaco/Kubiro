@@ -91,6 +91,47 @@ export interface ViewportApi {
   /** Called after every rendered frame; returns an unsubscribe function. */
   onFrame(cb: () => void): () => void;
   camera(): CameraInfo | null;
+  /** Changes the projection, looks straight down, or sets a cut-above section plane. Optional: absent in Kubiro < 1.66. */
+  setView?(view: { projection?: 'ortho' | 'perspective'; direction?: 'top' | 'free'; cutAbove?: number | null }): void;
+}
+
+/** Parts of Kubiro's own layout a workspace can hide. 'files' and 'tree' are tabs of the left sidebar: hiding either hides the sidebar. */
+export type WorkspacePart = 'files' | 'tree' | 'dock' | 'properties' | 'grid';
+
+export interface WorkspaceView {
+  projection?: 'ortho' | 'perspective';
+  /** 'top' looks straight down once when the workspace is entered; 'free' leaves the camera alone. */
+  direction?: 'top' | 'free';
+  /** Section plane that clips everything above this height (viewer Y, metres); null removes it. */
+  cutAbove?: number | null;
+}
+
+/**
+ * A workspace is a whole-window mode a module offers next to the plain viewer (like a CAD program's drawing
+ * workspace). While it is active Kubiro hides the listed parts, shows the module's regions and does not use its own
+ * single-letter shortcuts, so the module owns the letters. Entering saves nothing the user could lose: the viewer's
+ * own panel, projection and section state is only overridden while the workspace is active and is back on leave.
+ */
+export interface WorkspaceSpec {
+  /** Unique id; prefix it with the module id. */
+  id: string;
+  /** Shown in the header switch. */
+  title: string;
+  hide?: WorkspacePart[];
+  /** Built into empty elements like a panel; each may return a cleanup function. */
+  regions?: {
+    left?: (el: HTMLElement) => void | (() => void);
+    right?: (el: HTMLElement) => void | (() => void);
+    status?: (el: HTMLElement) => void | (() => void);
+  };
+  view?: WorkspaceView;
+}
+
+export interface WorkspaceHandle {
+  enter(): void;
+  leave(): void;
+  /** Unregisters the workspace (leaves it first when it is active). */
+  remove(): void;
 }
 
 export interface PanelSpec {
@@ -109,6 +150,11 @@ export interface UiApi {
    */
   addKeyHandler(fn: (e: KeyboardEvent) => boolean): () => void;
   notify(message: string, kind?: 'info' | 'error'): void;
+  /** Registers a workspace (Kubiro >= 1.66; check it exists). Removed automatically when the module stops. */
+  addWorkspace?(spec: WorkspaceSpec): WorkspaceHandle;
+  /** Called with the active workspace id, or null for the plain viewer. */
+  onWorkspaceChange?(cb: (id: string | null) => void): () => void;
+  activeWorkspace?(): string | null;
   /** Saves a file through the browser (download) or the desktop save dialog. */
   saveFile(name: string, data: Blob | string, mime?: string): void;
 }

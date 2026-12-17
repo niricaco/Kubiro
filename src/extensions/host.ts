@@ -1,7 +1,7 @@
 // Run-time modules: builds the ExtensionHost each module gets, keeps the installed module files and loads them.
 // Generic on purpose: nothing here knows what a module does (see ARCHITECTURE.md, "Modules").
 import * as THREE from 'three';
-import type { AuthUser, CommandInfo, CommandSpec, KubiroScripting, ElementInfo, ExtensionHost, ExtensionModule, ModelInfo, PanelSpec, Vec3, ViewportApi } from './api';
+import type { AuthUser, WorkspaceSpec, WorkspaceHandle, CommandInfo, CommandSpec, KubiroScripting, ElementInfo, ExtensionHost, ExtensionModule, ModelInfo, PanelSpec, Vec3, ViewportApi } from './api';
 import { KUBIRO_EXTENSION_API_VERSION } from './api';
 import { kvStore } from '../utils/kvStore';
 import { deliverFile } from '../utils/exportFile';
@@ -28,6 +28,13 @@ export interface ActivePanel extends PanelSpec {
   key: string;
 }
 
+export interface WorkspaceEntry {
+  moduleId: string;
+  spec: WorkspaceSpec;
+}
+
+const WS_KEY = 'kubiro_workspace';
+
 export interface ModuleStatus {
   id: string;
   name: string;
@@ -41,6 +48,8 @@ export interface HostDeps {
   viewport: () => HostViewport | null;
   models: () => LoadedIfcModel[];
   language: () => string;
+  /** Applies a module's view request (projection, top view, cut-above plane); filled by the app. */
+  setView?: (view: { projection?: 'ortho' | 'perspective'; direction?: 'top' | 'free'; cutAbove?: number | null }) => void;
   auth?: { user(): AuthUser | null; onChange(cb: () => void): () => void };
   appVersion: string;
   notify: (message: string, kind: 'info' | 'error') => void;
@@ -87,6 +96,18 @@ export class ExtensionManager {
   private modelListeners = new Set<() => void>();
   private panelSeq = 0;
   private commands = new Map<string, CommandSpec>();
+  private workspaces = new Map<string, WorkspaceEntry>();
+  private workspaceList: WorkspaceEntry[] = [];
+  private activeWs: string | null = null;
+  private wsListeners = new Set<(id: string | null) => void>();
+  /** The workspace that was active when Kubiro was last used: entered again once its module registers it. */
+  private pendingRestore: string | null = (() => {
+    try {
+      return localStorage.getItem(WS_KEY) || null;
+    } catch {
+      return null;
+    }
+  })();
 
   constructor(private deps: HostDeps) {
     this.registerCoreCommands();
@@ -110,6 +131,21 @@ export class ExtensionManager {
       params: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, snap: { type: 'boolean' } }, required: ['x', 'y'] },
       run: (a) => core.viewport.pick(Number(a.x), Number(a.y), { snap: a.snap !== false }),
     });
+    add({
+      name: 'kubiro.workspaces',
+      description: 'Registered workspaces (id, title, module) and the active one.',
+      run: () => ({ active: this.activeWs, workspaces: this.workspaceList.map((w) => ({ id: w.spec.id, title: w.spec.title, module: w.moduleId })) }),
+    });
+    add({
+      name: 'kubiro.workspace',
+      description: 'Enter a workspace by id, or leave to the plain viewer with id null.',
+      params: { type: 'object', properties: { id: { type: ['string', 'null'] } }, required: ['id'] },
+      run: (a) => {
+        const id = a.id === null || a.id === undefined || a.id === '' ? null : String(a.id);
+        if (!this.setWorkspace(id)) throw new Error(`Unknown workspace "${id}". kubiro.workspaces lists them.`);
+        return this.activeWs;
+      },
+    });
     add({ name: 'kubiro.modules', description: 'Installed modules and their state.', run: () => this.getStatus() });
   }
 
@@ -130,6 +166,63 @@ export class ExtensionManager {
       apiVersion: KUBIRO_EXTENSION_API_VERSION,
       commands: () => this.listCommands(),
       run: (name, args) => this.runCommand(name, args),
+    };
+  }
+
+  getWorkspaces(): WorkspaceEntry[] {
+    return this.workspaceList;
+  }
+  getActiveWorkspace(): string | null {
+    return this.activeWs;
+  }
+  /** Enters a workspace (null = the plain viewer). `remember` false is for automatic leaves (module stopped). */
+  setWorkspace(id: string | null, remember = true): boolean {
+    if (id !== null && !this.workspaces.has(id)) return false;
+    if (remember) {
+      this.pendingRestore = null;
+      try {
+        if (id) localStorage.setItem(WS_KEY, id);
+        else localStorage.removeItem(WS_KEY);
+      } catch {
+        // not remembered
+      }
+    }
+    if (this.activeWs === id) return true;
+    this.activeWs = id;
+    this.emit();
+    for (const cb of [...this.wsListeners]) {
+      try {
+        cb(id);
+      } catch (e) {
+        console.warn('[modules] workspace listener failed', e);
+      }
+    }
+    return true;
+  }
+  private registerWorkspace(moduleId: string, spec: WorkspaceSpec): WorkspaceHandle {
+    const entry: WorkspaceEntry = { moduleId, spec };
+    this.workspaces.set(spec.id, entry);
+    this.workspaceList = [...this.workspaces.values()];
+    this.emit();
+    if (this.pendingRestore === spec.id) {
+      this.pendingRestore = null;
+      this.setWorkspace(spec.id, false);
+    }
+    const remove = () => {
+      if (this.workspaces.get(spec.id) !== entry) return;
+      this.workspaces.delete(spec.id);
+      this.workspaceList = [...this.workspaces.values()];
+      if (this.activeWs === spec.id) this.setWorkspace(null, false);
+      else this.emit();
+    };
+    return {
+      enter: () => {
+        if (this.workspaces.get(spec.id) === entry) this.setWorkspace(spec.id);
+      },
+      leave: () => {
+        if (this.activeWs === spec.id) this.setWorkspace(null);
+      },
+      remove,
     };
   }
 
@@ -214,6 +307,12 @@ export class ExtensionManager {
       console.warn('[modules] deactivate failed', id, e);
     }
     this.panels = this.panels.filter((p) => p.moduleId !== id);
+    for (const [wid, w] of [...this.workspaces]) {
+      if (w.moduleId !== id) continue;
+      this.workspaces.delete(wid);
+      this.workspaceList = [...this.workspaces.values()];
+      if (this.activeWs === wid) this.setWorkspace(null, false);
+    }
     this.emit();
   }
 
@@ -290,6 +389,7 @@ export class ExtensionManager {
         return v ? track(v.onFrame(cb)) : () => {};
       },
       camera: () => vp()?.camera() ?? null,
+      setView: (v) => d.setView?.(v),
     };
     const ns = `${moduleId}:`;
     return {
@@ -335,6 +435,16 @@ export class ExtensionManager {
             this.emit();
           });
         },
+        addWorkspace: (spec) => {
+          const h = this.registerWorkspace(moduleId, spec);
+          track(h.remove);
+          return h;
+        },
+        onWorkspaceChange: (cb) => {
+          this.wsListeners.add(cb);
+          return track(() => this.wsListeners.delete(cb));
+        },
+        activeWorkspace: () => this.activeWs,
         addKeyHandler: (fn) => {
           const h = (e: KeyboardEvent) => {
             const t = e.target as HTMLElement | null;

@@ -2601,3 +2601,59 @@ test("wheel zoom in with the cursor over empty space always moves the camera", a
     prev = p;
   }
 });
+
+test("module workspaces: header switch, hidden parts, regions, owned shortcuts, restore on leave and on reload", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file] >> nth=0", "tests/fixtures/storeys.ifc");
+  await expect(page.getByText("storeys.ifc").first()).toBeVisible({ timeout: 30_000 });
+  const code = `
+    export const manifest = { id: "e2e-ws", name: "E2E workspace", version: "0.0.1", apiVersion: 1 };
+    export function activate(host) {
+      window.__wsEvents = [];
+      host.ui.onWorkspaceChange((id) => window.__wsEvents.push(id));
+      host.ui.addWorkspace({
+        id: "e2e-ws.draw", title: "Draw",
+        hide: ["files", "tree", "dock", "properties", "grid"],
+        regions: {
+          left: (el) => { el.textContent = "LEFT"; return () => { window.__leftGone = true; }; },
+          status: (el) => { el.textContent = "STATUS"; },
+        },
+        view: { projection: "ortho", direction: "top" },
+      });
+      window.addEventListener("keydown", (e) => { if (e.code === "KeyH") window.__hKey = (window.__hKey || 0) + 1; });
+    }`;
+  await page.getByTestId("nav-modules").click();
+  page.once("dialog", (d) => void d.accept());
+  await page.getByTestId("module-file-input").setInputFiles({ name: "ws.js", mimeType: "text/javascript", buffer: Buffer.from(code) });
+  await expect(page.getByTestId("installed-modules").getByText("Running")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.mouse.click(5, 5);
+  await expect(page.getByTestId("workspace-switch")).toBeVisible();
+  // plain viewer: sidebar and dock are there
+  await expect(page.getByTestId("main-dock")).toBeVisible();
+  await page.getByTestId("workspace-e2e-ws.draw").click();
+  await expect(page.getByTestId("workspace-left")).toHaveText("LEFT");
+  await expect(page.getByTestId("workspace-status")).toHaveText("STATUS");
+  await expect(page.getByTestId("main-dock")).toHaveCount(0);
+  await expect(page.getByRole("complementary")).toHaveCount(0);
+  // Kubiro's own letters do not fire: H would collapse the dock, the module sees it
+  await page.keyboard.press("h");
+  expect(await page.evaluate(() => (window as unknown as { __hKey?: number }).__hKey)).toBe(1);
+  const info = await page.evaluate(() => (window as unknown as { kubiro: { run: (n: string) => Promise<{ active: string }> } }).kubiro.run("kubiro.workspaces"));
+  expect(info.active).toBe("e2e-ws.draw");
+  // reload: the workspace is entered again once the module registers it
+  await page.reload();
+  await expect(page.getByTestId("workspace-left")).toHaveText("LEFT", { timeout: 30_000 });
+  // back to the viewer: everything returns and the region is cleaned up
+  await page.getByTestId("workspace-viewer").click();
+  await expect(page.getByTestId("main-dock")).toBeVisible();
+  await expect(page.getByTestId("workspace-left")).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { __leftGone?: boolean }).__leftGone)).toBe(true);
+  expect(await page.evaluate(() => JSON.stringify((window as unknown as { __wsEvents: unknown[] }).__wsEvents))).toBe('["e2e-ws.draw",null]');
+  // the command enters and leaves too
+  const run = (n: string, a: object) => page.evaluate(([n, a]) => (window as unknown as { kubiro: { run: (n: string, a: object) => Promise<unknown> } }).kubiro.run(n as string, a as object), [n, a] as const);
+  await run("kubiro.workspace", { id: "e2e-ws.draw" });
+  await expect(page.getByTestId("workspace-left")).toHaveText("LEFT");
+  await run("kubiro.workspace", { id: null });
+  await expect(page.getByTestId("main-dock")).toBeVisible();
+});
