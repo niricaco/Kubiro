@@ -2525,6 +2525,8 @@ test("a module's click interceptor gets clicks, while dragging still moves the v
 test("module API: pick snaps to model edges and midpoints, raycast finds the model", async ({ page }) => {
   await page.setInputFiles("input[type=file] >> nth=0", "tests/fixtures/red-box.glb");
   await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
+  // let the camera finish framing the box: while it is still far away every pick lands near an edge (no "surface")
+  await page.waitForTimeout(1500);
   const code = `
     export const manifest = { id: "e2e-snap", name: "E2E snap", version: "0.0.1", apiVersion: 1 };
     export function activate(host) { window.__host = host; }`;

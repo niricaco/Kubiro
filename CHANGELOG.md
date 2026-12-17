@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.67.1] - 2026-12-17
+
+### Fixed
+- Debug recording: error and console messages no longer carry the real names of open files unless "include file names" was chosen; the names are replaced by the same "file 1.ifc"-style labels as elsewhere in the recording.
+- End-to-end test of module pick snapping waits for the camera to frame the model (it failed now and then).
+
 ## [1.67.0] - 2026-12-17
 
 ### Added
