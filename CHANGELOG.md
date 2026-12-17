@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.73.1] - 2026-12-17
+
+### Fixed
+- Module API: an error in one module's pointer-move handler no longer stops the handlers of the other modules.
+
 ## [1.73.0] - 2026-12-17
 
 ### Added

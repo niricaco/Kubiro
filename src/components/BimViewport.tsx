@@ -3172,7 +3172,13 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       onPointerMove(e);
       // modules get the moves over the main view and the extra views, with that view's camera active
       if (extMoveListeners.size && (e.target === renderer.domElement || (e.target && extraViews.has(e.target)))) {
-        for (const fn of extMoveListeners) fn(e);
+        for (const fn of extMoveListeners) {
+          try {
+            fn(e);
+          } catch (err) {
+            console.warn('[modules] pointer move handler failed', err); // one broken module must not stop the others
+          }
+        }
       }
     });
     const onPointerUpV = withView(onPointerUp);
