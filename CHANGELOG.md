@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.65.5] - 2026-12-17
+
+### Added
+- Help > About shows a GitHub Sponsors link next to the Ko-fi support link (English and Hungarian labels).
+
 ## [1.65.4] - 2026-12-17
 
 ### Fixed

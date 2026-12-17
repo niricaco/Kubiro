@@ -6,6 +6,9 @@
  */
 export const DEFAULT_SUPPORT_URL = 'https://ko-fi.com/niricaco';
 
+/** GitHub Sponsors page: always shown in Help > About, next to the support link. */
+export const GITHUB_SPONSORS_URL = 'https://github.com/sponsors/niricaco';
+
 export function parseSupportUrl(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const value = raw.trim();

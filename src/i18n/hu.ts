@@ -451,6 +451,8 @@ export const hu = {
     thirdPartyTitle: 'Harmadik féltől származó licencek',
     thirdPartyNote: 'Teljes szöveg: NOTICE és LICENSES/ a forráskód-tárhelyen. A „DWG” az Autodesk, Inc. védjegye; a Kubiro nem áll kapcsolatban az Autodesk-kal.',
     support: 'Kubiro támogatása',
+    sponsors: 'GitHub Sponsors',
+    kofi: 'Ko-fi',
     sourceCode: 'Forráskód',
   },
   pwa: {
