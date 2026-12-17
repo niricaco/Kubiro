@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.75.3] - 2026-12-17
+
+### Changed
+- The regression test for the split divider now sends the last move and the release in the same task (what a slow CI machine does), so it fails on the old code; the CPU-throttled version passed on both.
+
 ## [1.75.2] - 2026-12-17
 
 ### Fixed

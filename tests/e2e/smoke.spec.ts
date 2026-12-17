@@ -197,34 +197,26 @@ test("split screen: measuring works from the Top view, its line is drawn there, 
   expect(errors).toEqual([]);
 });
 
-test("split screen: the dragged divider position that is saved is the one at the release, even when the release follows the last move closely", async ({ page, context }) => {
+test("split screen: the divider position saved is the one at the release, even before React has drawn the last move", async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 900 });
   await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
   await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 30_000 });
   await page.waitForTimeout(1000);
   await page.getByTestId("split-toggle").click();
   await expect(page.getByTestId("split-top")).toBeVisible();
-  const div = (await page.getByTestId("split-divider-x").boundingBox())!;
-  const layout = (await page.getByTestId("split-layout").boundingBox())!;
-  // a slow machine (CI): the page re-renders late, so the release can arrive before React has drawn the last move
-  const cdp = await context.newCDPSession(page);
-  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 12 });
-  const y = div.y + div.height / 2;
-  for (const dx of [-250, 250, -250, 250]) {
-    await page.mouse.move(div.x + div.width / 2, y);
-    await page.mouse.down();
-    await page.mouse.move(div.x + div.width / 2 + dx, y, { steps: 2 });
-    await page.mouse.up();
-    const want = (div.x + div.width / 2 + dx - layout.x) / layout.width;
-    const saved = Number(await page.evaluate(() => localStorage.getItem("kubiro_split_cols")));
-    expect(Math.abs(saved - want), "saved ratio at the release point").toBeLessThan(0.01);
-    const nb = (await page.getByTestId("split-divider-x").boundingBox())!;
-    div.x = nb.x;
-    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
-    await page.waitForTimeout(300);
-    const nb2 = (await page.getByTestId("split-divider-x").boundingBox())!;
-    div.x = nb2.x;
-    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 12 });
-  }
-  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  // move and release in the same task, as a slow machine (CI) delivers them: no React render in between.
+  // Before 1.75.2 this saved the ratio of the previous render (0.5) instead of the release point (0.3).
+  const saved = await page.evaluate(() => {
+    const d = document.querySelector('[data-testid="split-divider-x"]') as HTMLElement;
+    const lay = document.querySelector('[data-testid="split-layout"]')!.getBoundingClientRect();
+    const b = d.getBoundingClientRect();
+    const y = b.top + b.height / 2;
+    const o = { bubbles: true, pointerId: 1, isPrimary: true, pointerType: "mouse", buttons: 1 };
+    d.dispatchEvent(new PointerEvent("pointerdown", { ...o, clientX: b.left + 2, clientY: y }));
+    const x = lay.left + lay.width * 0.3;
+    d.dispatchEvent(new PointerEvent("pointermove", { ...o, clientX: x, clientY: y }));
+    d.dispatchEvent(new PointerEvent("pointerup", { ...o, clientX: x, clientY: y, buttons: 0 }));
+    return Number(localStorage.getItem("kubiro_split_cols"));
+  });
+  expect(Math.abs(saved - 0.3)).toBeLessThan(0.01);
 });
