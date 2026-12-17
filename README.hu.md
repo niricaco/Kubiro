@@ -154,7 +154,7 @@ npm run dist:mac     # macOS arm64 + x64 .dmg -> release/
 npm run dist:linux   # Linux .AppImage + .deb -> release/
 ```
 
-Egy verzió tag (`vX.Y.Z`, egyezzen a `package.json` verzióval) pusholásakor a GitHub elkészíti az összes telepítőt és kiadja a **Releases** oldalon; az **Actions → Build & Release Desktop Installers → Run workflow** csak próba-buildet készít, nem ad ki semmit. Részletek: [docs/INSTALL.md](./docs/INSTALL.md).
+Minden `main`-re pusholt, a `package.json` verzióját emelő változtatás (vagy egy pusholt verzió tag, `vX.Y.Z`) után a GitHub elkészíti az összes telepítőt és kiadja a **Releases** oldalon; az **Actions → Build & Release Desktop Installers → Run workflow** csak próba-buildet készít, nem ad ki semmit. Részletek: [docs/INSTALL.md](./docs/INSTALL.md).
 
 ---
 

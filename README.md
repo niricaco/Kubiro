@@ -154,7 +154,7 @@ npm run dist:mac     # macOS arm64 + x64 .dmg -> release/
 npm run dist:linux   # Linux .AppImage + .deb -> release/
 ```
 
-Pushing a version tag (`vX.Y.Z`, matching `package.json`) builds every installer on GitHub and publishes them on the **Releases** page; **Actions → Build & Release Desktop Installers → Run workflow** makes a test build without publishing. See [docs/INSTALL.md](./docs/INSTALL.md).
+Every push to `main` that bumps the version in `package.json` (or a pushed version tag `vX.Y.Z`) builds every installer on GitHub and publishes them on the **Releases** page; **Actions → Build & Release Desktop Installers → Run workflow** makes a test build without publishing. See [docs/INSTALL.md](./docs/INSTALL.md).
 
 ---
 

@@ -3320,9 +3320,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       cam.position.copy(ref.controls.target).addScaledVector(offset.normalize(), h / (2 * Math.tan(THREE.MathUtils.degToRad(nextFov) / 2)));
       cam.updateProjectionMatrix();
     }
-    if (!want) {
-      ref.syncSceneScale(); // restores near / far / distance limits for the perspective camera
-    }
+    // near / far / distance limits for the new projection (a parallel camera sits far back: the perspective limit would stop zooming out)
+    ref.syncSceneScale();
     ref.controls.update();
     ref.requestRender();
   }, [orthoMode]);

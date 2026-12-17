@@ -57,7 +57,7 @@ On macOS, the portable Windows build and the `.deb` package, Kubiro shows a mess
 ## For maintainers: making a release
 
 1. Bump `version` in `package.json` and add the matching `## [x.y.z]` section to `CHANGELOG.md`.
-2. Push a tag with the same version: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+2. Push to `main`. Every push that changes `package.json` makes a release (a tag `vX.Y.Z` on that commit is created); pushing a tag by hand works too. A newer push cancels a build that is still running.
 3. **Build & Release Desktop Installers** builds Windows, macOS and Linux on GitHub runners and publishes the release,
    with the changelog section as release notes and the update metadata (`latest*.yml`) the apps read.
 

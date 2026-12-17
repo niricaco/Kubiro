@@ -57,7 +57,7 @@ export const PerfNotice: React.FC<{ onReport: () => void }> = ({ onReport }) => 
       </div>
       <p className="leading-relaxed">{text}</p>
       <div className="flex flex-wrap items-center gap-3">
-        {cause !== 'own' && (
+        {cause !== 'own' && !/Electron/i.test(navigator.userAgent) && (
           <a href={DESKTOP_URL} target="_blank" rel="noopener noreferrer" className="text-sky-400 hover:underline">
             {t.perf.desktop} ↗
           </a>

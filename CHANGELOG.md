@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## [1.73.2] - 2026-12-17
+
+### Fixed
+- Parallel (Ortho) view: zooming out stopped at the perspective distance limit until the 3D button was pressed. Switching to Ortho now sets the distance limits for the parallel camera.
+- The slow-performance notice no longer suggests the desktop app when it is already running in the desktop app.
+
+### Changed
+- Desktop installers are built and published on every version bump pushed to `main` (the release tag is created automatically), so the desktop apps' auto-update always has the newest version.
+
 ## [1.73.1] - 2026-12-17
 
 ### Fixed

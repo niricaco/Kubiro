@@ -2756,3 +2756,26 @@ test("modules get clicks and pointer moves in an extra split view, with ray and 
   expect(rec.click.p!.x).toBeGreaterThan(0);
   expect(rec.click.p!.x).toBeLessThan(box.width);
 });
+
+test("orthographic projection: zooming out keeps going (the perspective distance limit does not apply)", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/assembly.step");
+  await expect(page.getByText("assembly.step").first()).toBeVisible({ timeout: 30_000 });
+  await fitView(page);
+  await page.getByTestId("projection-toggle").click();
+  await page.waitForTimeout(800);
+  const dist = () => page.evaluate(() => parseFloat(document.querySelector("canvas")!.dataset.camDist!));
+  const box = await canvasBox(page);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  let last = await dist();
+  for (let round = 0; round < 4; round++) {
+    for (let i = 0; i < 15; i++) {
+      await page.mouse.wheel(0, 300);
+      await page.waitForTimeout(40);
+    }
+    await page.waitForTimeout(300);
+    const d = await dist();
+    expect(d, "round " + round).toBeGreaterThan(last * 1.5);
+    last = d;
+  }
+});

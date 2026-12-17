@@ -1,12 +1,16 @@
 name: Build & Release Desktop Installers
 
-# A release is made by pushing a version tag that matches package.json, e.g.:
+# Every push to main that changes package.json (each version bump) builds the installers and publishes a GitHub
+# Release for that version (tag vX.Y.Z is created on that commit), so the desktop app's auto-update always has the
+# newest version. A version tag pushed by hand still works too:
 #   git tag v1.60.0 && git push origin v1.60.0
 # "Run workflow" by hand builds every installer as a test (downloadable from the run page)
 # and publishes nothing, unless "publish" is ticked.
 
 on:
   push:
+    branches: [main]
+    paths: [package.json]
     tags:
       - 'v*'
   workflow_dispatch:
@@ -19,6 +23,11 @@ on:
 
 permissions:
   contents: write
+
+# a newer version bump supersedes a build that is still running
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   ELECTRON_VERSION: 45.7.0
@@ -92,7 +101,7 @@ jobs:
   release:
     name: Publish GitHub Release
     needs: build
-    if: github.ref_type == 'tag' || inputs.publish
+    if: github.ref_type == 'tag' || github.event_name == 'push' || inputs.publish
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
