@@ -63,5 +63,9 @@ compiled to WebAssembly and shipped as a separate file (occt-import-js-*.wasm) t
 can be replaced by a modified build. The licence texts are in
 LICENSES/OCCT-LGPL-2.1.txt and LICENSES/occt-import-js-LGPL-2.1.txt.
 
+The command line tools (kubiro-cli) parse XML formats with linkedom
+(https://github.com/WebReflection/linkedom), Copyright (c) Andrea Giammarchi,
+licensed under the ISC License, bundled into kubiro.mjs.
+
 "DWG" is a trademark of Autodesk, Inc. It is used here only to describe file
 compatibility; Kubiro is not affiliated with or endorsed by Autodesk.

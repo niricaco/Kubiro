@@ -135,7 +135,16 @@ test("split screen: a click in the Top and Side views selects, the dividers resi
   await page.mouse.down();
   await page.mouse.move(div!.x + 300, div!.y + div!.height / 2, { steps: 6 });
   await page.mouse.up();
-  const topAfter = await page.locator('[data-split-view="top"]').boundingBox();
+  // the view's width right after the release can still be the one before the last move (slow machine): wait until it stops changing
+  let topAfter = await page.locator('[data-split-view="top"]').boundingBox();
+  await expect
+    .poll(async () => {
+      const w = (await page.locator('[data-split-view="top"]').boundingBox())!.width;
+      const settled = Math.abs(w - topAfter!.width) < 0.5;
+      topAfter = (await page.locator('[data-split-view="top"]').boundingBox())!;
+      return settled;
+    }, { timeout: 8_000, intervals: [300] })
+    .toBe(true);
   expect(topAfter!.width).toBeGreaterThan(topBefore!.width + 150);
   expect(await distinctColours(page, '[data-split-view="top"]'), "Top view still draws after resizing").toBeGreaterThan(4);
   const rowDiv = await page.getByTestId("split-divider-y").boundingBox();
@@ -186,4 +195,36 @@ test("split screen: measuring works from the Top view, its line is drawn there, 
   expect(w2).toBeLessThan(w1);
   expect(await distinctColours(page, '[data-split-view="top"]'), "still draws at low resolution").toBeGreaterThan(4);
   expect(errors).toEqual([]);
+});
+
+test("split screen: the dragged divider position that is saved is the one at the release, even when the release follows the last move closely", async ({ page, context }) => {
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(1000);
+  await page.getByTestId("split-toggle").click();
+  await expect(page.getByTestId("split-top")).toBeVisible();
+  const div = (await page.getByTestId("split-divider-x").boundingBox())!;
+  const layout = (await page.getByTestId("split-layout").boundingBox())!;
+  // a slow machine (CI): the page re-renders late, so the release can arrive before React has drawn the last move
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 12 });
+  const y = div.y + div.height / 2;
+  for (const dx of [-250, 250, -250, 250]) {
+    await page.mouse.move(div.x + div.width / 2, y);
+    await page.mouse.down();
+    await page.mouse.move(div.x + div.width / 2 + dx, y, { steps: 2 });
+    await page.mouse.up();
+    const want = (div.x + div.width / 2 + dx - layout.x) / layout.width;
+    const saved = Number(await page.evaluate(() => localStorage.getItem("kubiro_split_cols")));
+    expect(Math.abs(saved - want), "saved ratio at the release point").toBeLessThan(0.01);
+    const nb = (await page.getByTestId("split-divider-x").boundingBox())!;
+    div.x = nb.x;
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    await page.waitForTimeout(300);
+    const nb2 = (await page.getByTestId("split-divider-x").boundingBox())!;
+    div.x = nb2.x;
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 12 });
+  }
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
 });
