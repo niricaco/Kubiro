@@ -14,6 +14,8 @@ describe('perf watch', () => {
     const list = [stall(1000, 3000), stall(5000, 3100), stall(9000, 3200)];
     expect(shouldNotify(list, 10_000, -Infinity)).toBe(true);
     expect(shouldNotify(list.slice(0, 2), 10_000, -Infinity)).toBe(false);
+    // stalls up to the quiet time (a model was loading) do not count
+    expect(shouldNotify(list, 10_000, -Infinity, 9_999)).toBe(false);
     expect(shouldNotify([stall(1000, 600), stall(2000, 700), stall(3000, 800)], 10_000, -Infinity)).toBe(false);
     expect(shouldNotify(list, 10_000, 5000)).toBe(false);
     expect(shouldNotify(list, 200_000, -Infinity)).toBe(false);

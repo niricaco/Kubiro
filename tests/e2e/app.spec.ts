@@ -2779,3 +2779,21 @@ test("orthographic projection: zooming out keeps going (the perspective distance
     last = d;
   }
 });
+
+test("the drop overlay appears for files being dragged and goes away by itself when the drag just stops; a text drag never shows it", async ({ page }) => {
+  await expect(page.getByTestId("main-dock")).toBeVisible({ timeout: 30_000 });
+  const fire = (types: string[]) =>
+    page.evaluate((tp) => {
+      const dt = new DataTransfer();
+      if (tp.includes("Files")) dt.items.add(new File(["x"], "a.ifc"));
+      else dt.setData("text/plain", "hello");
+      document.body.firstElementChild!.querySelector("div")!.dispatchEvent(new DragEvent("dragover", { dataTransfer: dt, bubbles: true, cancelable: true }));
+    }, types);
+  await fire(["text"]);
+  await page.waitForTimeout(200);
+  await expect(page.getByText("Drop BIM or 3D files")).toHaveCount(0);
+  await fire(["Files"]);
+  await expect(page.getByText(/Drop BIM or 3D files/)).toBeVisible();
+  // no more dragover events (drag cancelled): the overlay leaves on its own
+  await expect(page.getByText(/Drop BIM or 3D files/)).toHaveCount(0, { timeout: 4000 });
+});

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 import { useTranslation } from '../i18n/useTranslation';
 import {
@@ -8,6 +8,7 @@ import {
   likelyCause,
   markNoticeShown,
   noticeDue,
+  quietStallsNow,
   sampleFrames,
   startPerfWatch,
   subscribePerf,
@@ -24,13 +25,28 @@ export interface FrameStats {
 export const liveStats: { frame: FrameStats | null } = { frame: null };
 
 /** Unobtrusive notice when several long stalls happen in a short time, saying where they probably come from. */
-export const PerfNotice: React.FC<{ onReport: () => void }> = ({ onReport }) => {
+export const PerfNotice: React.FC<{ onReport: () => void; loading?: boolean }> = ({ onReport, loading }) => {
   const { t } = useTranslation();
   const [cause, setCause] = useState<'own' | 'extension' | 'unknown' | null>(null);
+
+  const loadingRef = useRef(!!loading);
+  loadingRef.current = !!loading;
+  // stalls while models are loading (and the moment they finish) are expected: they never raise the notice
+  useEffect(() => {
+    if (loading) quietStallsNow();
+    else {
+      const id = window.setTimeout(quietStallsNow, 400);
+      return () => window.clearTimeout(id);
+    }
+  }, [loading]);
 
   useEffect(() => {
     startPerfWatch();
     return subscribePerf(() => {
+      if (loadingRef.current) {
+        quietStallsNow();
+        return;
+      }
       if (noticeDue()) {
         markNoticeShown();
         setCause(likelyCause(getStalls()));

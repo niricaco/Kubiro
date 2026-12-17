@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.73.3] - 2026-12-17
+
+### Fixed
+- The "Drop BIM or 3D files" overlay could stay stuck over the whole app (a drag that ended without a drop, e.g. Esc, or a drag that was not of files). It now appears only while files are dragged over the window and disappears by itself when the drag stops.
+- The slow-performance notice no longer appears while models are loading (opening big files stalls the page by nature). Those stalls stay in the problem report; the notice is for stalls after loading.
+
 ## [1.73.2] - 2026-12-17
 
 ### Fixed

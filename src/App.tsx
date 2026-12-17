@@ -138,6 +138,7 @@ export default function App() {
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const helpBackdrop = useBackdropDismiss(() => setHelpOpen(false));
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const dragIdleTimer = useRef(0);
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
 
   useEffect(() => {
@@ -2426,13 +2427,21 @@ export default function App() {
       className="w-screen h-screen flex flex-col bg-[#0E1116] text-slate-100 overflow-hidden"
       onDragOver={(e) => {
         e.preventDefault();
+        // only a drag of files shows the overlay (not text, or a card dragged inside the app)
+        if (!Array.from(e.dataTransfer?.types ?? []).includes('Files')) return;
         setIsDraggingFiles(true);
+        // dragover keeps firing while the files are over the window; when it stops (drag cancelled with Esc, left the
+        // window, dropped on a dialog) the overlay goes away by itself instead of staying over the app
+        window.clearTimeout(dragIdleTimer.current);
+        dragIdleTimer.current = window.setTimeout(() => setIsDraggingFiles(false), 1200);
       }}
       onDragLeave={(e) => {
-        if (e.currentTarget === e.target) setIsDraggingFiles(false);
+        if (e.currentTarget === e.target || e.relatedTarget === null) setIsDraggingFiles(false);
       }}
+      onDragEnd={() => setIsDraggingFiles(false)}
       onDrop={(e) => {
         e.preventDefault();
+        window.clearTimeout(dragIdleTimer.current);
         setIsDraggingFiles(false);
         void collectDropped(e.dataTransfer, (name) => FOLDER_FILE_RE.test(name)).then(({ files, hadFolder, capped }) => {
           if (files.length === 0 && hadFolder) {
@@ -3451,7 +3460,7 @@ export default function App() {
         hasDriveKey={!!googleApiKey}
         onCopied={setInfoMsg}
       />
-      <PerfNotice onReport={() => setReportOpen(true)} />
+      <PerfNotice onReport={() => setReportOpen(true)} loading={!!loadingState} />
       <RecorderBar />
       {perfOverlay && <PerfOverlay />}
       <BugReportDialog

@@ -41,9 +41,9 @@ export const classifyScripts = (urls: string[], ownOrigin: string): { source: St
 };
 
 /** True when the recent unusual stalls justify the notice (several within a short window). */
-export const shouldNotify = (list: Stall[], now: number, lastNoticeAt: number): boolean => {
+export const shouldNotify = (list: Stall[], now: number, lastNoticeAt: number, quietUntil = -Infinity): boolean => {
   if (now - lastNoticeAt < 10 * 60_000) return false;
-  const recent = list.filter((s) => s.durationMs >= STALL_MS && now - s.at <= STALL_WINDOW_MS);
+  const recent = list.filter((s) => s.durationMs >= STALL_MS && now - s.at <= STALL_WINDOW_MS && s.at > quietUntil);
   return recent.length >= STALL_COUNT;
 };
 
@@ -68,7 +68,12 @@ export const subscribePerf = (fn: () => void) => {
 
 export const getStalls = () => stalls.slice();
 export const getLongTaskCount = () => totalLongTasks;
-export const noticeDue = () => shouldNotify(stalls, performance.now(), noticeAt);
+/** Stalls up to this time do not raise the notice: opening big files is expected to stall (they stay in the bug report). */
+let quietUntil = -Infinity;
+export const quietStallsNow = () => {
+  quietUntil = performance.now();
+};
+export const noticeDue = () => shouldNotify(stalls, performance.now(), noticeAt, quietUntil);
 export const markNoticeShown = () => {
   noticeAt = performance.now();
 };
