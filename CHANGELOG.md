@@ -2,11 +2,16 @@
 
 ## Unreleased
 
-## [1.73.4] - 2026-12-17
+## [1.74.1] - 2026-12-17
 
 ### Fixed
 - Drop overlay in Safari: it no longer flickers off and on while files are dragged over the app (Safari reports no related element when the pointer moves between elements; leaving the window is now told by the pointer position).
 - Split screen smoke test waits for the layout to settle after a reload (it failed now and then).
+
+## [1.74.0] - 2026-12-17
+
+### Changed
+- Kubiro now lives at its own address: **https://kubiro.app**. The old address (niricaco.github.io/Kubiro) redirects there. Links, README, install guide and share previews point to the new address. Models you kept in the browser at the old address stay there; open them again once at kubiro.app.
 
 ## [1.73.3] - 2026-12-17
 

@@ -131,7 +131,7 @@ jobs:
             ' CHANGELOG.md
             echo
             echo "Install guide: https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/INSTALL.md"
-            echo "Web app (no install needed): https://niricaco.github.io/Kubiro/"
+            echo "Web app (no install needed): https://kubiro.app/"
             echo "Full history: https://github.com/${GITHUB_REPOSITORY}/blob/main/CHANGELOG.md"
           } > notes.md
           cat notes.md

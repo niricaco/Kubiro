@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fillShareLink, mailtoHref, templateFromShareText } from '../../src/utils/shareMessage';
 
-const LINK = 'https://niricaco.github.io/Kubiro/?open=x';
+const LINK = 'https://kubiro.app/?open=x';
 
 describe('share message templates', () => {
   it('fills the placeholder with the link', () => {

@@ -40,7 +40,7 @@ Coordinates are viewer coordinates: metres, Y up, `(x, y, z) = (file x, file z, 
 ## Safe start
 
 A module runs with the same access as the app. If one breaks Kubiro at start-up, open Kubiro with `?safe` added to
-the address (for example `https://niricaco.github.io/Kubiro/?safe`): no installed module starts, and the module can
+the address (for example `https://kubiro.app/?safe`): no installed module starts, and the module can
 be switched off or removed in the Modules panel.
 
 ## Scripting and AI agents

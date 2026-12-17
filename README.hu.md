@@ -32,7 +32,7 @@ A **Kubiro** egy gyors, modern, 100%-ban helyben (WebAssembly `web-ifc` + Three.
 
 ## Telepítés (minden platformra és eszközre)
 
-**Telepítés nélkül:** nyisd meg a **https://niricaco.github.io/Kubiro/** oldalt bármely modern böngészőben. Ha alkalmazásként
+**Telepítés nélkül:** nyisd meg a **https://kubiro.app/** oldalt bármely modern böngészőben. Ha alkalmazásként
 szeretnéd, használd a fejléc **Telepítés** gombját: az adott eszközhöz mutatja a lépéseket és a letöltéseket.
 
 | Eszköz | Hogyan | Frissítés |
@@ -54,7 +54,7 @@ Az asztali változat még nincs digitálisan aláírva, ezért a Windows és a m
 | **macOS (Intel)** | `Kubiro-*-mac-x64.dmg` | Intel processzoros Mac gépekre. Nyisd meg a `.dmg`-t és húzd az **Applications** mappába. |
 | **Linux (Univerzális)** | `Kubiro-*-linux-x64.AppImage` | Bármely Linux disztribúción fut telepítés nélkül (`chmod +x *.AppImage && ./Kubiro-*.AppImage`). |
 | **Linux (Debian / Ubuntu)** | `Kubiro-*-linux-x64.deb` | Natív `.deb` csomag (`sudo apt install ./Kubiro-*.deb`). |
-| **Web / PWA (Böngésző)** | [GitHub Pages élő verzió](https://niricaco.github.io/Kubiro/) | Chrome / Edge / Safari böngészőből a **Telepítés** gombbal offline asztali ablakként is telepíthető. |
+| **Web / PWA (Böngésző)** | [Élő verzió: kubiro.app](https://kubiro.app/) | Chrome / Edge / Safari böngészőből a **Telepítés** gombbal offline asztali ablakként is telepíthető. |
 
 > **Tipp macOS / Windows indításkor:** Mivel a nyílt forráskódú közösségi kiadások még nem rendelkeznek fizetős Apple/Microsoft kódaláírással, macOS-en az első indításnál Jobb klikk → **Megnyitás** (vagy `xattr -cr "/Applications/Kubiro.app"`), Windows SmartScreen esetén pedig a **További információ → Futtatás mindenképp** opcióval indítható.
 
@@ -65,7 +65,7 @@ Az asztali változat még nincs digitálisan aláírva, ezért a Windows és a m
 <!-- A képernyőképeket és a rövid GIF-et kézzel kell ide beilleszteni (szándékosan nem generáljuk és nem commitoljuk automatikusan).
      Javaslat: docs/images/overview.png, docs/images/point-cloud.png, docs/images/clash.gif -->
 
-*Ide kerülnek a képernyőképek és a demó GIF.* Addig próbáld ki az [élő változatot](https://niricaco.github.io/Kubiro/), és nyomd meg a **Minta projekt betöltése** gombot.
+*Ide kerülnek a képernyőképek és a demó GIF.* Addig próbáld ki az [élő változatot](https://kubiro.app/), és nyomd meg a **Minta projekt betöltése** gombot.
 
 ---
 
@@ -74,7 +74,7 @@ Az asztali változat még nincs digitálisan aláírva, ezért a Windows és a m
 Fájl helyett linket küldhetsz: `https://<ez az oldal>/?open=<nyilvános fájl linkje>` a fájlt a megnyitó böngészőjébe tölti és azonnal megjeleníti. Nem kell telepíteni semmit, a fájl sehova nincs feltöltve.
 A fejléc felhő gombjával egy Google Drive, Dropbox vagy OneDrive linkből ilyen Kubiro linket készíthetsz (a fájlnak "Bárki, akinek van linkje" megosztásúnak kell lennie).
 
-- **Google Drive** fordításkor böngészős API-kulcsot kér (`VITE_GOOGLE_API_KEY`, a deploy workflow a `GOOGLE_API_KEY` repository változót használja). Google Cloud Console: *Google Drive API* engedélyezése, API-kulcs létrehozása, korlátozás a *Google Drive API*-ra és az oldal HTTP referrerére (pl. `nev.github.io/*`).
+- **Google Drive** fordításkor böngészős API-kulcsot kér (`VITE_GOOGLE_API_KEY`, a deploy workflow a `GOOGLE_API_KEY` repository változót használja). Google Cloud Console: *Google Drive API* engedélyezése, API-kulcs létrehozása, korlátozás a *Google Drive API*-ra és az oldal HTTP referrerére (pl. `kubiro.app/*` vagy `nev.github.io/*`).
 - A **Dropbox** és **OneDrive** linkeket közvetlen letöltéssé alakítjuk; hogy a böngésző letöltheti-e, a szolgáltató CORS-szabályától függ. Ha tiltja, a Kubiro szól; ilyenkor nyisd meg a gépedről, vagy oszd meg Drive-on.
 - Bármely közvetlen link működik, ha a szerver küld CORS fejléceket. 100 MB fölött megerősítést kér, a határ 1,5 GB.
 

@@ -56,7 +56,7 @@ describe('cloudLink', () => {
     expect(parseCloudLink('not a url')).toBeNull();
   });
   it('builds and reads open links, repeated parameters included', () => {
-    const link = buildOpenLink('https://niricaco.github.io/Kubiro/', [`https://drive.google.com/file/d/${ID}/view`, 'https://example.com/b.ifc?x=1&y=2']);
+    const link = buildOpenLink('https://kubiro.app/', [`https://drive.google.com/file/d/${ID}/view`, 'https://example.com/b.ifc?x=1&y=2']);
     const search = new URL(link).search;
     expect(readOpenParams(search)).toEqual([`https://drive.google.com/file/d/${ID}/view`, 'https://example.com/b.ifc?x=1&y=2']);
     expect(readOpenParams('?open=javascript:alert(1)&open=ftp://x/y')).toEqual([]);
