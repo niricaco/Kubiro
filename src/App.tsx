@@ -1269,6 +1269,46 @@ export default function App() {
       return 'none';
     }
   });
+  // dragged dividers of the split layout: share of the width taken by the left column, share of the height of the upper views
+  const loadRatio = (key: string) => {
+    try {
+      const n = Number(localStorage.getItem(key));
+      return n >= 0.15 && n <= 0.85 ? n : 0.5;
+    } catch {
+      return 0.5;
+    }
+  };
+  const [splitCols, setSplitCols] = useState(() => loadRatio('kubiro_split_cols'));
+  const [splitRows, setSplitRows] = useState(() => loadRatio('kubiro_split_rows'));
+  const splitLayoutRef = useRef<HTMLDivElement>(null);
+  const dragDivider = (axis: 'x' | 'y') => (e: React.PointerEvent<HTMLDivElement>) => {
+    const box = splitLayoutRef.current?.getBoundingClientRect();
+    if (!box) return;
+    e.preventDefault();
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => {
+      const r = axis === 'x' ? (ev.clientX - box.left) / box.width : (ev.clientY - box.top) / box.height;
+      const v = Math.min(0.85, Math.max(0.15, r));
+      if (axis === 'x') setSplitCols(v);
+      else setSplitRows(v);
+    };
+    const up = () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+      try {
+        localStorage.setItem(axis === 'x' ? 'kubiro_split_cols' : 'kubiro_split_rows', String(axis === 'x' ? splitColsRef.current : splitRowsRef.current));
+      } catch { /* private mode */ }
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  };
+  const splitColsRef = useRef(splitCols);
+  splitColsRef.current = splitCols;
+  const splitRowsRef = useRef(splitRows);
+  splitRowsRef.current = splitRows;
   const [refitSeq, setRefitSeq] = useState(0);
   const toggleZen = useCallback((on?: boolean) => {
     setZen((z) => {
@@ -2878,16 +2918,35 @@ export default function App() {
               </div>
             );
           })()}
-          <div className="flex w-full h-full" data-testid="split-layout" data-split={effSplit}>
+          <div ref={splitLayoutRef} className="flex w-full h-full" data-testid="split-layout" data-split={effSplit}>
           {effSplit !== 'none' && (
-            <div className="flex flex-col flex-1 min-w-0 min-h-0">
-              <ExtraView api={splitApiRef} kind="top" getBox={splitBox} fitKey={splitFitKey} refitSeq={refitSeq} />
-              {effSplit === 'four' && <ExtraView api={splitApiRef} kind="front" getBox={splitBox} fitKey={splitFitKey} refitSeq={refitSeq} />}
+            <div className="flex flex-col min-w-0 min-h-0" style={{ flex: `${splitCols} 1 0%` }} data-testid="split-left">
+              <div className="flex min-h-0 min-w-0" style={{ flex: `${effSplit === 'four' ? splitRows : 1} 1 0%` }}>
+                <ExtraView api={splitApiRef} kind="top" getBox={splitBox} fitKey={splitFitKey} refitSeq={refitSeq} />
+              </div>
+              {effSplit === 'four' && (
+                <>
+                  <div className="h-1.5 shrink-0 cursor-row-resize bg-white/10 hover:bg-sky-500/60 touch-none" onPointerDown={dragDivider('y')} data-testid="split-divider-y" />
+                  <div className="flex min-h-0 min-w-0" style={{ flex: `${1 - splitRows} 1 0%` }}>
+                    <ExtraView api={splitApiRef} kind="front" getBox={splitBox} fitKey={splitFitKey} refitSeq={refitSeq} />
+                  </div>
+                </>
+              )}
             </div>
           )}
-          <div className={`flex flex-col min-w-0 min-h-0 ${effSplit === 'none' ? 'w-full' : 'flex-1'}`}>
-          {effSplit === 'four' && <ExtraView api={splitApiRef} kind="side" getBox={splitBox} fitKey={splitFitKey} refitSeq={refitSeq} />}
-          <div className="relative flex-1 min-h-0 min-w-0">
+          {effSplit !== 'none' && (
+            <div className="w-1.5 shrink-0 cursor-col-resize bg-white/10 hover:bg-sky-500/60 touch-none" onPointerDown={dragDivider('x')} data-testid="split-divider-x" />
+          )}
+          <div className="flex flex-col min-w-0 min-h-0" style={{ flex: effSplit === 'none' ? '1 1 0%' : `${1 - splitCols} 1 0%` }}>
+          {effSplit === 'four' && (
+            <>
+              <div className="flex min-h-0 min-w-0" style={{ flex: `${splitRows} 1 0%` }}>
+                <ExtraView api={splitApiRef} kind="side" getBox={splitBox} fitKey={splitFitKey} refitSeq={refitSeq} />
+              </div>
+              <div className="h-1.5 shrink-0 cursor-row-resize bg-white/10 hover:bg-sky-500/60 touch-none" onPointerDown={dragDivider('y')} />
+            </>
+          )}
+          <div className="relative min-h-0 min-w-0" style={{ flex: `${effSplit === 'four' ? 1 - splitRows : 1} 1 0%` }}>
           <BimViewport
             splitApiRef={splitApiRef}
             northVec={models.find((m) => m.visible && m.north)?.north ?? null}
@@ -2951,6 +3010,8 @@ export default function App() {
             onPointerLockChange={setPointerLocked}
             onWalkSpeedChange={setWalkSpeed}
           />
+          {/* inside the main 3D view: markup is drawn on that view, not over the extra split views */}
+          <AnnotationLayer apiRef={annotationApiRef} models={models} ready={models.length > 0} onExportBcf={exportMarkupBcf} />
           </div>
           </div>
           </div>
@@ -2968,7 +3029,6 @@ export default function App() {
               <Minimize2 className="w-4 h-4" />
             </button>
           )}
-          <AnnotationLayer apiRef={annotationApiRef} models={models} ready={models.length > 0} onExportBcf={exportMarkupBcf} />
 
           {(boxSel.size > 0 || hiddenElementIds.size > 0) && (() => {
             const btn = 'px-2 py-1 rounded-md bg-white/[0.08] hover:bg-white/[0.16] text-[11px] font-medium text-slate-100 whitespace-nowrap';

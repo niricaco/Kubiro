@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Maximize } from 'lucide-react';
+import { makeGridMaterial, type GridPlane } from '../utils/gridMaterial';
 import { useTranslation } from '../i18n/useTranslation';
 
 /** What the main viewport hands out so extra views can draw the very same scene (shared selection, clipping, colours). */
@@ -12,6 +14,10 @@ export interface SplitSceneApi {
   onFrame(cb: () => void): () => void;
   clipActive(): boolean;
   requestPrimary(): void;
+  /** Clicks, hovers and snapping in this canvas run the main view's select / measure code through the given camera. */
+  registerView(el: HTMLElement, camera: THREE.Camera, target: THREE.Vector3): () => void;
+  /** Sizes the snap marker for the camera about to draw. */
+  prepareMarker(camera: THREE.Camera, heightPx: number): void;
 }
 
 export type SplitKind = 'top' | 'front' | 'side' | 'persp';
@@ -78,15 +84,74 @@ export const ExtraView: React.FC<Props> = ({ api, kind, getBox, fitKey, refitSeq
     let aspect = 1;
     let halfH = 1;
     let disposed = false;
+    const unregister = sceneApi.registerView(renderer.domElement, camera, controls.target);
+
+    // The environment light of the main view is a texture of the main renderer's own GL context, so this view bakes its own
+    // (without it the surfaces come out darker here).
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+
+    // Own grid for this view (the main grid shader follows the main camera): a floor grid in plan and perspective views,
+    // an elevation grid in front and side views.
+    const gridPlane: GridPlane = kind === 'front' ? 'xy' : kind === 'side' ? 'zy' : 'xz';
+    const gridMat = makeGridMaterial(gridPlane);
+    const gridGeo = new THREE.PlaneGeometry(1, 1);
+    if (gridPlane === 'xz') gridGeo.rotateX(-Math.PI / 2);
+    else if (gridPlane === 'zy') gridGeo.rotateY(Math.PI / 2);
+    const gridMesh = new THREE.Mesh(gridGeo, gridMat);
+    gridMesh.frustumCulled = false;
+    gridMesh.renderOrder = -1;
+    const updateGrid = () => {
+      const tg = controls.target;
+      if (camera instanceof THREE.OrthographicCamera) {
+        const ext = (Math.max(halfH * aspect, halfH) / camera.zoom) * 4;
+        const u = gridPlane === 'zy' ? tg.z : tg.x;
+        const v = gridPlane === 'xz' ? tg.z : tg.y;
+        if (gridPlane === 'xz') {
+          gridMesh.scale.set(ext, 1, ext);
+          gridMesh.position.set(tg.x, -0.02, tg.z);
+        } else if (gridPlane === 'xy') {
+          gridMesh.scale.set(ext, ext, 1);
+          gridMesh.position.set(tg.x, tg.y, tg.z);
+        } else {
+          gridMesh.scale.set(1, ext, ext);
+          gridMesh.position.set(tg.x, tg.y, tg.z);
+        }
+        gridMat.uniforms.uCam.value.set(u, v);
+        gridMat.uniforms.uFade.value = ext;
+        gridMat.uniforms.uLevel.value = Math.log10(Math.max(0.02, halfH / camera.zoom));
+      } else {
+        const far = (camera as THREE.PerspectiveCamera).far;
+        gridMesh.scale.set(far * 2, 1, far * 2);
+        gridMesh.position.set(camera.position.x, -0.02, camera.position.z);
+        gridMat.uniforms.uCam.value.set(camera.position.x, camera.position.z);
+        gridMat.uniforms.uFade.value = Math.min(far * 0.9, Math.max(200, camera.position.distanceTo(tg) * 60));
+        gridMat.uniforms.uLevel.value = Math.log10(Math.max(0.02, Math.abs(camera.position.y + 0.02), camera.position.distanceTo(tg) * 0.3));
+      }
+    };
 
     const render = () => {
       if (disposed) return;
       const { scene, grid } = sceneApi;
       const gridWas = grid.visible;
-      grid.visible = false; // the grid shader follows the main camera only
+      const envWas = scene.environment;
+      grid.visible = false; // the main grid shader follows the main camera only
+      const showGrid = grid.userData.wanted !== false;
+      if (showGrid) {
+        updateGrid();
+        scene.add(gridMesh);
+      }
+      scene.environment = envTex;
       renderer.localClippingEnabled = sceneApi.clipActive();
-      renderer.render(scene, camera);
-      grid.visible = gridWas;
+      sceneApi.prepareMarker(camera, el.clientHeight);
+      try {
+        renderer.render(scene, camera);
+      } finally {
+        scene.environment = envWas;
+        if (showGrid) scene.remove(gridMesh);
+        grid.visible = gridWas;
+      }
     };
     const resize = () => {
       const w = Math.max(1, el.clientWidth);
@@ -146,6 +211,10 @@ export const ExtraView: React.FC<Props> = ({ api, kind, getBox, fitKey, refitSeq
     return () => {
       disposed = true;
       off();
+      unregister();
+      envTex.dispose();
+      gridGeo.dispose();
+      gridMat.dispose();
       ro.disconnect();
       controls.removeEventListener('change', render);
       controls.dispose();

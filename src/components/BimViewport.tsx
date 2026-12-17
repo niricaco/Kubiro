@@ -1,3 +1,4 @@
+import { makeGridMaterial } from '../utils/gridMaterial';
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { isScrollUp } from '../utils/wheelDirection';
@@ -617,52 +618,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     // Infinite adaptive grid: one large plane that follows the camera; the fragment shader draws line levels at
     // 10x steps (cell = 10^n m) and fades each level by its on-screen spacing, so detail appears while zooming in,
     // coarser levels take over when zooming out, and everything melts away toward the horizon.
-    const gridMat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      uniforms: {
-        uColor: { value: new THREE.Color(0xffffff) },
-        uOpacity: { value: 0.45 },
-        uLevel: { value: 1 },
-        uCam: { value: new THREE.Vector2() },
-        uFade: { value: 1000 },
-      },
-      vertexShader: `
-        varying vec2 vWorld;
-        void main() {
-          vec4 w = modelMatrix * vec4(position, 1.0);
-          vWorld = w.xz;
-          gl_Position = projectionMatrix * viewMatrix * w;
-        }`,
-      fragmentShader: `
-        varying vec2 vWorld;
-        uniform vec3 uColor;
-        uniform float uOpacity;
-        uniform float uLevel;
-        uniform vec2 uCam;
-        uniform float uFade;
-        float level(vec2 p, float s) {
-          vec2 c = p / s;
-          vec2 w = max(fwidth(c), vec2(1e-6));
-          vec2 g = abs(fract(c - 0.5) - 0.5) / w;
-          float line = 1.0 - min(min(g.x, g.y), 1.0);
-          // lines closer together than ~8 px vanish, fully drawn from ~20 px spacing (fine levels stay quiet while zooming in)
-          float density = 1.0 - smoothstep(0.05, 0.125, max(w.x, w.y));
-          return line * density;
-        }
-        void main() {
-          float base = floor(uLevel) - 2.0;
-          float a = 0.0;
-          for (int i = 0; i < 6; i++) {
-            float s = pow(10.0, base + float(i));
-            a = max(a, level(vWorld, s) * (0.22 + 0.14 * float(i)));
-          }
-          float d = length(vWorld - uCam);
-          a *= 1.0 - smoothstep(uFade * 0.3, uFade, d);
-          if (a < 0.004) discard;
-          gl_FragColor = vec4(uColor, a * uOpacity * 2.0);
-        }`,
-    });
+    const gridMat = makeGridMaterial('xz');
     const gridGeo = new THREE.PlaneGeometry(1, 1);
     gridGeo.rotateX(-Math.PI / 2);
     const grid = new THREE.Mesh(gridGeo, gridMat);
@@ -716,6 +672,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       grid.visible = grid.userData.wanted !== false && !transition.active;
       updateGrid();
       updateBoxVisual();
+      applyMarkerScale(camera, renderer.domElement.clientHeight);
       renderer.render(scene, camera);
       renderer.domElement.dataset.drawCalls = String(renderer.info.render.calls);
       if (measureGroup.children.length === 0 && !pendingMarker.visible) return; // nothing to draw: no extra pass, no copy
@@ -1806,6 +1763,29 @@ export const BimViewport: React.FC<BimViewportProps> = ({
 
     let altDown = false;
 
+    // Extra split views (top/front/side) pick through their own camera and canvas: the pick code below reads the
+    // "view" through these helpers, which fall back to the main camera.
+    let viewOv = null as { camera: THREE.Camera; el: HTMLElement; target: THREE.Vector3 } | null;
+    const vcam = (): THREE.PerspectiveCamera => (viewOv ? viewOv.camera : camera) as THREE.PerspectiveCamera;
+    const vrect = () => (viewOv ? viewOv.el : renderer.domElement).getBoundingClientRect();
+    const vtarget = () => (viewOv ? viewOv.target : controls.target);
+    const viewWorldPerPx = (dist: number, hPx: number) => {
+      const c = vcam() as unknown as THREE.Camera;
+      if ((c as THREE.OrthographicCamera).isOrthographicCamera) {
+        const o = c as THREE.OrthographicCamera;
+        return (o.top - o.bottom) / o.zoom / Math.max(1, hPx);
+      }
+      return (2 * Math.tan(THREE.MathUtils.degToRad((c as THREE.PerspectiveCamera).fov / 2)) * dist) / Math.max(1, hPx);
+    };
+    // The snap marker is a screen-size sprite: its scale depends on the camera that draws it (a parallel camera needs a world size).
+    const applyMarkerScale = (c: THREE.Camera, hPx: number) => {
+      const h = Math.max(1, hPx);
+      const sc = (c as THREE.OrthographicCamera).isOrthographicCamera
+        ? ((c as THREE.OrthographicCamera).top - (c as THREE.OrthographicCamera).bottom) / (c as THREE.OrthographicCamera).zoom * (22 / h)
+        : (22 / h) * 2 * Math.tan(THREE.MathUtils.degToRad((c as THREE.PerspectiveCamera).fov) / 2);
+      snapMarker.scale.set(sc, sc, 1);
+    };
+
     type SnapResult = {
       hit: THREE.Intersection;
       element: IfcElementRecord | null;
@@ -1833,14 +1813,14 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         }
       }
       if (lines.length === 0 && textMeshes.length === 0) return null;
-      const rect = renderer.domElement.getBoundingClientRect();
+      const rect = vrect();
       const h = Math.max(1, rect.height);
       pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
       pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera(pointerNdc, camera);
+      raycaster.setFromCamera(pointerNdc, vcam());
       // Pixel size in the world at the depth of the drawing itself. The orbit target can sit far nearer than a
       // flat drawing (after zoom-to-cursor), which made the pick radius collapse to nothing on big drawings.
-      let camDist = camera.position.distanceTo(controls.target);
+      let camDist = vcam().position.distanceTo(vtarget());
       if (lines.length > 0) {
         const g = lines[0].geometry;
         if (!g.boundingBox) g.computeBoundingBox();
@@ -1848,13 +1828,13 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           const wb = g.boundingBox.clone().applyMatrix4(lines[0].matrixWorld);
           const sz = wb.getSize(new THREE.Vector3());
           if (sz.y < Math.max(sz.x, sz.z) * 0.02) {
-            const fwd = camera.getWorldDirection(new THREE.Vector3());
-            const t = ((wb.min.y + wb.max.y) / 2 - camera.position.y) / (Math.abs(fwd.y) > 1e-6 ? fwd.y : NaN);
+            const fwd = vcam().getWorldDirection(new THREE.Vector3());
+            const t = ((wb.min.y + wb.max.y) / 2 - vcam().position.y) / (Math.abs(fwd.y) > 1e-6 ? fwd.y : NaN);
             if (Number.isFinite(t) && t > 1e-4) camDist = t; // distance along the view axis to the drawing plane
           }
         }
       }
-      const worldPerPx = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camDist) / h;
+      const worldPerPx = viewWorldPerPx(camDist, h);
       const prevThr = raycaster.params.Line.threshold;
       raycaster.params.Line.threshold = worldPerPx * 8;
       const refClip = sceneRefs.current;
@@ -1871,9 +1851,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       raycaster.params.Line.threshold = prevThr;
       if (!best && !enableSnap) {
         // selection click on drawing text: the pointer inside a text line's rectangle
-        const rect2 = renderer.domElement.getBoundingClientRect();
+        const rect2 = vrect();
         const toPx = (v: THREE.Vector3) => {
-          const p = v.clone().project(camera);
+          const p = v.clone().project(vcam());
           if (p.z > 1 || p.z < -1) return null;
           return { x: rect2.left + ((p.x + 1) / 2) * rect2.width, y: rect2.top + ((1 - p.y) / 2) * rect2.height };
         };
@@ -1903,7 +1883,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
               const element = model.pickEntity(t.e);
               if (element) {
                 const c = element.worldBox.getCenter(new THREE.Vector3());
-                const hit = { distance: camera.position.distanceTo(c), point: c, object: mesh } as unknown as THREE.Intersection;
+                const hit = { distance: vcam().position.distanceTo(c), point: c, object: mesh } as unknown as THREE.Intersection;
                 return { hit, element, point: c, snapped: false };
               }
             }
@@ -1951,20 +1931,20 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         }
       }
       if (clouds.length === 0) return null;
-      const rect = renderer.domElement.getBoundingClientRect();
+      const rect = vrect();
       const px = clientX - rect.left;
       const py = clientY - rect.top;
-      camera.updateMatrixWorld();
+      vcam().updateMatrixWorld();
       const refClip = sceneRefs.current;
       const planes = stateRef.current.sectionEnabled && refClip ? refClip.activeClipPlanes : [];
       const radius = Math.max(8, (clouds[0].model.pointCloud?.size ?? 2) * 3);
       const v = new THREE.Vector3();
-      const camPos = camera.position;
+      const camPos = vcam().position;
       let best: { pts: THREE.Points; model: LoadedIfcModel; i: number; d2: number; depth: number } | null = null;
       const vp = new THREE.Matrix4();
       for (const { pts, model } of clouds) {
         pts.updateMatrixWorld();
-        vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(pts.matrixWorld);
+        vp.multiplyMatrices(vcam().projectionMatrix, vcam().matrixWorldInverse).multiply(pts.matrixWorld);
         const e = vp.elements;
         const arr = pts.geometry.getAttribute('position').array as Float32Array;
         const n = Math.min(arr.length / 3, 2_000_000);
@@ -2024,10 +2004,10 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     ): SnapResult | null => {
       // Alt held: snapping is off, the plain surface point is used
       const enableVertexSnap = enableVertexSnapRequested && !altDown;
-      const rect = renderer.domElement.getBoundingClientRect();
+      const rect = vrect();
       pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
       pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera(pointerNdc, camera);
+      raycaster.setFromCamera(pointerNdc, vcam());
 
       const batchLookup = new Map<THREE.Object3D, { model: LoadedIfcModel; entry: ModelBatchEntry }>();
       const batchMeshes: THREE.Object3D[] = [];
@@ -2076,10 +2056,10 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             _instMat.copy(hit.object.matrixWorld);
           }
 
-          const camDist = camera.position.distanceTo(hit.point);
+          const camDist = vcam().position.distanceTo(hit.point);
           // snap radius in screen pixels (12 px), so zoomed-in small parts can still be hit on their surface
           const pxH = Math.max(1, rect.height);
-          let bestDist = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camDist * 12) / pxH;
+          let bestDist = viewWorldPerPx(camDist, pxH) * 12;
           const idx = [hit.face.a, hit.face.b, hit.face.c];
           for (const vi of idx) {
             _vecA.fromBufferAttribute(posAttr, vi).applyMatrix4(_instMat);
@@ -2113,9 +2093,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       const ref = sceneRefs.current;
       const pending = ref?.pendingPoint;
       if (!pending || res.snapped) return { ...res, hint: null };
-      const rect = renderer.domElement.getBoundingClientRect();
+      const rect = vrect();
       const toPx = (v: THREE.Vector3) => {
-        const p = v.clone().project(camera);
+        const p = v.clone().project(vcam());
         return { x: rect.left + ((p.x + 1) / 2) * rect.width, y: rect.top + ((1 - p.y) / 2) * rect.height, ok: p.z > -1 && p.z < 1 };
       };
       let cand: THREE.Vector3 | null = null;
@@ -2145,6 +2125,26 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       return { ...res, hint: null };
     };
 
+    // Clicks and hovers in the extra split views run the very same select / measure / snap code, through that view's camera.
+    const extraViews = new Map<EventTarget, { camera: THREE.Camera; el: HTMLElement; target: THREE.Vector3 }>();
+    const withView = <E extends Event>(fn: (e: E) => void) => (e: E) => {
+      const v = e.target ? extraViews.get(e.target) : undefined;
+      if (!v) {
+        fn(e);
+        return;
+      }
+      viewOv = v;
+      try {
+        fn(e);
+      } finally {
+        viewOv = null;
+      }
+    };
+    const onExtraDown = (e: PointerEvent) => {
+      if (!e.target || !extraViews.has(e.target)) return;
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+      pointerDownTime = performance.now();
+    };
     const onPointerDown = (e: PointerEvent) => {
       pointerDownPos = { x: e.clientX, y: e.clientY };
       pointerDownTime = performance.now();
@@ -2182,11 +2182,14 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       const ref = sceneRefs.current;
       if (!ref) return;
 
+      let pInside = false;
       {
-        const rect = renderer.domElement.getBoundingClientRect();
+        const rect = vrect();
         const inside =
           e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
-        pointerPos.current = inside ? { x: e.clientX - rect.left, y: e.clientY - rect.top } : null;
+        pInside = inside;
+        // pointerPos belongs to the main view only (wheel retargeting, walk keys)
+        pointerPos.current = inside && !viewOv ? { x: e.clientX - rect.left, y: e.clientY - rect.top } : null;
         const nowT = performance.now();
         if (s.measurements.length > 0 && nowT - lastLabelUpdate.current > 70) {
           lastLabelUpdate.current = nowT;
@@ -2194,7 +2197,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         }
       }
 
-      if (s.navMode === 'walk') {
+      if (s.navMode === 'walk' && !viewOv) {
         let dx = 0;
         let dy = 0;
         if (document.pointerLockElement === renderer.domElement) {
@@ -2228,7 +2231,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         const nowC = performance.now();
         if (nowC - lastCoordTime >= 90) {
           lastCoordTime = nowC;
-          if (!pointerPos.current) {
+          if (!pInside) {
             s.onCursorCoords?.(null);
           } else {
             const hit = pickCadLine(e.clientX, e.clientY, false) ?? raycastMeshWithSnap(e.clientX, e.clientY, false) ?? pickPoint(e.clientX, e.clientY);
@@ -2255,9 +2258,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             ? ref.snapTex.vertex
             : ref.snapTex.surface;
           // ~22 px square on screen regardless of distance
-          const hPx = Math.max(1, ref.renderer.domElement.clientHeight);
-          const sc = (22 / hPx) * 2 * Math.tan(THREE.MathUtils.degToRad(ref.camera.fov) / 2);
-          ref.snapMarker.scale.set(sc, sc, 1);
+          applyMarkerScale(vcam(), vrect().height);
           setSnapKind(res.snapped ? 'vertex' : 'surface');
           setSnapHint(res.hint);
 
@@ -2358,7 +2359,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         return;
       }
       if (skipTouchAction) return;
-      if (e.target !== renderer.domElement) return;
+      if (e.target !== (viewOv ? viewOv.el : renderer.domElement)) return;
       const distMoved = Math.hypot(
         e.clientX - pointerDownPos.x,
         e.clientY - pointerDownPos.y
@@ -2370,6 +2371,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       if (!ref) return;
 
       // Double middle-click (dupla görgőkattintás -> Zoom Extents)
+      if (viewOv && e.button === 1) return; // middle drag pans an extra view
       if (e.button === 1) {
         const now = performance.now();
         if (now - lastMiddleClickTime < 420) {
@@ -2389,6 +2391,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       }
 
       // Touchpad double two-finger tap (browsers emit button === 2 on two-finger touchpad tap)
+      if (viewOv && e.button === 2) return;
       if (e.button === 2) {
         const now = performance.now();
         if (now - pointerDownTime < 350) {
@@ -2405,13 +2408,13 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       if (e.button !== 0) return;
 
       // a run-time module's tool takes the click (placing a head, a pipe point, ...)
-      for (const fn of extClickIntercepts) if (fn(e)) return;
+      if (!viewOv) for (const fn of extClickIntercepts) if (fn(e)) return;
 
       // Click on an existing measurement line: tell the app (opens the Measure tab, flashes the entry)
       if (s.activeTool !== 'measure' && s.measurements.length > 0 && s.onPickMeasurement) {
-        const rect = renderer.domElement.getBoundingClientRect();
+        const rect = vrect();
         const toPx = (p: [number, number, number]) => {
-          const v = new THREE.Vector3(p[0], p[1], p[2]).project(camera);
+          const v = new THREE.Vector3(p[0], p[1], p[2]).project(vcam());
           if (v.z > 1 || v.z < -1) return null;
           return { x: rect.left + ((v.x + 1) / 2) * rect.width, y: rect.top + ((1 - v.y) / 2) * rect.height };
         };
@@ -2450,8 +2453,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           const first = ref.multiPts[0];
           if (mk === 'area' && ref.multiPts.length >= 3 && first) {
             // closing: click on (or very near on screen) the first point
-            const rect = renderer.domElement.getBoundingClientRect();
-            const f = first.clone().project(camera);
+            const rect = vrect();
+            const f = first.clone().project(vcam());
             const fx = rect.left + ((f.x + 1) / 2) * rect.width;
             const fy = rect.top + ((1 - f.y) / 2) * rect.height;
             if (Math.hypot(e.clientX - fx, e.clientY - fy) < 12) {
@@ -2971,6 +2974,11 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           },
           clipActive: () => renderer.localClippingEnabled,
           requestPrimary: requestRender,
+          registerView: (el, cam, target) => {
+            extraViews.set(el, { camera: cam, el, target });
+            return () => void extraViews.delete(el);
+          },
+          prepareMarker: (cam, hPx) => applyMarkerScale(cam, hPx),
         };
       }
       extensionViewportRef.current = {
@@ -3123,8 +3131,11 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     window.addEventListener('pointerup', onBoxUp);
     window.addEventListener('pointercancel', onBoxUp);
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
+    const onPointerMoveV = withView(onPointerMove);
+    const onPointerUpV = withView(onPointerUp);
+    window.addEventListener('pointermove', onPointerMoveV);
+    window.addEventListener('pointerup', onPointerUpV);
+    window.addEventListener('pointerdown', onExtraDown);
     window.addEventListener('pointercancel', onPointerCancel);
     renderer.domElement.addEventListener('wheel', onWheel, { passive: false });
     renderer.domElement.addEventListener('touchstart', onTouchStart, { passive: true });
@@ -3172,8 +3183,10 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       window.removeEventListener('pointerup', onBoxUp);
       window.removeEventListener('pointercancel', onBoxUp);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointermove', onPointerMoveV);
+      window.removeEventListener('pointerup', onPointerUpV);
+      window.removeEventListener('pointerdown', onExtraDown);
+      extraViews.clear();
       window.removeEventListener('pointercancel', onPointerCancel);
       renderer.domElement.removeEventListener('wheel', onWheel);
       renderer.domElement.removeEventListener('touchstart', onTouchStart);

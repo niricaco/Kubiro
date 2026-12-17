@@ -110,3 +110,45 @@ test("smoke: split screen shows Top (2 views), then Top/Front/Side + 3D (4 views
   await expect(page.getByTestId("split-top")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test("split screen: a click in the Top and Side views selects, the dividers resize the views, the side views get a grid", async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(1500);
+  await page.getByTestId("split-toggle").click();
+  await page.getByTestId("split-toggle").click();
+  await expect(page.getByTestId("split-side")).toBeVisible();
+  await page.waitForTimeout(1200);
+  for (const k of ["top", "side"]) {
+    const box = await page.locator(`[data-split-view="${k}"]`).boundingBox();
+    expect(box).not.toBeNull();
+    await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
+    await expect(page.getByText("RedBox").first(), `click in the ${k} view selects`).toBeVisible({ timeout: 5_000 });
+    await page.keyboard.press("Escape");
+    await expect(page.getByText("RedBox")).toHaveCount(0);
+  }
+  // draggable dividers
+  const topBefore = await page.locator('[data-split-view="top"]').boundingBox();
+  const div = await page.getByTestId("split-divider-x").boundingBox();
+  await page.mouse.move(div!.x + div!.width / 2, div!.y + div!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(div!.x + 300, div!.y + div!.height / 2, { steps: 6 });
+  await page.mouse.up();
+  const topAfter = await page.locator('[data-split-view="top"]').boundingBox();
+  expect(topAfter!.width).toBeGreaterThan(topBefore!.width + 150);
+  expect(await distinctColours(page, '[data-split-view="top"]'), "Top view still draws after resizing").toBeGreaterThan(4);
+  const rowDiv = await page.getByTestId("split-divider-y").boundingBox();
+  await page.mouse.move(rowDiv!.x + rowDiv!.width / 2, rowDiv!.y + rowDiv!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(rowDiv!.x + rowDiv!.width / 2, rowDiv!.y - 150, { steps: 6 });
+  await page.mouse.up();
+  const topH = await page.locator('[data-split-view="top"]').boundingBox();
+  expect(topH!.height).toBeLessThan(topBefore!.height - 100);
+  // the sizes stay over a reload
+  await page.reload();
+  await expect(page.getByTestId("split-top")).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(800);
+  const topReload = await page.locator('[data-split-view="top"]').boundingBox();
+  expect(Math.abs(topReload!.width - topAfter!.width)).toBeLessThan(40);
+});

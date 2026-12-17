@@ -2,10 +2,21 @@
 
 ## Unreleased
 
+## [1.71.0] - 2026-12-17
+
+### Added
+- Split screen: clicking, measuring and snapping now work in every view. A click in the Top, Front or Side view selects (Shift+click deselects, as in 3D), and with the Measure tool the snap marker, the vertex / edge / surface snapping and the perpendicular hints run through that view's own parallel camera; a measurement can be started in one view and finished in another. Module tools that take clicks and the measurement lines themselves are still drawn in the main 3D view only.
+- The Top view and the 3D view show the adaptive grid; Front and Side views show an elevation grid (it follows the grid toggle).
+- The dividers between the views can be dragged (left/right and up/down); the sizes are remembered.
+
+### Fixed
+- The extra split views looked darker than the main view: the studio environment light was a texture of the main renderer and did not exist in the other views. Each view now builds its own.
+- The Markup button and the markup layer no longer sit on top of the extra split views; they belong to the main 3D view.
+
 ## [1.70.0] - 2026-12-17
 
 ### Added
-- Split screen (header button, remembered): "2 views" = Top (parallel) next to the main 3D view; "4 views" = Top, Front, Side and 3D. Every view has its own camera (pan and zoom, fit button) and draws the same scene, so selection highlights, colours, clipping and hidden elements are shared. Works for every format and in module workspaces; a workspace can ask for a layout with `view.split` / `setView({ split })`. Picking, measuring and snapping still work in the main 3D view only.
+- Split screen (header button, remembered): "2 views" = Top (parallel) next to the main 3D view; "4 views" = Top, Front, Side and 3D. Every view has its own camera (pan and zoom, fit button) and draws the same scene, so selection highlights, colours, clipping and hidden elements are shared. Works for every format and in module workspaces; a workspace can ask for a layout with `view.split` / `setView({ split })`. 
 - The compass's north arrow follows true / map north from the IFC (IfcMapConversion rotation, else the context's TrueNorth) when the file has it; otherwise the model's +Y as before.
 
 ## [1.68.0] - 2026-12-17
