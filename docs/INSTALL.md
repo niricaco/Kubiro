@@ -1,6 +1,6 @@
 # Installing Kubiro
 
-Kubiro runs in any modern browser at **https://niricaco.github.io/Kubiro/**, with nothing to install.
+Kubiro runs in any modern browser at **https://kubiro.app/**, with nothing to install.
 If you want it as an app with its own window and icon, pick the option for your device below.
 Inside Kubiro, the **Install** button in the header shows the right steps and downloads for the device you are on.
 

@@ -38,7 +38,7 @@ jobs:
 
       - name: Build Web + PWA bundle
         env:
-          VITE_BASE_PATH: /${{ github.event.repository.name }}/
+          VITE_BASE_PATH: /
           VITE_GOOGLE_API_KEY: ${{ vars.GOOGLE_API_KEY }}
           VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
           VITE_MODULE_LINKS: ${{ vars.MODULE_LINKS }}

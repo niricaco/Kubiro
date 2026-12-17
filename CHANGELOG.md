@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.74.0] - 2026-12-17
+
+### Changed
+- Kubiro now lives at its own address: **https://kubiro.app**. The old address (niricaco.github.io/Kubiro) redirects there. Links, README, install guide and share previews point to the new address. Models you kept in the browser at the old address stay there; open them again once at kubiro.app.
+
 ## [1.73.3] - 2026-12-17
 
 ### Fixed

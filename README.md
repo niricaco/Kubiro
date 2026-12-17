@@ -32,7 +32,7 @@
 
 ## Install (every platform and device)
 
-**No install needed:** open **https://niricaco.github.io/Kubiro/** in any modern browser. To get Kubiro as an app,
+**No install needed:** open **https://kubiro.app/** in any modern browser. To get Kubiro as an app,
 use the **Install** button in its header: it shows the right steps and downloads for the device you are on.
 
 | Device | How | Updates |
@@ -54,7 +54,7 @@ Desktop builds are not code-signed yet, so Windows and macOS warn on first start
 | **macOS (Intel)** | `Kubiro-*-mac-x64.dmg` | For Intel Macs. Open the `.dmg` and drag the app to **Applications**. |
 | **Linux (Universal)** | `Kubiro-*-linux-x64.AppImage` | Runs on any distribution without installation (`chmod +x *.AppImage && ./Kubiro-*.AppImage`). |
 | **Linux (Debian / Ubuntu)** | `Kubiro-*-linux-x64.deb` | Native `.deb` package (`sudo apt install ./Kubiro-*.deb`). |
-| **Web / PWA (Browser)** | [Live on GitHub Pages](https://niricaco.github.io/Kubiro/) | Use **Install** in Chrome / Edge / Safari to run it offline as a desktop window. |
+| **Web / PWA (Browser)** | [Live at kubiro.app](https://kubiro.app/) | Use **Install** in Chrome / Edge / Safari to run it offline as a desktop window. |
 
 > **First launch on macOS / Windows:** community builds are not yet code-signed. On macOS right-click → **Open** (or `xattr -cr "/Applications/Kubiro.app"`); on Windows SmartScreen choose **More info → Run anyway**.
 
@@ -65,7 +65,7 @@ Desktop builds are not code-signed yet, so Windows and macOS warn on first start
 <!-- Screenshots and a short GIF are added here by hand (they are deliberately not generated or committed automatically).
      Suggested: docs/images/overview.png, docs/images/point-cloud.png, docs/images/clash.gif -->
 
-*Screenshots and a demo GIF will be added here.* In the meantime, try the [live version](https://niricaco.github.io/Kubiro/) and press **Load Sample Project**.
+*Screenshots and a demo GIF will be added here.* In the meantime, try the [live version](https://kubiro.app/) and press **Load Sample Project**.
 
 ---
 
@@ -74,7 +74,7 @@ Desktop builds are not code-signed yet, so Windows and macOS warn on first start
 Send a link instead of a file: `https://<this site>/?open=<link of a public file>` downloads the file into the viewer's browser and shows it at once. Nothing is installed and the file is never uploaded anywhere.
 Use the cloud button in the header to turn a Google Drive, Dropbox or OneDrive link into such a Kubiro link (the file must be shared as "Anyone with the link").
 
-- **Google Drive** needs a browser API key at build time (`VITE_GOOGLE_API_KEY`, a repository variable `GOOGLE_API_KEY` in the deploy workflow). Create it in Google Cloud Console: enable *Google Drive API*, create an API key, restrict it to the *Google Drive API* and to the HTTP referrer of your site (e.g. `yourname.github.io/*`).
+- **Google Drive** needs a browser API key at build time (`VITE_GOOGLE_API_KEY`, a repository variable `GOOGLE_API_KEY` in the deploy workflow). Create it in Google Cloud Console: enable *Google Drive API*, create an API key, restrict it to the *Google Drive API* and to the HTTP referrer of your site (e.g. `kubiro.app/*` or `yourname.github.io/*`).
 - **Dropbox** and **OneDrive** links are converted to direct downloads; whether a browser may fetch them depends on the provider's CORS policy. If a download is blocked, Kubiro says so; open the file from your computer or share it through Drive instead.
 - Any direct link works if the server sends CORS headers. Files over 100 MB ask for confirmation; the limit is 1.5 GB.
 
