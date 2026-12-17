@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.76.1] - 2026-12-17
+
+### Changed
+- Desktop releases are published only after the type check, unit tests and the full end-to-end suite pass, and after a check that the update files (`latest*.yml`) match the installers, so installed apps can always update to the new version.
+- Rules for AI coding agents in `AGENTS.md` (read by Claude Code through `CLAUDE.md`), including: every bug fix comes with a regression test.
+
 ## [1.76.0] - 2026-12-17
 
 ### Changed

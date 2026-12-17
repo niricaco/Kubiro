@@ -4,6 +4,8 @@ name: Build & Release Desktop Installers
 # Release for that version (tag vX.Y.Z is created on that commit), so the desktop app's auto-update always has the
 # newest version. A version tag pushed by hand still works too:
 #   git tag v1.60.0 && git push origin v1.60.0
+# Nothing is published unless type check, unit tests and the FULL end-to-end suite pass (job "test"), and the
+# update manifests (latest*.yml) match the installers, so installed apps can always update to the new version.
 # "Run workflow" by hand builds every installer as a test (downloadable from the run page)
 # and publishes nothing, unless "publish" is ticked.
 
@@ -34,6 +36,28 @@ env:
   ELECTRON_BUILDER_VERSION: 26.18.0
 
 jobs:
+  # Release gate: the same checks as e2e.yml, but here they block publishing.
+  test:
+    name: Type check, unit and e2e tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm run test:e2e -- --trace off
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: release-gate-playwright-report
+          path: test-results/
+          if-no-files-found: ignore
+
   build:
     name: Build (${{ matrix.label }})
     strategy:
@@ -100,7 +124,7 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    needs: build
+    needs: [test, build]
     if: github.ref_type == 'tag' || github.event_name == 'push' || inputs.publish
     runs-on: ubuntu-latest
     steps:
@@ -137,8 +161,10 @@ jobs:
         run: |
           v=$(node -p "require('./package.json').version")
           echo "name=v$v" >> "$GITHUB_OUTPUT"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
           # Notes = every CHANGELOG section since the previous release (all of them for the first one).
           prev=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name 2>/dev/null | sed 's/^v//' || true)
+          echo "previous=$prev" >> "$GITHUB_OUTPUT"
           {
             awk -v ver="$v" -v prev="$prev" '
               $0 ~ "^## \\[" ver "\\]" { on = 1 }
@@ -151,6 +177,10 @@ jobs:
             echo "Full history: https://github.com/${GITHUB_REPOSITORY}/blob/main/CHANGELOG.md"
           } > notes.md
           cat notes.md
+
+      # Installed apps verify version, size and SHA-512 from these files; publish only if they are right.
+      - name: Check that installed apps can update to this release
+        run: node scripts/check-update-manifest.mjs artifacts "${{ steps.tag.outputs.version }}" "${{ steps.tag.outputs.previous }}"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
