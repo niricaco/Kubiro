@@ -2,11 +2,19 @@
 
 ## Unreleased
 
-## [1.67.1] - 2026-12-17
+## [1.68.1] - 2026-12-17
 
 ### Fixed
 - Debug recording: error and console messages no longer carry the real names of open files unless "include file names" was chosen; the names are replaced by the same "file 1.ifc"-style labels as elsewhere in the recording.
 - End-to-end test of module pick snapping waits for the camera to frame the model (it failed now and then).
+
+## [1.68.0] - 2026-12-17
+
+### Added
+- Full screen / distraction-free mode: header button or Shift+F (not while a module workspace is active, which owns the letters). The browser goes full screen where it allows it, and the header and the left panel disappear; a small exit button (top right) or Esc brings them back. Works in the viewer and in module workspaces.
+
+### Fixed
+- The view compass / view cube was hidden under a module workspace's left tool strip; it now sits next to it.
 
 ## [1.67.0] - 2026-12-17
 

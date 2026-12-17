@@ -96,6 +96,8 @@ export const hu = {
     clear: 'Keresés törlése',
   },
   nav: {
+    fullscreen: 'Teljes képernyő (Shift+F)',
+    exitFullscreen: 'Kilépés a teljes képernyőből (Esc)',
     files: 'Fájlok',
     layers: 'Rétegek',
     clash: 'Ütközésvizsgálat',
