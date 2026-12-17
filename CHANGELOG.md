@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.75.5] - 2026-12-17
+
+### Changed
+- When the split smoke test's reload check fails, it writes the shares before and after, the saved ratios and the layout width to the log: the check fails only in the full suite on GitHub's runner, never locally.
+
 ## [1.75.4] - 2026-12-17
 
 ### Changed

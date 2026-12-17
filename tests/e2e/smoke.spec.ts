@@ -158,11 +158,25 @@ test("split screen: a click in the Top and Side views selects, the dividers resi
   // (side panel, notices or a scroll bar coming up on a CI machine changed the pixel width before)
   const share = async () => (await page.locator('[data-split-view="top"]').boundingBox())!.width / (await page.getByTestId("split-layout").boundingBox())!.width;
   const shareBefore = await share();
+  const saved = await page.evaluate(() => localStorage.getItem("kubiro_split_cols"));
+  const layoutBefore = (await page.getByTestId("split-layout").boundingBox())!.width;
   // the sizes stay over a reload
   await page.reload();
   await expect(page.getByTestId("split-top")).toBeVisible({ timeout: 30_000 });
   // (the side panel restores its width after the views come up: wait for the layout to settle)
-  await expect.poll(async () => Math.abs((await share()) - shareBefore), { timeout: 8_000 }).toBeLessThan(0.02);
+  let last = 0;
+  await expect
+    .poll(async () => Math.abs((last = await share()) - shareBefore), {
+      timeout: 8_000,
+      message: `share of the Top view after the reload (before: ${shareBefore.toFixed(3)}, saved: ${saved})`,
+    })
+    .toBeLessThan(0.02)
+    .catch(async (e) => {
+      // say what came up, so a CI-only failure can be read from the log
+      const after = await page.evaluate(() => [localStorage.getItem("kubiro_split_cols"), localStorage.getItem("kubiro_split_rows"), document.querySelector('[data-testid="split-layout"]')?.getAttribute("data-split")]);
+      console.log(`split reload: before ${shareBefore.toFixed(3)}, after ${last.toFixed(3)}, saved ${saved}, stored now ${after}, layout ${layoutBefore} -> ${(await page.getByTestId("split-layout").boundingBox())!.width}`);
+      throw e;
+    });
 });
 
 test("split screen: measuring works from the Top view, its line is drawn there, and the low-resolution option halves the pixels", async ({ page }) => {
