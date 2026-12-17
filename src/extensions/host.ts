@@ -1,7 +1,7 @@
 // Run-time modules: builds the ExtensionHost each module gets, keeps the installed module files and loads them.
 // Generic on purpose: nothing here knows what a module does (see ARCHITECTURE.md, "Modules").
 import * as THREE from 'three';
-import type { AuthUser, WorkspaceSpec, WorkspaceHandle, CommandInfo, CommandSpec, KubiroScripting, ElementInfo, ExtensionHost, ExtensionModule, ModelInfo, PanelSpec, Vec3, ViewportApi } from './api';
+import type { AuthUser, WorkspaceView, WorkspaceSpec, WorkspaceHandle, CommandInfo, CommandSpec, KubiroScripting, ElementInfo, ExtensionHost, ExtensionModule, ModelInfo, PanelSpec, Vec3, ViewportApi } from './api';
 import { KUBIRO_EXTENSION_API_VERSION } from './api';
 import { kvStore } from '../utils/kvStore';
 import { deliverFile } from '../utils/exportFile';
@@ -49,7 +49,7 @@ export interface HostDeps {
   models: () => LoadedIfcModel[];
   language: () => string;
   /** Applies a module's view request (projection, top view, cut-above plane); filled by the app. */
-  setView?: (view: { projection?: 'ortho' | 'perspective'; direction?: 'top' | 'free'; cutAbove?: number | null }) => void;
+  setView?: (view: WorkspaceView) => void;
   auth?: { user(): AuthUser | null; onChange(cb: () => void): () => void };
   appVersion: string;
   notify: (message: string, kind: 'info' | 'error') => void;

@@ -2457,8 +2457,11 @@ test("a module installed from a file gets a panel, picks on the model and surviv
   await page.mouse.click(5, 5);
   const panel = page.getByTestId("module-panel-p");
   await expect(panel).toBeVisible();
-  await panel.getByRole("button", { name: "pick centre" }).click();
-  await expect(page.getByTestId("probe-out")).toHaveText("hit normal 1");
+  // the camera may still be framing the box: pick again until the centre is on it
+  await expect(async () => {
+    await panel.getByRole("button", { name: "pick centre" }).click();
+    await expect(page.getByTestId("probe-out")).toHaveText("hit normal 1", { timeout: 500 });
+  }).toPass({ timeout: 10_000 });
   // scripting: the module's command and Kubiro's own are reachable on window.kubiro
   const res = await page.evaluate(async () => {
     const k = (window as unknown as { kubiro: { run: (n: string, a?: object) => Promise<unknown>; commands: () => { name: string }[] } }).kubiro;

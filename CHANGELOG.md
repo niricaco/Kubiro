@@ -2,11 +2,18 @@
 
 ## Unreleased
 
-## [1.68.1] - 2026-12-17
+## [1.70.1] - 2026-12-17
 
 ### Fixed
 - Debug recording: error and console messages no longer carry the real names of open files unless "include file names" was chosen; the names are replaced by the same "file 1.ifc"-style labels as elsewhere in the recording.
-- End-to-end test of module pick snapping waits for the camera to frame the model (it failed now and then).
+- Split views: closing a view frees its WebGL context at once, so switching the layout repeatedly cannot make the browser drop the main view's context.
+- End-to-end tests of module picking wait for the camera to frame the model (they failed now and then).
+
+## [1.70.0] - 2026-12-17
+
+### Added
+- Split screen (header button, remembered): "2 views" = Top (parallel) next to the main 3D view; "4 views" = Top, Front, Side and 3D. Every view has its own camera (pan and zoom, fit button) and draws the same scene, so selection highlights, colours, clipping and hidden elements are shared. Works for every format and in module workspaces; a workspace can ask for a layout with `view.split` / `setView({ split })`. Picking, measuring and snapping still work in the main 3D view only.
+- The compass's north arrow follows true / map north from the IFC (IfcMapConversion rotation, else the context's TrueNorth) when the file has it; otherwise the model's +Y as before.
 
 ## [1.68.0] - 2026-12-17
 

@@ -556,6 +556,14 @@ export const en = {
     recording: 'Recording · {n} events',
     stopSave: 'Stop and save',
   },
+  split: {
+    top: 'Top',
+    front: 'Front',
+    side: 'Side',
+    persp: '3D',
+    fit: 'Fit this view',
+    button: 'Split view (off / 2 views / 4 views)',
+  },
   workspace: {
     switch: 'Workspace',
     viewer: 'Viewer',

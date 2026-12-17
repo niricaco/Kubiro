@@ -92,7 +92,7 @@ export interface ViewportApi {
   onFrame(cb: () => void): () => void;
   camera(): CameraInfo | null;
   /** Changes the projection, looks straight down, or sets a cut-above section plane. Optional: absent in Kubiro < 1.66. */
-  setView?(view: { projection?: 'ortho' | 'perspective'; direction?: 'top' | 'free'; cutAbove?: number | null }): void;
+  setView?(view: WorkspaceView): void;
 }
 
 /** Parts of Kubiro's own layout a workspace can hide. 'files' and 'tree' are tabs of the left sidebar: hiding either hides the sidebar. */
@@ -104,6 +104,8 @@ export interface WorkspaceView {
   direction?: 'top' | 'free';
   /** Section plane that clips everything above this height (viewer Y, metres); null removes it. */
   cutAbove?: number | null;
+  /** Split screen while the workspace is active: 'two' = Top + 3D, 'four' = Top, Front, Side + 3D; 'none' = one view. */
+  split?: 'none' | 'two' | 'four';
 }
 
 /**

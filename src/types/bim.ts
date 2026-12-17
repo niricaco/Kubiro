@@ -129,6 +129,8 @@ export interface LoadedIfcModel {
   /** Translation the viewer applied to the file coordinates (so file = viewer - originOffset). */
   originOffset?: [number, number, number];
   georef?: GeoReference;
+  /** Direction of true / map north in the file's XY plane (x east, y north of the local frame); set when the file says so. */
+  north?: [number, number];
   id: string;
   fileName: string;
   fileSize: number;

@@ -556,6 +556,14 @@ export const hu = {
     recording: 'Rögzítés · {n} esemény',
     stopSave: 'Leállítás és mentés',
   },
+  split: {
+    top: 'Felül',
+    front: 'Elöl',
+    side: 'Oldalt',
+    persp: '3D',
+    fit: 'Nézet illesztése',
+    button: 'Osztott nézet (ki / 2 nézet / 4 nézet)',
+  },
   workspace: {
     switch: 'Munkaterület',
     viewer: 'Nézegető',
