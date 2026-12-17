@@ -73,7 +73,7 @@ export const ExtraView: React.FC<Props> = ({ api, kind, getBox, fitKey, refitSeq
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
-    renderer.setPixelRatio(lowResRef.current ? 0.5 : Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * (lowResRef.current ? 0.5 : 1));
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -165,7 +165,7 @@ export const ExtraView: React.FC<Props> = ({ api, kind, getBox, fitKey, refitSeq
     const resize = () => {
       const w = Math.max(1, el.clientWidth);
       const h = Math.max(1, el.clientHeight);
-      renderer.setPixelRatio(lowResRef.current ? 0.5 : Math.min(window.devicePixelRatio, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * (lowResRef.current ? 0.5 : 1));
       renderer.setSize(w, h);
       aspect = w / h;
       if (camera instanceof THREE.OrthographicCamera) {

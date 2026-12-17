@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.72.1] - 2026-12-17
+
+### Fixed
+- Split views, low-resolution option: it halves the view's own resolution (on a Retina iPad 1 instead of 2 pixels per point). Before it drew at half a CSS pixel, a quarter of that, which looked very blurred on tablets.
+
 ## [1.72.0] - 2026-12-17
 
 ### Added
