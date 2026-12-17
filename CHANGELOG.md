@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.77.1] - 2026-12-17
+
+### Fixed
+- The touch loupe canvas and a pending press-and-hold timer are removed when the viewer is torn down, so no stale loupe stays in the page.
+- The phone e2e test for press-and-hold now checks that the camera position, target and orientation stay unchanged while the finger holds and moves. The viewport publishes its orientation on the canvas (`data-cam-quat`).
+
 ## [1.77.0] - 2026-12-17
 
 ### Added

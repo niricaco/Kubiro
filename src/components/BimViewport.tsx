@@ -1019,6 +1019,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       renderer.domElement.dataset.camHeight = camera.position.y.toFixed(5);
       renderer.domElement.dataset.camPos = camera.position.toArray().map((v) => v.toFixed(4)).join(",");
       renderer.domElement.dataset.camTarget = controls.target.toArray().map((v) => v.toFixed(4)).join(",");
+      renderer.domElement.dataset.camQuat = camera.quaternion.toArray().map((v) => v.toFixed(4)).join(",");
       renderer.domElement.dataset.camProj = camera.fov < 10 ? "ortho" : "persp";
     };
     function updateProjectedLabels() {
@@ -3349,6 +3350,12 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       renderer.domElement.removeEventListener('touchend', onTouchEnd);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
+
+      // a pending press-and-hold and its loupe canvas belong to this viewer only
+      clearTimeout(touchHold.timer);
+      touchHold.timer = 0;
+      loupeEl?.remove();
+      loupeEl = null;
 
       envTex.dispose();
       renderer.dispose();

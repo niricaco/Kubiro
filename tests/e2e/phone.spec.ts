@@ -39,6 +39,9 @@ test("phone: press-and-hold shows a loupe, keeps the camera still and places the
   await page.locator("main").getByRole("button", { name: "Measure", exact: true }).click();
   const b = (await page.locator("main canvas").first().boundingBox())!;
   const shot = () => page.locator("main canvas").first().screenshot();
+  // the camera readings the viewport publishes on its canvas (position, target, orientation)
+  const camera = () =>
+    page.locator("main canvas").first().evaluate((c) => [c.dataset.camPos, c.dataset.camTarget, c.dataset.camQuat].join("|"));
   const place = async (fx: number, fy: number, tx: number, ty: number) => {
     const x = b.x + b.width * fx;
     const y = b.y + b.height * fy;
@@ -46,8 +49,11 @@ test("phone: press-and-hold shows a loupe, keeps the camera still and places the
     await page.waitForTimeout(450);
     await expect(page.getByTestId("measure-loupe"), "the loupe is up while the finger is down").toBeVisible();
     const before = await shot();
+    const camBefore = await camera();
+    expect(camBefore, "the camera is published").toContain(",");
     await touch(page, "touchMove", b.x + b.width * tx, b.y + b.height * ty);
     await page.waitForTimeout(150);
+    expect(await camera(), "the camera stays still while the finger holds and moves").toBe(camBefore);
     await touch(page, "touchEnd");
     await expect(page.getByTestId("measure-loupe"), "the loupe goes when the finger lifts").toBeHidden();
     return before;
