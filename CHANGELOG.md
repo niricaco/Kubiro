@@ -13,6 +13,13 @@
 - The extra split views looked darker than the main view: the studio environment light was a texture of the main renderer and did not exist in the other views. Each view now builds its own.
 - The Markup button and the markup layer no longer sit on top of the extra split views; they belong to the main 3D view.
 
+## [1.70.1] - 2026-12-17
+
+### Fixed
+- Debug recording: error and console messages no longer carry the real names of open files unless "include file names" was chosen; the names are replaced by the same "file 1.ifc"-style labels as elsewhere in the recording.
+- Split views: closing a view frees its WebGL context at once, so switching the layout repeatedly cannot make the browser drop the main view's context.
+- End-to-end tests of module picking wait for the camera to frame the model (they failed now and then).
+
 ## [1.70.0] - 2026-12-17
 
 ### Added

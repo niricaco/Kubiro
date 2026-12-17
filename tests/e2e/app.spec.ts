@@ -2457,8 +2457,11 @@ test("a module installed from a file gets a panel, picks on the model and surviv
   await page.mouse.click(5, 5);
   const panel = page.getByTestId("module-panel-p");
   await expect(panel).toBeVisible();
-  await panel.getByRole("button", { name: "pick centre" }).click();
-  await expect(page.getByTestId("probe-out")).toHaveText("hit normal 1");
+  // the camera may still be framing the box: pick again until the centre is on it
+  await expect(async () => {
+    await panel.getByRole("button", { name: "pick centre" }).click();
+    await expect(page.getByTestId("probe-out")).toHaveText("hit normal 1", { timeout: 500 });
+  }).toPass({ timeout: 10_000 });
   // scripting: the module's command and Kubiro's own are reachable on window.kubiro
   const res = await page.evaluate(async () => {
     const k = (window as unknown as { kubiro: { run: (n: string, a?: object) => Promise<unknown>; commands: () => { name: string }[] } }).kubiro;
@@ -2525,6 +2528,8 @@ test("a module's click interceptor gets clicks, while dragging still moves the v
 test("module API: pick snaps to model edges and midpoints, raycast finds the model", async ({ page }) => {
   await page.setInputFiles("input[type=file] >> nth=0", "tests/fixtures/red-box.glb");
   await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
+  // let the camera finish framing the box: while it is still far away every pick lands near an edge (no "surface")
+  await page.waitForTimeout(1500);
   const code = `
     export const manifest = { id: "e2e-snap", name: "E2E snap", version: "0.0.1", apiVersion: 1 };
     export function activate(host) { window.__host = host; }`;

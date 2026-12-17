@@ -73,6 +73,13 @@ class Recorder {
     this.add(k, d);
   }
 
+  /** Error texts often name the file: without the opt-in, known file names are replaced by their labels. */
+  private scrub(msg: string) {
+    if (this.opts.fileNames) return msg;
+    for (const [name, label] of this.fileMap) if (name) msg = msg.split(name).join(label);
+    return msg;
+  }
+
   /** Names in the log: real file names only when the user opted in. */
   private fileLabel(name: string) {
     if (this.opts.fileNames) return name;
@@ -156,13 +163,13 @@ class Recorder {
       const el = e.target as HTMLElement | null;
       if (!(el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable))) this.add('keyup', { code: e.code });
     });
-    listen('error', (e) => this.add('error', { message: String(e.message).slice(0, 300), at: `${(e.filename || '').split('/').pop()}:${e.lineno}` }));
-    listen('unhandledrejection', (e) => this.add('rejection', { message: String(e.reason instanceof Error ? e.reason.message : e.reason).slice(0, 300) }));
+    listen('error', (e) => this.add('error', { message: this.scrub(String(e.message)).slice(0, 300), at: `${(e.filename || '').split('/').pop()}:${e.lineno}` }));
+    listen('unhandledrejection', (e) => this.add('rejection', { message: this.scrub(String(e.reason instanceof Error ? e.reason.message : e.reason)).slice(0, 300) }));
     listen('resize', () => this.add('resize', { w: w.innerWidth, h: w.innerHeight }));
     listen('visibilitychange' as keyof WindowEventMap, () => this.add('visibility', { state: document.visibilityState }));
     const origErr = console.error;
     console.error = (...a: unknown[]) => {
-      this.add('console.error', { message: a.map((x) => (x instanceof Error ? x.message : String(x))).join(' ').slice(0, 300) });
+      this.add('console.error', { message: this.scrub(a.map((x) => (x instanceof Error ? x.message : String(x))).join(' ')).slice(0, 300) });
       origErr.apply(console, a as []);
     };
     this.cleanups.push(() => {

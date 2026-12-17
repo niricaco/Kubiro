@@ -219,6 +219,9 @@ export const ExtraView: React.FC<Props> = ({ api, kind, getBox, fitKey, refitSeq
       controls.removeEventListener('change', render);
       controls.dispose();
       renderer.dispose();
+      // free the WebGL context at once: browsers allow only ~16 and drop the oldest (the main view) when more are open,
+      // so switching the split layout a few times must not pile them up
+      renderer.forceContextLoss();
       renderer.domElement.remove();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
