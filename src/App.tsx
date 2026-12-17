@@ -10,7 +10,7 @@ import { viewerToFile } from './utils/coords';
 import { decodeSharedView, encodeSharedView, type SharedView } from './utils/viewLink';
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
-import { Blocks, Box, Camera, Maximize2, Minimize2, Cloud, Table2, MapPin, FilePlus2, Grid3x3, Keyboard, PanelLeftOpen, Square, WifiOff, X } from 'lucide-react';
+import { Blocks, Box, Camera, LayoutGrid, Maximize2, Minimize2, Cloud, Table2, MapPin, FilePlus2, Grid3x3, Keyboard, PanelLeftOpen, Square, WifiOff, X } from 'lucide-react';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { BimViewport, CameraCommand, formatDistance } from './components/BimViewport';
 import { BottomDock } from './components/BottomDock';
@@ -95,6 +95,7 @@ import { yieldForPaint } from './utils/yieldNow';
 import { ExtensionManager, type HostViewport } from './extensions/host';
 import { AccountChip } from './components/AccountChip';
 import { RecorderBar } from './components/RecorderBar';
+import { ExtraView, type SplitMode, type SplitSceneApi } from './components/SplitViews';
 import { debugRecorder } from './utils/debugRecorder';
 import { WorkspaceRegions, WorkspaceSwitch } from './components/WorkspaceUi';
 import { authUser, onAuthChange } from './utils/authRuntime';
@@ -1258,6 +1259,17 @@ export default function App() {
   const activeWorkspaceRef = useRef<string | null>(null);
   // Full-screen / distraction-free: the browser goes full screen where allowed, the header and the left panel go away
   const [zen, setZen] = useState(false);
+  // Split screen: extra Top / Front / Side views next to the main 3D view (see components/SplitViews.tsx)
+  const splitApiRef = useRef<SplitSceneApi | null>(null);
+  const [splitMode, setSplitMode] = useState<SplitMode>(() => {
+    try {
+      const v = localStorage.getItem('kubiro_split');
+      return v === 'two' || v === 'four' ? v : 'none';
+    } catch {
+      return 'none';
+    }
+  });
+  const [refitSeq, setRefitSeq] = useState(0);
   const toggleZen = useCallback((on?: boolean) => {
     setZen((z) => {
       const next = on ?? !z;
@@ -1541,7 +1553,7 @@ export default function App() {
   modelsRef.current = models;
   const langRef = useRef<string>(lang);
   langRef.current = lang;
-  const setWsViewRef = useRef<((v: { projection?: 'ortho' | 'perspective'; direction?: 'top' | 'free'; cutAbove?: number | null }) => void) | null>(null);
+  const setWsViewRef = useRef<((v: { projection?: 'ortho' | 'perspective'; direction?: 'top' | 'free'; cutAbove?: number | null; split?: SplitMode }) => void) | null>(null);
   const [moduleToast, setModuleToast] = useState<string | null>(null);
   const moduleToastTimer = useRef<number | undefined>(undefined);
   const [extensions] = useState(
@@ -1588,13 +1600,14 @@ export default function App() {
   const wsActiveId = useSyncExternalStore((cb) => extensions.subscribe(cb), () => extensions.getActiveWorkspace());
   const wsEntry = wsList.find((w) => w.spec.id === wsActiveId) ?? null;
   activeWorkspaceRef.current = wsEntry ? wsEntry.spec.id : null;
-  const [wsView, setWsView] = useState<{ projection?: 'ortho' | 'perspective'; cutAbove?: number | null }>({});
+  const [wsView, setWsView] = useState<{ projection?: 'ortho' | 'perspective'; cutAbove?: number | null; split?: SplitMode }>({});
   setWsViewRef.current = (v) => {
     if (!activeWorkspaceRef.current) return;
     setWsView((prev) => ({
       ...prev,
       ...(v.projection !== undefined ? { projection: v.projection } : {}),
       ...(v.cutAbove !== undefined ? { cutAbove: v.cutAbove } : {}),
+      ...(v.split !== undefined ? { split: v.split } : {}),
     }));
     if (v.direction === 'top') issueCameraCommand({ type: 'top' });
   };
@@ -1612,6 +1625,14 @@ export default function App() {
     wsEntry && typeof wsCut === 'number'
       ? { x: { ...sectionPlanes.x, enabled: false }, z: { ...sectionPlanes.z, enabled: false }, y: { enabled: true, position: wsCut, flip: false } }
       : sectionPlanes;
+  const wsSplit = wsView.split ?? wsEntry?.spec.view?.split;
+  const effSplit: SplitMode = wsEntry && wsSplit ? wsSplit : splitMode;
+  const splitBox = useCallback(() => {
+    const box = new THREE.Box3();
+    for (const m of modelsRef.current) if (m.visible && !m.worldBox.isEmpty()) box.union(m.worldBox);
+    return box;
+  }, []);
+  const splitFitKey = models.map((m) => `${m.id}:${m.visible ? 1 : 0}:${m.flat ? 1 : 0}`).join('|');
   const effShowGrid = showGrid && !wsHide.has('grid');
   const effNavMode: NavMode = wsEntry ? 'orbit' : navMode;
   const effInspectorOpen = inspectorOpen && !wsHide.has('files') && !wsHide.has('tree') && !zen;
@@ -2596,6 +2617,26 @@ export default function App() {
           >
             <Maximize2 className="w-3.5 h-3.5" />
           </button>
+          <button
+            onClick={() =>
+              setSplitMode((m) => {
+                const next: SplitMode = m === 'none' ? 'two' : m === 'two' ? 'four' : 'none';
+                try {
+                  localStorage.setItem('kubiro_split', next);
+                } catch {
+                  // not remembered
+                }
+                return next;
+              })
+            }
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors shrink-0 ${effSplit !== 'none' ? 'bg-sky-500/20 text-sky-300' : 'bg-white/[0.06] hover:bg-white/[0.12] text-slate-200'}`}
+            title={t.split.button}
+            aria-label={t.split.button}
+            aria-pressed={effSplit !== 'none'}
+            data-testid="split-toggle"
+          >
+            <LayoutGrid className="w-3.5 h-3.5" />
+          </button>
           <WorkspaceSwitch manager={extensions} />
           <AccountChip />
           <PWAInstallButton />
@@ -2837,7 +2878,19 @@ export default function App() {
               </div>
             );
           })()}
+          <div className="flex w-full h-full" data-testid="split-layout" data-split={effSplit}>
+          {effSplit !== 'none' && (
+            <div className="flex flex-col flex-1 min-w-0 min-h-0">
+              <ExtraView api={splitApiRef} kind="top" getBox={splitBox} fitKey={splitFitKey} refitSeq={refitSeq} />
+              {effSplit === 'four' && <ExtraView api={splitApiRef} kind="front" getBox={splitBox} fitKey={splitFitKey} refitSeq={refitSeq} />}
+            </div>
+          )}
+          <div className={`flex flex-col min-w-0 min-h-0 ${effSplit === 'none' ? 'w-full' : 'flex-1'}`}>
+          {effSplit === 'four' && <ExtraView api={splitApiRef} kind="side" getBox={splitBox} fitKey={splitFitKey} refitSeq={refitSeq} />}
+          <div className="relative flex-1 min-h-0 min-w-0">
           <BimViewport
+            splitApiRef={splitApiRef}
+            northVec={models.find((m) => m.visible && m.north)?.north ?? null}
             annotationApiRef={annotationApiRef}
             extensionViewportRef={extensionViewportRef}
             snapshotGetterRef={snapshotGetterRef}
@@ -2898,6 +2951,9 @@ export default function App() {
             onPointerLockChange={setPointerLocked}
             onWalkSpeedChange={setWalkSpeed}
           />
+          </div>
+          </div>
+          </div>
 
           <ExtensionPanels manager={extensions} toast={moduleToast} />
           <WorkspaceRegions entry={wsEntry} />

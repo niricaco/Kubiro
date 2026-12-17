@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.70.0] - 2026-12-17
+
+### Added
+- Split screen (header button, remembered): "2 views" = Top (parallel) next to the main 3D view; "4 views" = Top, Front, Side and 3D. Every view has its own camera (pan and zoom, fit button) and draws the same scene, so selection highlights, colours, clipping and hidden elements are shared. Works for every format and in module workspaces; a workspace can ask for a layout with `view.split` / `setView({ split })`. Picking, measuring and snapping still work in the main 3D view only.
+- The compass's north arrow follows true / map north from the IFC (IfcMapConversion rotation, else the context's TrueNorth) when the file has it; otherwise the model's +Y as before.
+
 ## [1.68.0] - 2026-12-17
 
 ### Added

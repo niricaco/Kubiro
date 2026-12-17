@@ -1,3 +1,4 @@
+import { northFromRatios, northFromRotation } from '../utils/north';
 import * as THREE from 'three';
 import * as WebIFC from 'web-ifc';
 import {
@@ -595,6 +596,23 @@ export async function parseIfcFile(
     georef = undefined; // IFC2X3 has no map conversion
   }
 
+  // north: the map conversion's rotation when there is one, else the representation context's TrueNorth
+  let north: [number, number] | undefined = georef ? northFromRotation(georef.rotation) : undefined;
+  if (!georef) {
+    try {
+      const cids = api.GetLineIDsWithType(modelID, WebIFC.IFCGEOMETRICREPRESENTATIONCONTEXT);
+      for (let i = 0; i < cids.size() && !north; i++) {
+        const c = api.GetLine(modelID, cids.get(i), false);
+        const dirId = (c?.TrueNorth as { value?: number } | undefined)?.value;
+        if (typeof dirId !== 'number') continue;
+        const d = api.GetLine(modelID, dirId, false);
+        north = northFromRatios((d?.DirectionRatios as { value?: number }[] | undefined)?.map((v) => Number(v?.value)));
+      }
+    } catch {
+      north = undefined;
+    }
+  }
+
   const { elementToStorey, storeys } = buildStoreyLookup(api, modelID, lang);
   const spatial = buildSpatialStructure(api, modelID);
   const psetLookup = await buildPropertySetLookup(api, modelID, onProgress, lang);
@@ -1004,6 +1022,7 @@ export async function parseIfcFile(
     storeys: Array.from(storeyCounts.values()).filter((s) => s.count > 0),
     rawBuffer: buffer.byteLength <= 64 * 1024 * 1024 ? buffer : undefined,
     georef,
+    north,
     spatial,
   };
 

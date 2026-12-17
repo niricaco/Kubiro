@@ -13,6 +13,7 @@ import { pointLod } from '../engine/pointLod';
 import { patchAdaptiveFragment } from '../utils/adaptiveLine';
 import { declutterLabels, shouldShowLabel } from '../utils/labelDeclutter';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import type { SplitSceneApi } from './SplitViews';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { useTranslation } from '../i18n/useTranslation';
 import { ViewCompass } from './ViewCompass';
@@ -108,6 +109,10 @@ interface BimViewportProps {
   /** Filled by the viewport: projection, picking and frame hooks for the markup layer. */
   annotationApiRef?: React.MutableRefObject<AnnotationApi | null>;
   /** Filled by the viewport: the generic hooks run-time modules use (see src/extensions/api.ts). */
+  /** Filled with what extra views (split screen) need to draw the same scene with their own cameras. */
+  splitApiRef?: React.MutableRefObject<SplitSceneApi | null>;
+  /** True / map north in the file's XY plane (from the IFC georeference), shown by the compass; null = the model's +Y. */
+  northVec?: [number, number] | null;
   extensionViewportRef?: React.MutableRefObject<HostViewport | null>;
   cameraStateGetterRef?: React.MutableRefObject<(() => { position: [number, number, number]; target: [number, number, number] }) | null>;
   measurements: MeasurementRecord[];
@@ -361,6 +366,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   pngGetterRef,
   annotationApiRef,
   extensionViewportRef,
+  splitApiRef,
+  northVec,
   onToggleMeasure,
   measurements,
   showMeasureLabels,
@@ -2954,6 +2961,18 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         return new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
       };
       const v3 = (v: THREE.Vector3): [number, number, number] => [v.x, v.y, v.z];
+      if (splitApiRef) {
+        splitApiRef.current = {
+          scene,
+          grid,
+          onFrame: (cb) => {
+            annotListeners.add(cb);
+            return () => void annotListeners.delete(cb);
+          },
+          clipActive: () => renderer.localClippingEnabled,
+          requestPrimary: requestRender,
+        };
+      }
       extensionViewportRef.current = {
         pick: (clientX, clientY, opts) => {
           const snap = opts?.snap !== false;
@@ -3144,6 +3163,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       renderer.domElement.removeEventListener('pointerdown', onAnnotDown, { capture: true });
       if (annotationApiRef) annotationApiRef.current = null;
       if (extensionViewportRef) extensionViewportRef.current = null;
+      if (splitApiRef) splitApiRef.current = null;
       renderer.domElement.removeEventListener('pointerdown', onBandDown, { capture: true });
       window.removeEventListener('pointermove', onBandMove);
       window.removeEventListener('pointerup', onBandUp);
@@ -4085,6 +4105,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       {compass.length === 3 && (
         <ViewCompass
           axes={compass}
+          north={northVec ?? undefined}
           lowered={compassLowered}
           onView={(dir) => sceneRefs.current?.applyCameraCommand({ type: 'view-dir', dir })}
         />

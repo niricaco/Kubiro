@@ -23,8 +23,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 /** Number of clearly different colours in the viewport picture (a blank or single-colour canvas gives 1-3). */
-async function distinctColours(page: Page): Promise<number> {
-  const shot = await page.locator("main canvas").first().screenshot();
+async function distinctColours(page: Page, sel = "main canvas"): Promise<number> {
+  const shot = await page.locator(sel).first().screenshot();
   const b64 = shot.toString("base64");
   return page.evaluate(async (data) => {
     const img = new Image();
@@ -83,5 +83,30 @@ test("smoke: narrow window keeps the header usable", async ({ page }) => {
   await expect(page.getByTestId("main-dock")).toBeVisible({ timeout: 30_000 });
   const m = await page.evaluate(() => ({ page: document.documentElement.scrollWidth, win: window.innerWidth }));
   expect(m.page).toBeLessThanOrEqual(m.win + 1);
+  expect(errors).toEqual([]);
+});
+
+test("smoke: split screen shows Top (2 views), then Top/Front/Side + 3D (4 views), each drawing the model, then back to one", async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/storeys.ifc");
+  await expect(page.getByText("storeys.ifc").first()).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(2000);
+  await expect(page.getByTestId("split-top")).toHaveCount(0);
+  await page.getByTestId("split-toggle").click();
+  await expect(page.getByTestId("split-top")).toBeVisible();
+  await page.waitForTimeout(1200);
+  expect(await distinctColours(page, '[data-split-view="top"]'), "Top view must not be blank").toBeGreaterThan(4);
+  await page.getByTestId("split-toggle").click();
+  for (const k of ["top", "front", "side"]) {
+    await expect(page.getByTestId("split-" + k)).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(await distinctColours(page, `[data-split-view="${k}"]`), k + " view must not be blank").toBeGreaterThan(4);
+  }
+  expect(await distinctColours(page), "the main 3D view still draws").toBeGreaterThan(4);
+  // the layout is remembered over a reload
+  await page.reload();
+  await expect(page.getByTestId("split-side")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("split-toggle").click();
+  await expect(page.getByTestId("split-top")).toHaveCount(0);
   expect(errors).toEqual([]);
 });

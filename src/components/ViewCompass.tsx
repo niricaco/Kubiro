@@ -58,13 +58,15 @@ const COL = { X: "#f87171", Y: "#4ade80", Z: "#60a5fa" } as Record<
 
 interface Props {
   axes: CompassAxis[];
+  /** True / map north in the model's XY plane; the north arrow follows it (default: the model's +Y). */
+  north?: [number, number];
   /** Move below the reopen-sidebar button when the sidebar is folded. */
   lowered?: boolean;
   /** Direction from the target towards the camera, in three.js world coordinates. */
   onView: (dir: V3) => void;
 }
 
-export function ViewCompass({ axes, onView, lowered = false }: Props) {
+export function ViewCompass({ axes, onView, north, lowered = false }: Props) {
   const { t } = useTranslation();
   const [style, setStyle] = useState<CompassStyle>(() => readCompassStyle());
   const ax = axes.find((a) => a.k === "X")!;
@@ -127,8 +129,9 @@ export function ViewCompass({ axes, onView, lowered = false }: Props) {
   );
 
   const renderNorth = () => {
-    const ex = ay.x * 28;
-    const ey = ay.y * 28;
+    const nv = north ?? [0, 1];
+    const ex = (nv[0] * ax.x + nv[1] * ay.x) * 28;
+    const ey = (nv[0] * ax.y + nv[1] * ay.y) * 28;
     const len = Math.hypot(ex, ey);
     const ux = len > 0.5 ? ex / len : 0;
     const uy = len > 0.5 ? ey / len : -1;
