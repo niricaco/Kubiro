@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.75.4] - 2026-12-17
+
+### Changed
+- The split smoke test compares the Top view's share of the split area after a reload, not its pixel width: on GitHub's runner the area itself came up a different width after the reload, so the pixel check kept failing although the saved ratio was right.
+
 ## [1.75.3] - 2026-12-17
 
 ### Changed

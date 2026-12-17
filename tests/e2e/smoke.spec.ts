@@ -154,13 +154,15 @@ test("split screen: a click in the Top and Side views selects, the dividers resi
   await page.mouse.up();
   const topH = await page.locator('[data-split-view="top"]').boundingBox();
   expect(topH!.height).toBeLessThan(topBefore!.height - 100);
+  // what is kept is the share of the split area: compare shares, the area itself can differ after a reload
+  // (side panel, notices or a scroll bar coming up on a CI machine changed the pixel width before)
+  const share = async () => (await page.locator('[data-split-view="top"]').boundingBox())!.width / (await page.getByTestId("split-layout").boundingBox())!.width;
+  const shareBefore = await share();
   // the sizes stay over a reload
   await page.reload();
   await expect(page.getByTestId("split-top")).toBeVisible({ timeout: 30_000 });
   // (the side panel restores its width after the views come up: wait for the layout to settle)
-  await expect
-    .poll(async () => Math.abs((await page.locator('[data-split-view="top"]').boundingBox())!.width - topAfter!.width), { timeout: 8_000 })
-    .toBeLessThan(40);
+  await expect.poll(async () => Math.abs((await share()) - shareBefore), { timeout: 8_000 }).toBeLessThan(0.02);
 });
 
 test("split screen: measuring works from the Top view, its line is drawn there, and the low-resolution option halves the pixels", async ({ page }) => {
