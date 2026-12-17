@@ -18,6 +18,8 @@ export interface SplitSceneApi {
   registerView(el: HTMLElement, camera: THREE.Camera, target: THREE.Vector3): () => void;
   /** Sizes the snap marker for the camera about to draw. */
   prepareMarker(camera: THREE.Camera, heightPx: number): void;
+  /** Draws the measurement overlay (finished measurements, first-point cross) on this view's picture. */
+  drawOverlay(renderer: THREE.WebGLRenderer, camera: THREE.Camera, cssWidth: number, cssHeight: number): void;
 }
 
 export type SplitKind = 'top' | 'front' | 'side' | 'persp';
@@ -40,13 +42,19 @@ interface Props {
   fitKey: string;
   /** Bumped by the main view's "fit": all views frame the model again. */
   refitSeq?: number;
+  /** Draw at half the resolution (for weak devices: a quarter of the pixels). */
+  lowRes?: boolean;
+  onToggleLowRes?: () => void;
 }
 
 /** One extra view: its own renderer, camera and controls on the same scene. Top/Front/Side are parallel projections. */
-export const ExtraView: React.FC<Props> = ({ api, kind, getBox, fitKey, refitSeq }) => {
+export const ExtraView: React.FC<Props> = ({ api, kind, getBox, fitKey, refitSeq, lowRes, onToggleLowRes }) => {
   const { t } = useTranslation();
   const host = useRef<HTMLDivElement>(null);
   const fitRef = useRef<() => void>(() => undefined);
+  const resizeRef = useRef<() => void>(() => undefined);
+  const lowResRef = useRef(!!lowRes);
+  lowResRef.current = !!lowRes;
   const [tick, setTick] = useState(0);
   const getBoxRef = useRef(getBox);
   getBoxRef.current = getBox;
@@ -65,7 +73,7 @@ export const ExtraView: React.FC<Props> = ({ api, kind, getBox, fitKey, refitSeq
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(lowResRef.current ? 0.5 : Math.min(window.devicePixelRatio, 2));
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -147,6 +155,7 @@ export const ExtraView: React.FC<Props> = ({ api, kind, getBox, fitKey, refitSeq
       sceneApi.prepareMarker(camera, el.clientHeight);
       try {
         renderer.render(scene, camera);
+        sceneApi.drawOverlay(renderer, camera, el.clientWidth, el.clientHeight);
       } finally {
         scene.environment = envWas;
         if (showGrid) scene.remove(gridMesh);
@@ -156,6 +165,7 @@ export const ExtraView: React.FC<Props> = ({ api, kind, getBox, fitKey, refitSeq
     const resize = () => {
       const w = Math.max(1, el.clientWidth);
       const h = Math.max(1, el.clientHeight);
+      renderer.setPixelRatio(lowResRef.current ? 0.5 : Math.min(window.devicePixelRatio, 2));
       renderer.setSize(w, h);
       aspect = w / h;
       if (camera instanceof THREE.OrthographicCamera) {
@@ -202,6 +212,7 @@ export const ExtraView: React.FC<Props> = ({ api, kind, getBox, fitKey, refitSeq
       render();
     };
     fitRef.current = fit;
+    resizeRef.current = resize;
     controls.addEventListener('change', render);
     const off = sceneApi.onFrame(render);
     const ro = new ResizeObserver(resize);
@@ -230,12 +241,27 @@ export const ExtraView: React.FC<Props> = ({ api, kind, getBox, fitKey, refitSeq
   useEffect(() => {
     fitRef.current();
   }, [fitKey, refitSeq]);
+  useEffect(() => {
+    resizeRef.current();
+  }, [lowRes]);
 
   const labels: Record<SplitKind, string> = { top: t.split.top, front: t.split.front, side: t.split.side, persp: t.split.persp };
   return (
     <div className="relative flex-1 min-h-0 min-w-0 border border-white/10 bg-[#0F2342]" data-testid={`split-${kind}`}>
       <div ref={host} className="absolute inset-0 touch-none select-none" onContextMenu={(e) => e.preventDefault()} />
       <div className="pointer-events-none absolute left-2 top-2 px-1.5 py-0.5 rounded bg-[#11151c]/80 border border-white/10 text-[10px] font-semibold text-slate-300">{labels[kind]}</div>
+      {onToggleLowRes && (
+        <button
+          onClick={onToggleLowRes}
+          title={t.split.lowRes}
+          aria-label={t.split.lowRes}
+          aria-pressed={!!lowRes}
+          data-testid="split-lowres"
+          className={`absolute right-9 top-2 px-1.5 py-0.5 rounded border border-white/10 text-[10px] font-semibold ${lowRes ? 'bg-sky-500/40 text-sky-100' : 'bg-[#11151c]/80 hover:bg-[#11151c] text-slate-300'}`}
+        >
+          ½
+        </button>
+      )}
       <button
         onClick={() => fitRef.current()}
         title={t.split.fit}

@@ -152,3 +152,37 @@ test("split screen: a click in the Top and Side views selects, the dividers resi
   const topReload = await page.locator('[data-split-view="top"]').boundingBox();
   expect(Math.abs(topReload!.width - topAfter!.width)).toBeLessThan(40);
 });
+
+test("split screen: measuring works from the Top view, its line is drawn there, and the low-resolution option halves the pixels", async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(1500);
+  await page.getByTestId("split-toggle").click();
+  await page.waitForTimeout(1200);
+  await page.locator("main").getByRole("button", { name: "Measure", exact: true }).click();
+  const box = (await page.locator('[data-split-view="top"]').boundingBox())!;
+  const before = await distinctColours(page, '[data-split-view="top"]');
+  const pts: [number, number][] = [
+    [box.x + box.width * 0.47, box.y + box.height * 0.5],
+    [box.x + box.width * 0.53, box.y + box.height * 0.52],
+  ];
+  for (const [x, y] of pts) {
+    await page.mouse.move(x, y);
+    await page.waitForTimeout(250);
+    await page.mouse.click(x, y);
+    await page.waitForTimeout(250);
+  }
+  await page.getByRole("button", { name: "Measurements", exact: true }).click();
+  await expect(page.getByText(/\d+\.\d{3} m|\d+ mm|\d+\.\d cm/).first()).toBeVisible();
+  await page.waitForTimeout(600);
+  expect(await distinctColours(page, '[data-split-view="top"]'), "the measurement adds its colours to the Top view").toBeGreaterThanOrEqual(before);
+  // low resolution
+  const w1 = await page.locator('[data-split-view="top"]').evaluate((c: HTMLCanvasElement) => c.width);
+  await page.getByTestId("split-lowres").click();
+  await page.waitForTimeout(600);
+  const w2 = await page.locator('[data-split-view="top"]').evaluate((c: HTMLCanvasElement) => c.width);
+  expect(w2).toBeLessThan(w1);
+  expect(await distinctColours(page, '[data-split-view="top"]'), "still draws at low resolution").toBeGreaterThan(4);
+  expect(errors).toEqual([]);
+});

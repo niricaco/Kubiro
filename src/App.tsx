@@ -1281,6 +1281,22 @@ export default function App() {
   const [splitCols, setSplitCols] = useState(() => loadRatio('kubiro_split_cols'));
   const [splitRows, setSplitRows] = useState(() => loadRatio('kubiro_split_rows'));
   const splitLayoutRef = useRef<HTMLDivElement>(null);
+  // lower-resolution extra views (a quarter of the pixels) for weak devices
+  const [splitLowRes, setSplitLowRes] = useState(() => {
+    try {
+      return localStorage.getItem('kubiro_split_lowres') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleSplitLowRes = useCallback(() => {
+    setSplitLowRes((v) => {
+      try {
+        localStorage.setItem('kubiro_split_lowres', v ? '0' : '1');
+      } catch { /* private mode */ }
+      return !v;
+    });
+  }, []);
   const dragDivider = (axis: 'x' | 'y') => (e: React.PointerEvent<HTMLDivElement>) => {
     const box = splitLayoutRef.current?.getBoundingClientRect();
     if (!box) return;
@@ -2922,13 +2938,13 @@ export default function App() {
           {effSplit !== 'none' && (
             <div className="flex flex-col min-w-0 min-h-0" style={{ flex: `${splitCols} 1 0%` }} data-testid="split-left">
               <div className="flex min-h-0 min-w-0" style={{ flex: `${effSplit === 'four' ? splitRows : 1} 1 0%` }}>
-                <ExtraView api={splitApiRef} kind="top" getBox={splitBox} fitKey={splitFitKey} refitSeq={refitSeq} />
+                <ExtraView api={splitApiRef} kind="top" getBox={splitBox} fitKey={splitFitKey} refitSeq={refitSeq} lowRes={splitLowRes} onToggleLowRes={toggleSplitLowRes} />
               </div>
               {effSplit === 'four' && (
                 <>
                   <div className="h-1.5 shrink-0 cursor-row-resize bg-white/10 hover:bg-sky-500/60 touch-none" onPointerDown={dragDivider('y')} data-testid="split-divider-y" />
                   <div className="flex min-h-0 min-w-0" style={{ flex: `${1 - splitRows} 1 0%` }}>
-                    <ExtraView api={splitApiRef} kind="front" getBox={splitBox} fitKey={splitFitKey} refitSeq={refitSeq} />
+                    <ExtraView api={splitApiRef} kind="front" getBox={splitBox} fitKey={splitFitKey} refitSeq={refitSeq} lowRes={splitLowRes} onToggleLowRes={toggleSplitLowRes} />
                   </div>
                 </>
               )}
@@ -2941,7 +2957,7 @@ export default function App() {
           {effSplit === 'four' && (
             <>
               <div className="flex min-h-0 min-w-0" style={{ flex: `${splitRows} 1 0%` }}>
-                <ExtraView api={splitApiRef} kind="side" getBox={splitBox} fitKey={splitFitKey} refitSeq={refitSeq} />
+                <ExtraView api={splitApiRef} kind="side" getBox={splitBox} fitKey={splitFitKey} refitSeq={refitSeq} lowRes={splitLowRes} onToggleLowRes={toggleSplitLowRes} />
               </div>
               <div className="h-1.5 shrink-0 cursor-row-resize bg-white/10 hover:bg-sky-500/60 touch-none" onPointerDown={dragDivider('y')} />
             </>

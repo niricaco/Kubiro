@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [1.72.0] - 2026-12-17
+
+### Added
+- Split screen: finished measurements and the first-point cross are now drawn in every view, with the same adaptive colour as in the main view (the value labels stay in the main 3D view). Objects added by modules already show in all views.
+- Split screen: module tools that take clicks (placing a head, a pipe point, ...) also receive clicks made in the extra views; the module's pick runs through the clicked view's camera.
+- Split screen: a "½" button on the extra views draws them at half the resolution (a quarter of the pixels) for weak devices; the choice is remembered.
+
 ## [1.71.0] - 2026-12-17
 
 ### Added

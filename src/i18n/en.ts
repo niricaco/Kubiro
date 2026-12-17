@@ -561,6 +561,7 @@ export const en = {
     front: 'Front',
     side: 'Side',
     persp: '3D',
+    lowRes: 'Lower resolution for this view (faster on weak devices)',
     fit: 'Fit this view',
     button: 'Split view (off / 2 views / 4 views)',
   },

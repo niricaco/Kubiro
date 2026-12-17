@@ -561,6 +561,7 @@ export const hu = {
     front: 'Elöl',
     side: 'Oldalt',
     persp: '3D',
+    lowRes: 'Alacsonyabb felbontás ennél a nézetnél (gyorsabb gyenge gépen)',
     fit: 'Nézet illesztése',
     button: 'Osztott nézet (ki / 2 nézet / 4 nézet)',
   },

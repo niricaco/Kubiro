@@ -1198,9 +1198,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
 
     // Measurement end markers keep a fixed on-screen size: each frame their scale is set from the
     // camera distance, and they turn to face the camera.
-    function updateMeasureMarkers() {
-      const cw = Math.max(1, renderer.domElement.clientWidth);
-      const h = Math.max(1, renderer.domElement.clientHeight);
+    function updateMeasureMarkers(cam: THREE.Camera = camera, cwIn?: number, hIn?: number) {
+      const cw = Math.max(1, cwIn ?? renderer.domElement.clientWidth);
+      const h = Math.max(1, hIn ?? renderer.domElement.clientHeight);
       // Fat-line materials need the viewport size in CSS pixels to keep their width in pixels.
       measureGroup.traverse((o) => {
         if (o instanceof LineSegments2) (o.material as LineMaterial).resolution.set(cw, h);
@@ -1211,9 +1211,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       for (const ch of [...measureGroup.children, pendingMarker]) {
         const px = ch.userData.screenPx as number | undefined;
         if (!px) continue;
-        const dist = camera.position.distanceTo(ch.position);
-        const worldPerPx = (2 * dist * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / h;
-        ch.quaternion.copy(camera.quaternion);
+        const dist = cam.position.distanceTo(ch.position);
+        const worldPerPx = viewWorldPerPx(dist, h, cam);
+        ch.quaternion.copy(cam.quaternion);
         ch.scale.setScalar(px * worldPerPx);
       }
     }
@@ -1769,8 +1769,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     const vcam = (): THREE.PerspectiveCamera => (viewOv ? viewOv.camera : camera) as THREE.PerspectiveCamera;
     const vrect = () => (viewOv ? viewOv.el : renderer.domElement).getBoundingClientRect();
     const vtarget = () => (viewOv ? viewOv.target : controls.target);
-    const viewWorldPerPx = (dist: number, hPx: number) => {
-      const c = vcam() as unknown as THREE.Camera;
+    const viewWorldPerPx = (dist: number, hPx: number, camIn?: THREE.Camera) => {
+      const c = camIn ?? (vcam() as unknown as THREE.Camera);
       if ((c as THREE.OrthographicCamera).isOrthographicCamera) {
         const o = c as THREE.OrthographicCamera;
         return (o.top - o.bottom) / o.zoom / Math.max(1, hPx);
@@ -2126,6 +2126,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     };
 
     // Clicks and hovers in the extra split views run the very same select / measure / snap code, through that view's camera.
+    const extraBg = new WeakMap<THREE.WebGLRenderer, THREE.FramebufferTexture>();
     const extraViews = new Map<EventTarget, { camera: THREE.Camera; el: HTMLElement; target: THREE.Vector3 }>();
     const withView = <E extends Event>(fn: (e: E) => void) => (e: E) => {
       const v = e.target ? extraViews.get(e.target) : undefined;
@@ -2408,7 +2409,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       if (e.button !== 0) return;
 
       // a run-time module's tool takes the click (placing a head, a pipe point, ...)
-      if (!viewOv) for (const fn of extClickIntercepts) if (fn(e)) return;
+      for (const fn of extClickIntercepts) if (fn(e)) return;
 
       // Click on an existing measurement line: tell the app (opens the Measure tab, flashes the entry)
       if (s.activeTool !== 'measure' && s.measurements.length > 0 && s.onPickMeasurement) {
@@ -2979,6 +2980,36 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             return () => void extraViews.delete(el);
           },
           prepareMarker: (cam, hPx) => applyMarkerScale(cam, hPx),
+          drawOverlay: (r, cam, cssW, cssH) => {
+            // finished measurements, the first-point cross: the same overlay pass as the main view, on this view's picture
+            if (measureGroup.children.length === 0 && !pendingMarker.visible) return;
+            r.getDrawingBufferSize(_dbSize);
+            const w = Math.max(1, Math.floor(_dbSize.x));
+            const h = Math.max(1, Math.floor(_dbSize.y));
+            let tex = extraBg.get(r);
+            if (!tex || tex.image.width !== w || tex.image.height !== h) {
+              tex?.dispose();
+              tex = new THREE.FramebufferTexture(w, h);
+              extraBg.set(r, tex);
+            }
+            r.copyFramebufferToTexture(tex, _zero);
+            const prevBg = adaptive.bg.value;
+            const prevW = adaptive.size.value.x;
+            const prevH = adaptive.size.value.y;
+            adaptive.bg.value = tex;
+            adaptive.size.value.set(w, h);
+            updateMeasureMarkers(cam, cssW, cssH);
+            const prevAuto = r.autoClear;
+            r.autoClear = false;
+            try {
+              r.render(overlayScene, cam);
+            } finally {
+              r.autoClear = prevAuto;
+              adaptive.bg.value = prevBg;
+              adaptive.size.value.set(prevW, prevH);
+              updateMeasureMarkers();
+            }
+          },
         };
       }
       extensionViewportRef.current = {
