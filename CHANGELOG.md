@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.73.0] - 2026-12-17
+
+### Added
+- Module API: `host.viewport.onPointerMove(cb)` (optional, Kubiro 1.73+) gives a module every pointer move over the main view and the extra split views, e.g. for a cursor preview.
+- Module API: while an event of an extra split view is handled (a click or a pointer move), `ray`, `project`, `pick`, `camera` and `canvas` answer for that view: `project` returns pixels relative to that view's canvas, `canvas()` is that view's canvas. Module drawing tools therefore work in the Top / Front / Side views.
+
 ## [1.72.0] - 2026-12-17
 
 ### Added

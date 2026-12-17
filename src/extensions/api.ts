@@ -74,8 +74,17 @@ export interface ViewportApi {
   /** Adds a three.js object (made with `host.three`) to the scene; returns a function that removes it. */
   addObject(object: unknown): () => void;
   requestRender(): void;
-  /** The WebGL canvas, for the module's own pointermove / hover handling. */
+  /**
+   * The WebGL canvas, for the module's own pointermove / hover handling. While an event of an extra split view
+   * (1.72+) is handled, it is that view's canvas, and `ray`, `project`, `pick` and `camera` answer for that view too.
+   */
   canvas(): HTMLCanvasElement | null;
+  /**
+   * Called for every pointer move over the main view and the extra split views (Kubiro 1.73+; optional: check it
+   * exists). During the callback `ray`, `project`, `pick`, `camera` and `canvas` answer for the view the pointer is
+   * over, and `project` gives pixels relative to that view's canvas. Returns an unsubscribe function.
+   */
+  onPointerMove?(cb: (e: PointerEvent) => void): () => void;
   /**
    * Called for every pointerdown on the viewport before the viewer sees it; return true to take the gesture
    * (navigation stays off until `release`). One interceptor per module.

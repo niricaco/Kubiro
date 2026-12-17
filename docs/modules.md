@@ -96,3 +96,7 @@ saved is overwritten). While a workspace is active Kubiro's own single-letter sh
 letters (use `host.ui.addKeyHandler`). The last active workspace id is remembered and entered again when its module
 registers it after a reload; a stopped or removed module leaves automatically. Scripting: `kubiro.workspace {id|null}`,
 `kubiro.workspaces`.
+
+## Split views
+
+With split screen on, `host.viewport.setClickInterceptor` also receives clicks made in the extra Top / Front / Side views, and `host.viewport.onPointerMove(cb)` (Kubiro 1.73+, optional) receives pointer moves over the main view and the extra views. During these callbacks `ray`, `project`, `pick`, `camera` and `canvas` answer for the view the pointer is over (`project` gives pixels relative to that view's canvas), so a drawing tool that intersects `ray` with its own plane works in every view. Outside such a callback they refer to the main 3D view. Compare `canvas().dataset.splitView` (`top`, `front`, `side`; absent in the main view) to tell the views apart.

@@ -2126,6 +2126,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     };
 
     // Clicks and hovers in the extra split views run the very same select / measure / snap code, through that view's camera.
+    const extMoveListeners = new Set<(e: PointerEvent) => void>();
     const extraBg = new WeakMap<THREE.WebGLRenderer, THREE.FramebufferTexture>();
     const extraViews = new Map<EventTarget, { camera: THREE.Camera; el: HTMLElement; target: THREE.Vector3 }>();
     const withView = <E extends Event>(fn: (e: E) => void) => (e: E) => {
@@ -2960,8 +2961,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     }
     if (extensionViewportRef) {
       const extRay = new THREE.Raycaster();
+      // while an event of an extra split view is handled, ray / project / camera / canvas answer for that view
       const toNdc = (clientX: number, clientY: number) => {
-        const rect = renderer.domElement.getBoundingClientRect();
+        const rect = vrect();
         return new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
       };
       const v3 = (v: THREE.Vector3): [number, number, number] => [v.x, v.y, v.z];
@@ -3088,9 +3090,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           };
         },
         project: (p) => {
-          const v = new THREE.Vector3(p[0], p[1], p[2]).project(camera);
+          const v = new THREE.Vector3(p[0], p[1], p[2]).project(vcam());
           if (!(v.z > -1 && v.z < 1)) return null;
-          const rect = renderer.domElement.getBoundingClientRect();
+          const rect = vrect();
           return { x: ((v.x + 1) / 2) * rect.width, y: ((1 - v.y) / 2) * rect.height };
         },
         raycast: (origin, direction, maxDistance) => {
@@ -3117,8 +3119,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           return { point: v3(hit.point), distance: hit.distance, elementId: el?.id ?? null, modelId: meta?.model.id ?? null };
         },
         ray: (clientX, clientY) => {
-          camera.updateMatrixWorld();
-          extRay.setFromCamera(toNdc(clientX, clientY), camera);
+          vcam().updateMatrixWorld();
+          extRay.setFromCamera(toNdc(clientX, clientY), vcam());
           return { origin: v3(extRay.ray.origin), direction: v3(extRay.ray.direction) };
         },
         addObject: (object) => {
@@ -3132,7 +3134,11 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           };
         },
         requestRender: () => requestRender(),
-        canvas: () => renderer.domElement,
+        canvas: () => (viewOv ? (viewOv.el as HTMLCanvasElement) : renderer.domElement),
+        onPointerMove: (cb) => {
+          extMoveListeners.add(cb);
+          return () => void extMoveListeners.delete(cb);
+        },
         addPointerInterceptor: (fn) => {
           extIntercepts.add(fn);
           return () => extIntercepts.delete(fn);
@@ -3149,8 +3155,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           return () => annotListeners.delete(cb);
         },
         camera: () => {
-          const dir = camera.getWorldDirection(new THREE.Vector3());
-          return { position: v3(camera.position), target: v3(controls.target), direction: v3(dir) };
+          const dir = vcam().getWorldDirection(new THREE.Vector3());
+          return { position: v3(vcam().position), target: v3(vtarget()), direction: v3(dir) };
         },
       };
     }
@@ -3162,7 +3168,13 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     window.addEventListener('pointerup', onBoxUp);
     window.addEventListener('pointercancel', onBoxUp);
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
-    const onPointerMoveV = withView(onPointerMove);
+    const onPointerMoveV = withView((e: PointerEvent) => {
+      onPointerMove(e);
+      // modules get the moves over the main view and the extra views, with that view's camera active
+      if (extMoveListeners.size && (e.target === renderer.domElement || (e.target && extraViews.has(e.target)))) {
+        for (const fn of extMoveListeners) fn(e);
+      }
+    });
     const onPointerUpV = withView(onPointerUp);
     window.addEventListener('pointermove', onPointerMoveV);
     window.addEventListener('pointerup', onPointerUpV);

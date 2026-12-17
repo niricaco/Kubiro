@@ -388,6 +388,10 @@ export class ExtensionManager {
         const v = vp();
         return v ? track(v.onFrame(cb)) : () => {};
       },
+      onPointerMove: (cb) => {
+        const v = vp();
+        return v ? track(v.onPointerMove?.(cb) ?? (() => {})) : () => {};
+      },
       camera: () => vp()?.camera() ?? null,
       setView: (v) => d.setView?.(v),
     };

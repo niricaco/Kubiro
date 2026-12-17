@@ -2712,3 +2712,47 @@ test("full screen: Shift+F and the header button hide header and sidebar; the ex
   await expect(page.locator("header")).toHaveCount(1);
   await expect(page.getByRole("complementary")).toBeVisible();
 });
+
+test("modules get clicks and pointer moves in an extra split view, with ray and project answering for that view", async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await page.setInputFiles("input[type=file] >> nth=0", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
+  const code = `
+    export const manifest = { id: "e2e-split", name: "E2E split", version: "0.0.1", apiVersion: 1 };
+    export function activate(host) {
+      window.__rec = { moves: 0, click: null, move: null };
+      host.viewport.onPointerMove((e) => {
+        window.__rec.moves++;
+        const r = host.viewport.ray(e.clientX, e.clientY);
+        window.__rec.move = { dir: r.direction, canvas: host.viewport.canvas().dataset.splitView || "main" };
+      });
+      host.viewport.setClickInterceptor((e) => {
+        const r = host.viewport.ray(e.clientX, e.clientY);
+        const p = host.viewport.project([r.origin[0], r.origin[1] - 1, r.origin[2]]);
+        window.__rec.click = { dir: r.direction, view: host.viewport.canvas().dataset.splitView || "main", p };
+        return true;
+      });
+    }`;
+  await page.getByTestId("nav-modules").click();
+  page.once("dialog", (d) => void d.accept());
+  await page.getByTestId("module-file-input").setInputFiles({ name: "split.js", mimeType: "text/javascript", buffer: Buffer.from(code) });
+  await expect(page.getByTestId("installed-modules").getByText("Running")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.mouse.click(5, 5);
+  await page.getByTestId("split-toggle").click();
+  await page.waitForTimeout(1500);
+  const box = (await page.locator('[data-split-view="top"]').boundingBox())!;
+  const x = box.x + box.width * 0.4, y = box.y + box.height * 0.4;
+  await page.mouse.move(x, y);
+  await page.mouse.move(x + 3, y + 3);
+  await page.mouse.click(x + 3, y + 3);
+  const rec = await page.evaluate(() => (window as unknown as { __rec: { moves: number; move: { dir: number[]; canvas: string }; click: { dir: number[]; view: string; p: { x: number; y: number } | null } } }).__rec);
+  expect(rec.moves).toBeGreaterThan(0);
+  expect(rec.move.canvas).toBe("top");
+  expect(rec.move.dir[1]).toBeLessThan(-0.99); // the Top view looks straight down
+  expect(rec.click.view).toBe("top");
+  expect(rec.click.dir[1]).toBeLessThan(-0.99);
+  expect(rec.click.p).not.toBeNull();
+  expect(rec.click.p!.x).toBeGreaterThan(0);
+  expect(rec.click.p!.x).toBeLessThan(box.width);
+});
