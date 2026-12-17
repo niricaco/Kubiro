@@ -2131,6 +2131,118 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         viewOv = null;
       }
     };
+    // The measure tool's hover: the snap marker, the preview line and the snap hint at a screen position.
+    const updateMeasureHover = (clientX: number, clientY: number) => {
+      const ref = sceneRefs.current;
+      if (!ref) return;
+      const res = measureSnap(clientX, clientY);
+      if (res) {
+        ref.hoverPoint = res.point;
+        ref.snapMarker.position.copy(res.point);
+        ref.snapMarker.visible = true;
+        (ref.snapMarker.material as THREE.SpriteMaterial).map = res.snapped
+          ? ref.snapTex.vertex
+          : ref.snapTex.surface;
+        // ~22 px square on screen regardless of distance
+        applyMarkerScale(vcam(), vrect().height);
+        setSnapKind(res.snapped ? 'vertex' : 'surface');
+        setSnapHint(res.hint);
+
+        if (ref.pendingPoint) {
+          const arr = ref.previewLine.geometry.getAttribute(
+            'position'
+          ) as THREE.BufferAttribute;
+          arr.setXYZ(0, ref.pendingPoint.x, ref.pendingPoint.y, ref.pendingPoint.z);
+          arr.setXYZ(1, res.point.x, res.point.y, res.point.z);
+          arr.needsUpdate = true;
+          ref.previewLine.computeLineDistances();
+          ref.previewLine.visible = true;
+          if (ref.multiPts.length > 0) syncMultiLine(res.point);
+        }
+      } else {
+        ref.hoverPoint = null;
+        ref.snapMarker.visible = false;
+        ref.previewLine.visible = false;
+        setSnapKind('none');
+        setSnapHint(null);
+      }
+      requestRender();
+      updateProjectedLabels();
+    };
+
+    // Touch measuring: press and hold (without moving) shows a loupe above the finger and keeps the camera still; the
+    // marker follows the finger, and the point is placed where the finger is lifted.
+    const touchHold = { id: -1, x0: 0, y0: 0, active: false, timer: 0, lastLoupe: 0 };
+    let loupeEl: HTMLCanvasElement | null = null;
+    const LOUPE = 120;
+    const hideLoupe = () => {
+      if (loupeEl) loupeEl.style.display = 'none';
+    };
+    const updateLoupe = (cx: number, cy: number) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (!loupeEl) {
+        loupeEl = document.createElement('canvas');
+        loupeEl.dataset.testid = 'measure-loupe';
+        loupeEl.setAttribute('data-testid', 'measure-loupe');
+        const st = loupeEl.style;
+        st.position = 'absolute';
+        st.pointerEvents = 'none';
+        st.zIndex = '40';
+        st.width = `${LOUPE}px`;
+        st.height = `${LOUPE}px`;
+        st.borderRadius = '50%';
+        st.border = '2px solid #38bdf8';
+        st.boxShadow = '0 4px 18px rgba(0,0,0,0.55)';
+        st.background = '#0b1220';
+        container.appendChild(loupeEl);
+      }
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (loupeEl.width !== Math.round(LOUPE * dpr)) {
+        loupeEl.width = Math.round(LOUPE * dpr);
+        loupeEl.height = Math.round(LOUPE * dpr);
+      }
+      renderFrame(); // a fresh picture is in the buffer now, drawn from straight away
+      const pr = renderer.getPixelRatio();
+      const src = LOUPE / 3; // 3 x magnification
+      const ctx = loupeEl.getContext('2d');
+      if (!ctx) return;
+      ctx.clearRect(0, 0, loupeEl.width, loupeEl.height);
+      try {
+        ctx.drawImage(renderer.domElement, (cx - rect.left - src / 2) * pr, (cy - rect.top - src / 2) * pr, src * pr, src * pr, 0, 0, loupeEl.width, loupeEl.height);
+      } catch {
+        /* the buffer was not readable: the loupe stays empty */
+      }
+      // the finger's spot
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+      ctx.lineWidth = 1.5 * dpr;
+      const m = loupeEl.width / 2;
+      const g = 6 * dpr;
+      ctx.beginPath();
+      ctx.moveTo(m - 18 * dpr, m);
+      ctx.lineTo(m - g, m);
+      ctx.moveTo(m + g, m);
+      ctx.lineTo(m + 18 * dpr, m);
+      ctx.moveTo(m, m - 18 * dpr);
+      ctx.lineTo(m, m - g);
+      ctx.moveTo(m, m + g);
+      ctx.lineTo(m, m + 18 * dpr);
+      ctx.stroke();
+      const cr = container.getBoundingClientRect();
+      const left = Math.min(Math.max(cx - cr.left - LOUPE / 2, 4), cr.width - LOUPE - 4);
+      let top = cy - cr.top - LOUPE - 56; // above the finger
+      if (top < 4) top = cy - cr.top + 56; // not enough room above: below it
+      loupeEl.style.left = `${left}px`;
+      loupeEl.style.top = `${top}px`;
+      loupeEl.style.display = 'block';
+    };
+    const cancelHold = () => {
+      window.clearTimeout(touchHold.timer);
+      touchHold.timer = 0;
+      if (touchHold.active) controls.enabled = true;
+      touchHold.active = false;
+      touchHold.id = -1;
+      hideLoupe();
+    };
     const onExtraDown = (e: PointerEvent) => {
       if (!e.target || !extraViews.has(e.target)) return;
       pointerDownPos = { x: e.clientX, y: e.clientY };
@@ -2160,6 +2272,25 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         if (activeTouchPointers.size >= 2) {
           suppressTouchSelect = true;
         }
+        cancelHold();
+        if (activeTouchPointers.size === 1 && stateRef.current.activeTool === 'measure' && stateRef.current.navMode !== 'walk' && e.button === 0) {
+          touchHold.id = e.pointerId;
+          touchHold.x0 = e.clientX;
+          touchHold.y0 = e.clientY;
+          touchHold.timer = window.setTimeout(() => {
+            touchHold.timer = 0;
+            if (touchHold.id !== e.pointerId || activeTouchPointers.size !== 1) return;
+            touchHold.active = true;
+            controls.enabled = false; // the view stays still while the finger places the point
+            updateMeasureHover(touchHold.x0, touchHold.y0);
+            updateLoupe(touchHold.x0, touchHold.y0);
+            try {
+              navigator.vibrate?.(8);
+            } catch {
+              /* no haptics */
+            }
+          }, 260);
+        }
       }
       // Shift + drag is a box selection, also in Walk mode: the drag does not turn the view then
       if (stateRef.current.navMode === 'walk' && !document.pointerLockElement && e.button === 0 && (!e.shiftKey || walkingNow())) {
@@ -2185,6 +2316,21 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         if (s.measurements.length > 0 && nowT - lastLabelUpdate.current > 70) {
           lastLabelUpdate.current = nowT;
           updateProjectedLabels();
+        }
+      }
+
+      if (e.pointerType === 'touch' && !viewOv && touchHold.id === e.pointerId) {
+        if (!touchHold.active) {
+          // moved before the hold time: it is a view gesture (orbit / pan), not a measuring one
+          if (Math.hypot(e.clientX - touchHold.x0, e.clientY - touchHold.y0) > 8) cancelHold();
+        } else {
+          const nowL = performance.now();
+          if (nowL - touchHold.lastLoupe >= 30) {
+            touchHold.lastLoupe = nowL;
+            updateMeasureHover(e.clientX, e.clientY);
+            updateLoupe(e.clientX, e.clientY);
+          }
+          return;
         }
       }
 
@@ -2239,40 +2385,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         const now = performance.now();
         if (now - lastHoverTime < 45) return;
         lastHoverTime = now;
-
-        const res = measureSnap(e.clientX, e.clientY);
-        if (res) {
-          ref.hoverPoint = res.point;
-          ref.snapMarker.position.copy(res.point);
-          ref.snapMarker.visible = true;
-          (ref.snapMarker.material as THREE.SpriteMaterial).map = res.snapped
-            ? ref.snapTex.vertex
-            : ref.snapTex.surface;
-          // ~22 px square on screen regardless of distance
-          applyMarkerScale(vcam(), vrect().height);
-          setSnapKind(res.snapped ? 'vertex' : 'surface');
-          setSnapHint(res.hint);
-
-          if (ref.pendingPoint) {
-            const arr = ref.previewLine.geometry.getAttribute(
-              'position'
-            ) as THREE.BufferAttribute;
-            arr.setXYZ(0, ref.pendingPoint.x, ref.pendingPoint.y, ref.pendingPoint.z);
-            arr.setXYZ(1, res.point.x, res.point.y, res.point.z);
-            arr.needsUpdate = true;
-            ref.previewLine.computeLineDistances();
-            ref.previewLine.visible = true;
-            if (ref.multiPts.length > 0) syncMultiLine(res.point);
-          }
-        } else {
-          ref.hoverPoint = null;
-          ref.snapMarker.visible = false;
-          ref.previewLine.visible = false;
-          setSnapKind('none');
-          setSnapHint(null);
-        }
-        requestRender();
-        updateProjectedLabels();
+        updateMeasureHover(e.clientX, e.clientY);
       } else if (ref.snapMarker.visible) {
         ref.snapMarker.visible = false;
         setSnapKind('none');
@@ -2337,6 +2450,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
 
     const onPointerUp = (e: PointerEvent) => {
       isLooking = false;
+      const holdPlace = e.pointerType === 'touch' && !viewOv && touchHold.active && touchHold.id === e.pointerId;
+      if (e.pointerType === 'touch' && touchHold.id === e.pointerId) cancelHold();
       let skipTouchAction = false;
       if (e.pointerType === 'touch') {
         activeTouchPointers.delete(e.pointerId);
@@ -2355,7 +2470,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         e.clientX - pointerDownPos.x,
         e.clientY - pointerDownPos.y
       );
-      if (distMoved > 6) return;
+      if (distMoved > 6 && !holdPlace) return;
 
       const s = stateRef.current;
       const ref = sceneRefs.current;
@@ -2598,6 +2713,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
 
     const onPointerCancel = (e: PointerEvent) => {
       if (e.pointerType === 'touch') {
+        if (touchHold.id === e.pointerId) cancelHold();
         activeTouchPointers.delete(e.pointerId);
         if (activeTouchPointers.size === 0) {
           suppressTouchSelect = false;
@@ -4182,7 +4298,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
                 : snapKind === 'vertex'
               ? t.viewportSnap.vertex
               : snapKind === 'surface'
-                ? t.viewportSnap.surface
+                ? (window.matchMedia?.('(pointer: coarse)').matches ? t.viewportSnap.surfaceTouch : t.viewportSnap.surface)
                 : t.viewportSnap.none}
           </span>
         </div>

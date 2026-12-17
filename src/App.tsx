@@ -1696,6 +1696,12 @@ export default function App() {
   const splitFitKey = models.map((m) => `${m.id}:${m.visible ? 1 : 0}:${m.flat ? 1 : 0}`).join('|');
   const effShowGrid = showGrid && !wsHide.has('grid');
   const effNavMode: NavMode = wsEntry ? 'orbit' : navMode;
+  // On a phone the panel covers the whole screen: once the first model is in, show the model instead.
+  const hadModelsRef = useRef(models.length > 0);
+  useEffect(() => {
+    if (models.length > 0 && !hadModelsRef.current && window.innerWidth < 640) setInspectorOpen(false);
+    hadModelsRef.current = models.length > 0;
+  }, [models.length]);
   const effInspectorOpen = inspectorOpen && !wsHide.has('files') && !wsHide.has('tree') && !zen;
   const [displayMode, setDisplayMode] = useState<'shaded' | 'wireframe' | 'edges'>('shaded');
   const nextDisplayMode = () =>
@@ -3061,7 +3067,7 @@ export default function App() {
               data-testid="zen-exit"
               title={t.nav.exitFullscreen}
               aria-label={t.nav.exitFullscreen}
-              className="absolute top-2 right-2 z-40 p-1.5 rounded-md bg-[#11151c]/80 hover:bg-[#11151c] border border-white/10 text-slate-300 opacity-40 hover:opacity-100 transition-opacity"
+              className="absolute top-2 left-2 z-40 p-1.5 rounded-md bg-[#11151c]/80 hover:bg-[#11151c] border border-white/10 text-slate-300 opacity-40 hover:opacity-100 transition-opacity"
             >
               <Minimize2 className="w-4 h-4" />
             </button>

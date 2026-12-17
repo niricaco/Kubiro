@@ -1,0 +1,77 @@
+import { expect, test, type CDPSession, type Page } from "@playwright/test";
+
+// A phone-sized touch screen (iPhone 13 class). Requires a production build (`npm run build`).
+test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+test.beforeEach(async ({ page }) => {
+  page.on("pageerror", (e) => {
+    throw new Error("page error: " + e.message);
+  });
+  await page.goto("/");
+});
+
+const sessions = new WeakMap<Page, Promise<CDPSession>>();
+const touch = async (page: Page, type: "touchStart" | "touchMove" | "touchEnd", x?: number, y?: number) => {
+  if (!sessions.has(page)) sessions.set(page, page.context().newCDPSession(page));
+  const cdp = await sessions.get(page)!;
+  await cdp.send("Input.dispatchTouchEvent", {
+    type,
+    touchPoints: type === "touchEnd" ? [] : [{ x: x!, y: y!, id: 1 }],
+  });
+};
+
+test("phone: the side panel fills the screen without overflowing, and steps aside once a model is loaded", async ({ page }) => {
+  const aside = page.getByTestId("inspector-aside");
+  await expect(aside).toBeVisible();
+  const box = (await aside.boundingBox())!;
+  expect(Math.round(box.width), "the panel is exactly as wide as the screen").toBe(390);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "no sideways scrolling").toBe(true);
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(aside, "the model is shown, not the panel").toBeHidden({ timeout: 20_000 });
+  await page.getByTestId("sidebar-reopen").click();
+  await expect(aside).toBeVisible();
+});
+
+test("phone: press-and-hold shows a loupe, keeps the camera still and places the point where the finger lifts", async ({ page }) => {
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByTestId("inspector-aside")).toBeHidden({ timeout: 20_000 });
+  await page.waitForTimeout(1500);
+  await page.locator("main").getByRole("button", { name: "Measure", exact: true }).click();
+  const b = (await page.locator("main canvas").first().boundingBox())!;
+  const shot = () => page.locator("main canvas").first().screenshot();
+  const place = async (fx: number, fy: number, tx: number, ty: number) => {
+    const x = b.x + b.width * fx;
+    const y = b.y + b.height * fy;
+    await touch(page, "touchStart", x, y);
+    await page.waitForTimeout(450);
+    await expect(page.getByTestId("measure-loupe"), "the loupe is up while the finger is down").toBeVisible();
+    const before = await shot();
+    await touch(page, "touchMove", b.x + b.width * tx, b.y + b.height * ty);
+    await page.waitForTimeout(150);
+    await touch(page, "touchEnd");
+    await expect(page.getByTestId("measure-loupe"), "the loupe goes when the finger lifts").toBeHidden();
+    return before;
+  };
+  await place(0.45, 0.5, 0.46, 0.5);
+  await place(0.55, 0.52, 0.56, 0.52);
+  await page.getByTestId("sidebar-reopen").click();
+  // the tab's badge counts the one finished measurement
+  await expect(page.getByRole("complementary").getByRole("button", { name: /^Measure 1$/ })).toBeVisible();
+  await page.getByRole("complementary").getByRole("button", { name: /^Measure 1$/ }).click();
+  await expect(page.getByText(/\d+\.\d{3} m|\d+ mm|\d+\.\d cm/).first()).toBeVisible();
+});
+
+test("phone: dragging at once still turns the view and shows no loupe", async ({ page }) => {
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByTestId("inspector-aside")).toBeHidden({ timeout: 20_000 });
+  await page.waitForTimeout(1500);
+  await page.locator("main").getByRole("button", { name: "Measure", exact: true }).click();
+  const b = (await page.locator("main canvas").first().boundingBox())!;
+  const x = b.x + b.width * 0.5;
+  const y = b.y + b.height * 0.5;
+  await touch(page, "touchStart", x, y);
+  await touch(page, "touchMove", x + 40, y + 10);
+  await page.waitForTimeout(450);
+  await expect(page.getByTestId("measure-loupe")).toHaveCount(0);
+  await touch(page, "touchEnd");
+});

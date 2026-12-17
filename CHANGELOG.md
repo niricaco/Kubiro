@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [1.77.0] - 2026-12-17
+
+### Added
+- Phone: measuring by touch uses a magnifier. Press and hold on the model: a loupe appears above the finger showing the snap point, the camera stays still, and the point is placed where the finger lifts (same for the second point). A quick tap and ordinary dragging work as before.
+
+### Changed
+- Phone layout: the side panel takes the whole narrow screen (no sliver of model left, no sideways overflow) and closes itself once the first model is loaded; the exit-fullscreen button moved to the top left so it no longer covers the markup button; the measure hint on touch screens no longer mentions Esc.
+
 ## [1.76.1] - 2026-12-17
 
 ### Changed

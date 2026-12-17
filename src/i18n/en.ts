@@ -257,6 +257,7 @@ export const en = {
   viewportSnap: {
     vertex: 'Corner snapped — Click to lock point',
     surface: 'Surface selected — Click two points to measure (Esc: cancel)',
+    surfaceTouch: 'Surface selected — Press and hold to aim with the magnifier, lift to place the point',
     none: 'Move mouse onto the model surface to measure',
     perp: '⊥ Perpendicular (90°) — Click to lock point',
     shortest: '⊥ Shortest distance between parallel faces — Click to lock point',

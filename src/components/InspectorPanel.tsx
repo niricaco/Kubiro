@@ -843,8 +843,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
 
   return (
     <aside
-      style={{ width }}
-      className="relative max-w-[90vw] h-full bg-[#141922] border-r border-white/[0.08] flex flex-col shrink-0 z-20"
+      style={{ ['--sbw' as string]: `${width}px` }}
+      data-testid="inspector-aside"
+      className="w-[var(--sbw)] max-sm:absolute max-sm:inset-y-0 max-sm:left-0 max-sm:w-full relative max-w-[90vw] max-sm:max-w-none h-full bg-[#141922] border-r border-white/[0.08] flex flex-col shrink-0 z-20"
     >
       {/* Drag handle to resize the sidebar (double-click resets). Width is previewed while dragging
           and saved once on release; touch-none keeps touch drags from scrolling the page. */}
@@ -887,7 +888,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
           window.addEventListener('pointerup', end);
           window.addEventListener('pointercancel', end);
         }}
-        className="absolute top-0 -right-1 w-2 h-full cursor-col-resize touch-none z-30 hover:bg-sky-500/30 active:bg-sky-500/50 transition-colors"
+        className="max-sm:hidden absolute top-0 -right-1 w-2 h-full cursor-col-resize touch-none z-30 hover:bg-sky-500/30 active:bg-sky-500/50 transition-colors"
       />
       {/* Tab Bar */}
       <div className="flex items-center justify-between px-3 pt-2.5 pb-2 border-b border-white/[0.08] gap-1">
