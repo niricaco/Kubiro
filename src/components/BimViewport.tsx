@@ -1,3 +1,4 @@
+import { detectSoftwareGl } from '../utils/softwareGl';
 import { makeGridMaterial } from '../utils/gridMaterial';
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
@@ -531,19 +532,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     const container = containerRef.current;
     if (!container) return;
 
-    const isSoftwareGl = (() => {
-      try {
-        const gl = document.createElement('canvas').getContext('webgl2');
-        if (!gl) return true;
-        const ext = gl.getExtension('WEBGL_debug_renderer_info');
-        const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-        const gpu = String(gl.getParameter(param));
-        gl.getExtension('WEBGL_lose_context')?.loseContext();
-        return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-      } catch {
-        return false;
-      }
-    })();
+    const isSoftwareGl = detectSoftwareGl();
 
     const width = container.clientWidth || 1280;
     const height = container.clientHeight || 720;
@@ -2982,9 +2971,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             return () => void extraViews.delete(el);
           },
           prepareMarker: (cam, hPx) => applyMarkerScale(cam, hPx),
-          drawOverlay: (r, cam, cssW, cssH) => {
+          overlayActive: () => measureGroup.children.length > 0 || pendingMarker.visible,
+          drawOverlay: (r, cam, cssW, cssH, copy) => {
             // finished measurements, the first-point cross: the same overlay pass as the main view, on this view's picture
-            if (measureGroup.children.length === 0 && !pendingMarker.visible) return;
             r.getDrawingBufferSize(_dbSize);
             const w = Math.max(1, Math.floor(_dbSize.x));
             const h = Math.max(1, Math.floor(_dbSize.y));
@@ -2993,8 +2982,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
               tex?.dispose();
               tex = new THREE.FramebufferTexture(w, h);
               extraBg.set(r, tex);
+              copy = true;
             }
-            r.copyFramebufferToTexture(tex, _zero);
+            if (copy) r.copyFramebufferToTexture(tex, _zero);
             const prevBg = adaptive.bg.value;
             const prevW = adaptive.size.value.x;
             const prevH = adaptive.size.value.y;

@@ -95,7 +95,7 @@ import { yieldForPaint } from './utils/yieldNow';
 import { ExtensionManager, type HostViewport } from './extensions/host';
 import { AccountChip } from './components/AccountChip';
 import { RecorderBar } from './components/RecorderBar';
-import { ExtraView, type SplitMode, type SplitSceneApi } from './components/SplitViews';
+import { ExtraView, SplitCanvas, SplitProvider, type SplitMode, type SplitSceneApi } from './components/SplitViews';
 import { debugRecorder } from './utils/debugRecorder';
 import { WorkspaceRegions, WorkspaceSwitch } from './components/WorkspaceUi';
 import { authUser, onAuthChange } from './utils/authRuntime';
@@ -1309,10 +1309,12 @@ export default function App() {
       const r = axis === 'x' ? (ev.clientX - box.left) / box.width : (ev.clientY - box.top) / box.height;
       const v = Math.min(0.85, Math.max(0.15, r));
       latest = v; // saved on release from here: React may not have re-rendered with the last move yet
-      if (axis === 'x') setSplitCols(v);
-      else setSplitRows(v);
+      // the layout follows through its CSS variable: no re-render of the whole app per pointer move
+      splitLayoutRef.current?.style.setProperty(axis === 'x' ? '--sc' : '--sr', String(v));
     };
     const up = () => {
+      if (axis === 'x') setSplitCols(latest);
+      else setSplitRows(latest);
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerup', up);
       el.removeEventListener('pointercancel', up);
@@ -2948,17 +2950,18 @@ export default function App() {
               </div>
             );
           })()}
-          <div ref={splitLayoutRef} className="flex w-full h-full" data-testid="split-layout" data-split={effSplit}>
+          <SplitProvider api={splitApiRef} lowRes={splitLowRes}>
+          <div ref={splitLayoutRef} className="relative flex w-full h-full" data-testid="split-layout" data-split={effSplit} style={{ '--sc': splitCols, '--sr': splitRows } as React.CSSProperties}>
           {effSplit !== 'none' && (
-            <div className="flex flex-col min-w-0 min-h-0" style={{ flex: `${splitCols} 1 0%` }} data-testid="split-left">
-              <div className="flex min-h-0 min-w-0" style={{ flex: `${effSplit === 'four' ? splitRows : 1} 1 0%` }}>
-                <ExtraView api={splitApiRef} kind="top" getBox={splitBox} fitKey={splitFitKey} refitSeq={refitSeq} lowRes={splitLowRes} onToggleLowRes={toggleSplitLowRes} />
+            <div className="flex flex-col min-w-0 min-h-0" style={{ flexShrink: 1, flexBasis: '0%', flexGrow: 'var(--sc)' as unknown as number }} data-testid="split-left">
+              <div className="flex min-h-0 min-w-0" style={{ flexShrink: 1, flexBasis: '0%', flexGrow: (effSplit === 'four' ? 'var(--sr)' : 1) as unknown as number }}>
+                <ExtraView kind="top" getBox={splitBox} fitKey={splitFitKey} refitSeq={refitSeq} lowRes={splitLowRes} onToggleLowRes={toggleSplitLowRes} />
               </div>
               {effSplit === 'four' && (
                 <>
                   <div className="h-1.5 shrink-0 cursor-row-resize bg-white/10 hover:bg-sky-500/60 touch-none" onPointerDown={dragDivider('y')} data-testid="split-divider-y" />
-                  <div className="flex min-h-0 min-w-0" style={{ flex: `${1 - splitRows} 1 0%` }}>
-                    <ExtraView api={splitApiRef} kind="front" getBox={splitBox} fitKey={splitFitKey} refitSeq={refitSeq} lowRes={splitLowRes} onToggleLowRes={toggleSplitLowRes} />
+                  <div className="flex min-h-0 min-w-0" style={{ flexShrink: 1, flexBasis: '0%', flexGrow: 'calc(1 - var(--sr))' as unknown as number }}>
+                    <ExtraView kind="front" getBox={splitBox} fitKey={splitFitKey} refitSeq={refitSeq} lowRes={splitLowRes} onToggleLowRes={toggleSplitLowRes} />
                   </div>
                 </>
               )}
@@ -2967,16 +2970,16 @@ export default function App() {
           {effSplit !== 'none' && (
             <div className="w-1.5 shrink-0 cursor-col-resize bg-white/10 hover:bg-sky-500/60 touch-none" onPointerDown={dragDivider('x')} data-testid="split-divider-x" />
           )}
-          <div className="flex flex-col min-w-0 min-h-0" style={{ flex: effSplit === 'none' ? '1 1 0%' : `${1 - splitCols} 1 0%` }}>
+          <div className="flex flex-col min-w-0 min-h-0" style={{ flexShrink: 1, flexBasis: '0%', flexGrow: (effSplit === 'none' ? 1 : 'calc(1 - var(--sc))') as unknown as number }}>
           {effSplit === 'four' && (
             <>
-              <div className="flex min-h-0 min-w-0" style={{ flex: `${splitRows} 1 0%` }}>
-                <ExtraView api={splitApiRef} kind="side" getBox={splitBox} fitKey={splitFitKey} refitSeq={refitSeq} lowRes={splitLowRes} onToggleLowRes={toggleSplitLowRes} />
+              <div className="flex min-h-0 min-w-0" style={{ flexShrink: 1, flexBasis: '0%', flexGrow: 'var(--sr)' as unknown as number }}>
+                <ExtraView kind="side" getBox={splitBox} fitKey={splitFitKey} refitSeq={refitSeq} lowRes={splitLowRes} onToggleLowRes={toggleSplitLowRes} />
               </div>
               <div className="h-1.5 shrink-0 cursor-row-resize bg-white/10 hover:bg-sky-500/60 touch-none" onPointerDown={dragDivider('y')} />
             </>
           )}
-          <div className="relative min-h-0 min-w-0" style={{ flex: `${effSplit === 'four' ? 1 - splitRows : 1} 1 0%` }}>
+          <div className="relative min-h-0 min-w-0" style={{ flexShrink: 1, flexBasis: '0%', flexGrow: (effSplit === 'four' ? 'calc(1 - var(--sr))' : 1) as unknown as number }}>
           <BimViewport
             splitApiRef={splitApiRef}
             northVec={models.find((m) => m.visible && m.north)?.north ?? null}
@@ -3044,7 +3047,11 @@ export default function App() {
           <AnnotationLayer apiRef={annotationApiRef} models={models} ready={models.length > 0} onExportBcf={exportMarkupBcf} />
           </div>
           </div>
+          {effSplit !== 'none' && <SplitCanvas />}
           </div>
+          </SplitProvider>
+
+
 
           <ExtensionPanels manager={extensions} toast={moduleToast} />
           <WorkspaceRegions entry={wsEntry} />

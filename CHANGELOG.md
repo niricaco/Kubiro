@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## [1.76.0] - 2026-12-17
+
+### Changed
+- Split screen: all extra views (Top, Front, Side) now share ONE WebGL renderer and one canvas laid over the split area, each view drawn into its own rectangle. Before, every view had its own WebGL context that compiled every shader again and kept its own copy of the geometry: three extra views cost about three times the shader compile time and GPU memory. On a machine without a GPU, opening four views froze the page for tens of seconds (this made the split-screen end-to-end tests time out on the CI machine); it is about a third of that now, and the drawing is faster on normal machines too.
+- Dragging a divider moves the layout through a CSS variable and saves on release, without re-rendering the whole app for every pointer move; size changes of the views are drawn once per frame.
+- Extra views no longer use multisampling on a machine without a GPU.
+
+### Fixed
+- Split screen: a divider released right after its last move saved a position one step short; the position at the release is saved.
+- Module API: `canvas()` returns the clicked split view's element (not a canvas of its own any more); use its `getBoundingClientRect()` and `dataset.splitView`.
+
 ## [1.75.5] - 2026-12-17
 
 ### Changed

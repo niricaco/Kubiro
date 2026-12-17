@@ -163,6 +163,8 @@ test("split screen: a click in the Top and Side views selects, the dividers resi
   // the sizes stay over a reload
   await page.reload();
   await expect(page.getByTestId("split-top")).toBeVisible({ timeout: 30_000 });
+  // the app has finished starting (on a slow machine the page is busy for several seconds after a reload)
+  await expect(page.getByTestId("main-dock")).toBeVisible({ timeout: 60_000 });
   // (the side panel restores its width after the views come up: wait for the layout to settle)
   let last = 0;
   await expect
@@ -204,10 +206,10 @@ test("split screen: measuring works from the Top view, its line is drawn there, 
   await page.waitForTimeout(600);
   expect(await distinctColours(page, '[data-split-view="top"]'), "the measurement adds its colours to the Top view").toBeGreaterThanOrEqual(before);
   // low resolution
-  const w1 = await page.locator('[data-split-view="top"]').evaluate((c: HTMLCanvasElement) => c.width);
+  const w1 = await page.locator("canvas[data-split-canvas]").evaluate((c: HTMLCanvasElement) => c.width);
   await page.getByTestId("split-lowres").click();
   await page.waitForTimeout(600);
-  const w2 = await page.locator('[data-split-view="top"]').evaluate((c: HTMLCanvasElement) => c.width);
+  const w2 = await page.locator("canvas[data-split-canvas]").evaluate((c: HTMLCanvasElement) => c.width);
   expect(w2).toBeLessThan(w1);
   expect(await distinctColours(page, '[data-split-view="top"]'), "still draws at low resolution").toBeGreaterThan(4);
   expect(errors).toEqual([]);
@@ -235,4 +237,38 @@ test("split screen: the divider position saved is the one at the release, even b
     return Number(localStorage.getItem("kubiro_split_cols"));
   });
   expect(Math.abs(saved - 0.3)).toBeLessThan(0.01);
+});
+
+test("split screen: four views use one extra GL context in total, and nothing is redrawn while idle", async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await page.addInitScript(() => {
+    const w = window as unknown as { __ctxCanvases: Set<HTMLCanvasElement>; __clears: number };
+    w.__ctxCanvases = new Set();
+    w.__clears = 0;
+    const og = HTMLCanvasElement.prototype.getContext;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: any[]) {
+      if (type === "webgl2" || type === "webgl") w.__ctxCanvases.add(this);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return (og as any).call(this, type, ...rest);
+    } as typeof og;
+    const oc = WebGL2RenderingContext.prototype.clear;
+    WebGL2RenderingContext.prototype.clear = function (this: WebGL2RenderingContext, ...a: Parameters<typeof oc>) {
+      w.__clears++;
+      return oc.apply(this, a);
+    };
+  });
+  await page.goto("/");
+  await page.setInputFiles("input[type=file]", "tests/fixtures/storeys.ifc");
+  await expect(page.getByText("storeys.ifc").first()).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("split-toggle").click();
+  await page.getByTestId("split-toggle").click();
+  for (const k of ["top", "front", "side"]) await expect(page.getByTestId("split-" + k)).toBeVisible();
+  await page.waitForTimeout(2500);
+  const live = await page.evaluate(() => [...(window as unknown as { __ctxCanvases: Set<HTMLCanvasElement> }).__ctxCanvases].filter((c) => c.isConnected).length);
+  expect(live, "the main view plus one canvas for all extra views").toBeLessThanOrEqual(2);
+  const a = await page.evaluate(() => (window as unknown as { __clears: number }).__clears);
+  await page.waitForTimeout(2500);
+  const b = await page.evaluate(() => (window as unknown as { __clears: number }).__clears);
+  expect(b - a, "no drawing while nothing changes").toBe(0);
 });
