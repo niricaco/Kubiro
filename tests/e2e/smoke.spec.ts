@@ -154,13 +154,34 @@ test("split screen: a click in the Top and Side views selects, the dividers resi
   await page.mouse.up();
   const topH = await page.locator('[data-split-view="top"]').boundingBox();
   expect(topH!.height).toBeLessThan(topBefore!.height - 100);
+  // what is kept is the share of the split area: compare shares, the area itself can differ after a reload
+  // (side panel, notices or a scroll bar coming up on a CI machine changed the pixel width before)
+  // (measured on the view's frame: its drawing canvas is only made once the main view is up again after the reload)
+  const share = async () => (await page.getByTestId("split-top").boundingBox())!.width / (await page.getByTestId("split-layout").boundingBox())!.width;
+  const shareBefore = await share();
+  const saved = await page.evaluate(() => localStorage.getItem("kubiro_split_cols"));
+  const layoutBefore = (await page.getByTestId("split-layout").boundingBox())!.width;
   // the sizes stay over a reload
   await page.reload();
   await expect(page.getByTestId("split-top")).toBeVisible({ timeout: 30_000 });
+  // the app has finished starting (on a slow machine the page is busy for several seconds after a reload)
+  await expect(page.getByTestId("main-dock")).toBeVisible({ timeout: 60_000 });
   // (the side panel restores its width after the views come up: wait for the layout to settle)
+  let last = 0;
   await expect
-    .poll(async () => Math.abs((await page.locator('[data-split-view="top"]').boundingBox())!.width - topAfter!.width), { timeout: 8_000 })
-    .toBeLessThan(40);
+    .poll(async () => Math.abs((last = await share()) - shareBefore), {
+      timeout: 8_000,
+      message: `share of the Top view after the reload (before: ${shareBefore.toFixed(3)}, saved: ${saved})`,
+    })
+    .toBeLessThan(0.02)
+    .catch(async (e) => {
+      // say what came up, so a CI-only failure can be read from the log
+      const after = await page.evaluate(() => [localStorage.getItem("kubiro_split_cols"), localStorage.getItem("kubiro_split_rows"), document.querySelector('[data-testid="split-layout"]')?.getAttribute("data-split")]);
+      console.log(`split reload: before ${shareBefore.toFixed(3)}, after ${last.toFixed(3)}, saved ${saved}, stored now ${after}, layout ${layoutBefore} -> ${(await page.getByTestId("split-layout").boundingBox())!.width}`);
+      throw e;
+    });
+  // and the Top view gets its canvas back once the main view is up
+  await expect(page.locator('[data-split-view="top"]')).toBeVisible({ timeout: 30_000 });
 });
 
 test("split screen: measuring works from the Top view, its line is drawn there, and the low-resolution option halves the pixels", async ({ page }) => {
@@ -188,43 +209,69 @@ test("split screen: measuring works from the Top view, its line is drawn there, 
   await page.waitForTimeout(600);
   expect(await distinctColours(page, '[data-split-view="top"]'), "the measurement adds its colours to the Top view").toBeGreaterThanOrEqual(before);
   // low resolution
-  const w1 = await page.locator('[data-split-view="top"]').evaluate((c: HTMLCanvasElement) => c.width);
+  const w1 = await page.locator("canvas[data-split-canvas]").evaluate((c: HTMLCanvasElement) => c.width);
   await page.getByTestId("split-lowres").click();
   await page.waitForTimeout(600);
-  const w2 = await page.locator('[data-split-view="top"]').evaluate((c: HTMLCanvasElement) => c.width);
+  const w2 = await page.locator("canvas[data-split-canvas]").evaluate((c: HTMLCanvasElement) => c.width);
   expect(w2).toBeLessThan(w1);
   expect(await distinctColours(page, '[data-split-view="top"]'), "still draws at low resolution").toBeGreaterThan(4);
   expect(errors).toEqual([]);
 });
 
-test("split screen: the dragged divider position that is saved is the one at the release, even when the release follows the last move closely", async ({ page, context }) => {
+test("split screen: the divider position saved is the one at the release, even before React has drawn the last move", async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 900 });
   await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
   await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 30_000 });
   await page.waitForTimeout(1000);
   await page.getByTestId("split-toggle").click();
   await expect(page.getByTestId("split-top")).toBeVisible();
-  const div = (await page.getByTestId("split-divider-x").boundingBox())!;
-  const layout = (await page.getByTestId("split-layout").boundingBox())!;
-  // a slow machine (CI): the page re-renders late, so the release can arrive before React has drawn the last move
-  const cdp = await context.newCDPSession(page);
-  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 12 });
-  const y = div.y + div.height / 2;
-  for (const dx of [-250, 250, -250, 250]) {
-    await page.mouse.move(div.x + div.width / 2, y);
-    await page.mouse.down();
-    await page.mouse.move(div.x + div.width / 2 + dx, y, { steps: 2 });
-    await page.mouse.up();
-    const want = (div.x + div.width / 2 + dx - layout.x) / layout.width;
-    const saved = Number(await page.evaluate(() => localStorage.getItem("kubiro_split_cols")));
-    expect(Math.abs(saved - want), "saved ratio at the release point").toBeLessThan(0.01);
-    const nb = (await page.getByTestId("split-divider-x").boundingBox())!;
-    div.x = nb.x;
-    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
-    await page.waitForTimeout(300);
-    const nb2 = (await page.getByTestId("split-divider-x").boundingBox())!;
-    div.x = nb2.x;
-    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 12 });
-  }
-  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  // move and release in the same task, as a slow machine (CI) delivers them: no React render in between.
+  // Before 1.75.2 this saved the ratio of the previous render (0.5) instead of the release point (0.3).
+  const saved = await page.evaluate(() => {
+    const d = document.querySelector('[data-testid="split-divider-x"]') as HTMLElement;
+    const lay = document.querySelector('[data-testid="split-layout"]')!.getBoundingClientRect();
+    const b = d.getBoundingClientRect();
+    const y = b.top + b.height / 2;
+    const o = { bubbles: true, pointerId: 1, isPrimary: true, pointerType: "mouse", buttons: 1 };
+    d.dispatchEvent(new PointerEvent("pointerdown", { ...o, clientX: b.left + 2, clientY: y }));
+    const x = lay.left + lay.width * 0.3;
+    d.dispatchEvent(new PointerEvent("pointermove", { ...o, clientX: x, clientY: y }));
+    d.dispatchEvent(new PointerEvent("pointerup", { ...o, clientX: x, clientY: y, buttons: 0 }));
+    return Number(localStorage.getItem("kubiro_split_cols"));
+  });
+  expect(Math.abs(saved - 0.3)).toBeLessThan(0.01);
+});
+
+test("split screen: four views use one extra GL context in total, and nothing is redrawn while idle", async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await page.addInitScript(() => {
+    const w = window as unknown as { __ctxCanvases: Set<HTMLCanvasElement>; __clears: number };
+    w.__ctxCanvases = new Set();
+    w.__clears = 0;
+    const og = HTMLCanvasElement.prototype.getContext;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: any[]) {
+      if (type === "webgl2" || type === "webgl") w.__ctxCanvases.add(this);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return (og as any).call(this, type, ...rest);
+    } as typeof og;
+    const oc = WebGL2RenderingContext.prototype.clear;
+    WebGL2RenderingContext.prototype.clear = function (this: WebGL2RenderingContext, ...a: Parameters<typeof oc>) {
+      w.__clears++;
+      return oc.apply(this, a);
+    };
+  });
+  await page.goto("/");
+  await page.setInputFiles("input[type=file]", "tests/fixtures/storeys.ifc");
+  await expect(page.getByText("storeys.ifc").first()).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("split-toggle").click();
+  await page.getByTestId("split-toggle").click();
+  for (const k of ["top", "front", "side"]) await expect(page.getByTestId("split-" + k)).toBeVisible();
+  await page.waitForTimeout(2500);
+  const live = await page.evaluate(() => [...(window as unknown as { __ctxCanvases: Set<HTMLCanvasElement> }).__ctxCanvases].filter((c) => c.isConnected).length);
+  expect(live, "the main view plus one canvas for all extra views").toBeLessThanOrEqual(2);
+  const a = await page.evaluate(() => (window as unknown as { __clears: number }).__clears);
+  await page.waitForTimeout(2500);
+  const b = await page.evaluate(() => (window as unknown as { __clears: number }).__clears);
+  expect(b - a, "no drawing while nothing changes").toBe(0);
 });

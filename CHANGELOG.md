@@ -2,11 +2,42 @@
 
 ## Unreleased
 
-## [1.75.3] - 2026-12-17
+## [1.76.1] - 2026-12-17
 
 ### Changed
 - Desktop releases are published only after the type check, unit tests and the full end-to-end suite pass, and after a check that the update files (`latest*.yml`) match the installers, so installed apps can always update to the new version.
 - Rules for AI coding agents in `AGENTS.md` (read by Claude Code through `CLAUDE.md`), including: every bug fix comes with a regression test.
+
+## [1.76.0] - 2026-12-17
+
+### Changed
+- Split screen: all extra views (Top, Front, Side) now share ONE WebGL renderer and one canvas laid over the split area, each view drawn into its own rectangle. Before, every view had its own WebGL context that compiled every shader again and kept its own copy of the geometry: three extra views cost about three times the shader compile time and GPU memory. On a machine without a GPU, opening four views froze the page for tens of seconds (this made the split-screen end-to-end tests time out on the CI machine); it is about a third of that now, and the drawing is faster on normal machines too.
+- Dragging a divider moves the layout through a CSS variable and saves on release, without re-rendering the whole app for every pointer move; size changes of the views are drawn once per frame.
+- Extra views no longer use multisampling on a machine without a GPU.
+
+### Fixed
+- Split screen: a divider released right after its last move saved a position one step short; the position at the release is saved.
+- Module API: `canvas()` returns the clicked split view's element (not a canvas of its own any more); use its `getBoundingClientRect()` and `dataset.splitView`.
+
+## [1.75.6] - 2026-12-17
+
+### Changed
+- The split smoke test measures the Top view's frame after a reload, not its canvas. The log from 1.75.5 showed the saved ratio comes back right on GitHub's runner, but the canvas was not there yet when the test measured it: an extra view only makes its canvas once the main view is up. The test now waits up to 30 s for that canvas separately.
+
+## [1.75.5] - 2026-12-17
+
+### Changed
+- When the split smoke test's reload check fails, it writes the shares before and after, the saved ratios and the layout width to the log: the check fails only in the full suite on GitHub's runner, never locally.
+
+## [1.75.4] - 2026-12-17
+
+### Changed
+- The split smoke test compares the Top view's share of the split area after a reload, not its pixel width: on GitHub's runner the area itself came up a different width after the reload, so the pixel check kept failing although the saved ratio was right.
+
+## [1.75.3] - 2026-12-17
+
+### Changed
+- The regression test for the split divider now sends the last move and the release in the same task (what a slow CI machine does), so it fails on the old code; the CPU-throttled version passed on both.
 
 ## [1.75.2] - 2026-12-17
 
