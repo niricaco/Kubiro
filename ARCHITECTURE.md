@@ -35,3 +35,11 @@ drawing lines. The viewport, inspector, properties panel, layers, measure tool a
 Paid or third-party features (e.g. Kubiro Sprinkler) are **not** built into Kubiro. They are ES modules installed from
 the Modules dialog and loaded at run time. Kubiro only offers generic hooks (`src/extensions/`): nothing module-specific
 goes into this repository. Every module action is also a scriptable command (`window.kubiro.run`). See docs/modules.md.
+
+## Command line tools and MCP server (src/cli)
+
+`src/cli` runs the same loaders in Node (bundled by `scripts/build-cli.mjs` into `build/cli/kubiro.mjs`, WASM files next
+to it). Loaders that run in a Web Worker in the browser export their conversion function (`convertCad`, `convertRvt`) so
+the CLI can call it directly. Queries (`src/cli/queries.ts`) only use the shared model, so they work for every format;
+the CLI commands and the MCP tools are thin wrappers around them. Smoke test: `npm run test:cli`.
+

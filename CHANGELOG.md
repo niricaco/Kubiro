@@ -2,11 +2,18 @@
 
 ## Unreleased
 
-## [1.74.2] - 2026-12-17
+## [1.75.1] - 2026-12-17
 
 ### Changed
 - Desktop releases are published only after the type check, unit tests and the full end-to-end suite pass, and after a check that the update files (`latest*.yml`) match the installers, so installed apps can always update to the new version.
 - Rules for AI coding agents in `AGENTS.md` (read by Claude Code through `CLAUDE.md`), including: every bug fix comes with a regression test.
+
+## [1.75.0] - 2026-12-17
+
+### Added
+- **Command line tools** (`kubiro`): the app's loaders and checks without a browser, for every format the app opens except PDF. Commands: `info`, `list`, `count`, `props`, `qto` (quantity CSV), `clash` (models against each other, tolerance, clearance, clash rules from the app; CSV, JSON and BCF output), `bcf` (read a BCF file), `convert` (to glb, gltf, obj, stl, ply) and `report` (batch over a folder: summary, quantities, clashes as CSV, JSON and BCF). Human-readable tables or `--json`; `-l hu` for Hungarian Excel CSV. Guide: docs/CLI.md.
+- **MCP server** (`kubiro mcp`): AI assistants such as Claude can open models locally and ask about them (open models, counts by category and level, element lists and properties, quantities, clashes, BCF, conversion).
+- Each release now includes `kubiro-cli-<version>.zip` (runs on Node.js 22+ on any platform).
 
 ## [1.74.1] - 2026-12-17
 

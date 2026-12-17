@@ -121,6 +121,22 @@ Minden nézegető-funkció (kijelölés, tulajdonságok, rétegek, mérés snapp
 
 ---
 
+## Parancssor és MI-asszisztensek (MCP)
+
+Ugyanazok az ellenőrzések böngésző nélkül, kötegelt futtatáshoz és szkriptekhez:
+`kubiro clash statika.ifc gepeszet.ifc --bcf utkozesek.bcfzip`, `kubiro qto ./modellek -l hu -o mennyisegek.csv`,
+`kubiro count modell.ifc --by category+level`, `kubiro convert alaprajz.dwg -o alaprajz.glb`,
+`kubiro report ./beerkezett -o ./riportok`. Minden formátummal ugyanúgy működik.
+
+A `kubiro mcp` egy [MCP](https://modelcontextprotocol.io) szerver: egy MI-asszisztens (pl. Claude) helyben megnyitja a
+modelleket, és válaszol az olyan kérdésekre, mint *„hány sprinklerfej van a 2. szinten?”* vagy *„mi ütközik a
+légcsatornákkal?”*.
+
+Letöltés: `kubiro-cli-<verzió>.zip` a [legutóbbi kiadásból](https://github.com/niricaco/Kubiro/releases/latest)
+(Node.js 22+ kell hozzá). Útmutató (angol): [docs/CLI.md](docs/CLI.md).
+
+---
+
 ## Gyorsbillentyűk
 
 | Billentyű | Funkció |

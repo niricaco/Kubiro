@@ -346,11 +346,13 @@ interface Ctx {
 const MAX_SEGMENTS = 4_000_000;
 const ARC_STEP = Math.PI / 36; // 5 degrees
 
-function post(msg: CadWorkerResponse, transfer?: Transferable[]) {
-  (self as unknown as Worker).postMessage(msg, transfer ?? []);
-}
+type Emit = (msg: CadWorkerResponse, transfer?: Transferable[]) => void;
 
-async function convert(req: CadWorkerRequest) {
+/**
+ * Converts one drawing; progress and the result go through `post`. The browser runs it in a Web Worker (below),
+ * the command line tools (src/cli) call it directly in Node.
+ */
+export async function convertCad(req: CadWorkerRequest, post: Emit): Promise<void> {
   post({ type: 'progress', stage: 'init', percent: 5 });
   // The WASM binary is bundled by Vite as a hashed asset next to the worker script.
   const libredwg = await LibreDwg.create();
@@ -917,8 +919,13 @@ async function convert(req: CadWorkerRequest) {
   );
 }
 
-self.onmessage = (ev: MessageEvent<CadWorkerRequest>) => {
-  convert(ev.data).catch((err) => {
-    post({ type: 'error', message: err instanceof Error ? err.message : String(err) });
-  });
-};
+const workerPost: Emit = (msg, transfer) => (self as unknown as Worker).postMessage(msg, transfer ?? []);
+
+// Only inside a Web Worker: in Node (CLI) there is no `self` and the module is used as a library.
+if (typeof self !== 'undefined') {
+  self.onmessage = (ev: MessageEvent<CadWorkerRequest>) => {
+    convertCad(ev.data, workerPost).catch((err) => {
+      workerPost({ type: 'error', message: err instanceof Error ? err.message : String(err) });
+    });
+  };
+}

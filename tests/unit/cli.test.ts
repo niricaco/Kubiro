@@ -1,0 +1,110 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { loadModels, expandInputs } from '../../src/cli/loadModel';
+import {
+  bcfSummary, clashBcf, countElements, elementDetails, findElement, listElements, quantityRows, runClash, summarize,
+} from '../../src/cli/queries';
+import { createKubiroTools, handleMcpMessage } from '../../src/cli/mcp';
+import { parseBcfZip } from '../../src/engine/bcf';
+import type { LoadedIfcModel } from '../../src/types/bim';
+
+const fx = (f: string) => `tests/fixtures/${f}`;
+let models: LoadedIfcModel[];
+
+beforeAll(async () => {
+  models = await loadModels([fx('storeys.ifc'), fx('two-boxes.obj'), fx('box.stl')]);
+});
+
+describe('CLI model queries', () => {
+  it('expands folders to supported files only', () => {
+    const files = expandInputs(['tests/fixtures']);
+    expect(files.some((f) => f.endsWith('storeys.ifc'))).toBe(true);
+    expect(files.some((f) => f.endsWith('.pdf'))).toBe(false);
+  });
+
+  it('summarizes every format the same way', () => {
+    const s = summarize(models);
+    expect(s.map((m) => m.file)).toEqual(['storeys.ifc', 'two-boxes.obj', 'box.stl']);
+    expect(s[0].levels.map((l) => l.name)).toEqual(['Level 1', 'Level 2']);
+    expect(s[0].bounds?.size[2]).toBeCloseTo(6, 3); // Z-up model coordinates
+    expect(s.every((m) => m.elements > 0 && m.categories.length > 0)).toBe(true);
+  });
+
+  it('counts and lists with filters', () => {
+    expect(countElements(models, 'level', { category: 'wall' }).groups).toEqual([
+      { key: 'Level 1', count: 1 },
+      { key: 'Level 2', count: 1 },
+    ]);
+    expect(countElements(models, 'file').total).toBe(5);
+    const l = listElements(models, { level: 'level 2' });
+    expect(l.total).toBe(1);
+    expect(l.elements[0]).toMatchObject({ ref: 'storeys.ifc#' + l.elements[0].id, name: 'Wall B' });
+    expect(listElements(models, {}, 2).elements).toHaveLength(2);
+  });
+
+  it('finds elements by GlobalId and by file#id', () => {
+    const byGuid = findElement(models, '3YvctVUKr0kugbFTf53O9L');
+    expect(byGuid?.el.name).toBe('Wall A');
+    const ref = elementDetails(byGuid!.model, byGuid!.el).ref;
+    expect(findElement(models, ref)?.el.name).toBe('Wall A');
+    expect(findElement(models, 'two-boxes.obj#2')?.el.name).toBe('BoxB');
+    expect(findElement(models, 'nope#1')).toBeNull();
+  });
+
+  it('filters quantity rows', () => {
+    expect(quantityRows(models)).toHaveLength(5);
+    const walls = quantityRows(models, { category: 'wall' });
+    expect(walls).toHaveLength(2);
+    expect(walls[0].volumeM3).toBeCloseTo(3.6, 3);
+  });
+
+  it('clash detection: models against each other, and BCF round trip', async () => {
+    const r = await runClash(models);
+    expect(r.clashes.length).toBeGreaterThan(0);
+    expect(r.clashes.every((c) => c.modelAId !== c.modelBId)).toBe(true);
+    const topics = parseBcfZip(clashBcf(models, r.clashes));
+    expect(topics).toHaveLength(r.clashes.length);
+    const s = bcfSummary(topics, models);
+    expect(s.every((t) => t.components.length === 2 && t.components.every((c) => c.ref))).toBe(true);
+  });
+});
+
+describe('MCP server', () => {
+  const state = { models: [] as LoadedIfcModel[], files: [] as string[] };
+  const tools = createKubiroTools(state, 'en');
+  const call = (id: number, name: string, args: Record<string, unknown> = {}) =>
+    handleMcpMessage({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }, tools, { version: 'test' });
+
+  it('negotiates the protocol version', async () => {
+    const r = (await handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } }, tools, { version: 't' })) as {
+      result: { protocolVersion: string; capabilities: { tools: unknown } };
+    };
+    expect(r.result.protocolVersion).toBe('2025-06-18');
+    expect(r.result.capabilities.tools).toBeDefined();
+    const old = (await handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '1999-01-01' } }, tools, { version: 't' })) as {
+      result: { protocolVersion: string };
+    };
+    expect(old.result.protocolVersion).toMatch(/^\d{4}-/);
+    expect(await handleMcpMessage({ jsonrpc: '2.0', method: 'notifications/initialized' }, tools, { version: 't' })).toBeNull();
+  });
+
+  it('lists tools with JSON schemas and no handler functions', async () => {
+    const r = (await handleMcpMessage({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, tools, { version: 't' })) as {
+      result: { tools: { name: string; inputSchema: { type: string }; run?: unknown }[] };
+    };
+    expect(r.result.tools.map((t) => t.name)).toContain('find_clashes');
+    expect(r.result.tools.every((t) => t.inputSchema.type === 'object' && t.run === undefined)).toBe(true);
+  });
+
+  it('asks for open_models first, then answers questions', async () => {
+    const before = (await call(3, 'count_elements')) as { result: { isError: boolean } };
+    expect(before.result.isError).toBe(true);
+    const open = (await call(4, 'open_models', { paths: [fx('storeys.ifc')] })) as { result: { isError: boolean } };
+    expect(open.result.isError).toBe(false);
+    const count = (await call(5, 'count_elements', { by: 'level' })) as { result: { structuredContent: { total: number } } };
+    expect(count.result.structuredContent.total).toBe(2);
+    const el = (await call(6, 'get_element', { ref: '3ZvctVUKr0kugbFTf53O9L' })) as { result: { structuredContent: { name: string } } };
+    expect(el.result.structuredContent.name).toBe('Wall B');
+    const unknown = (await handleMcpMessage({ jsonrpc: '2.0', id: 7, method: 'nope' }, tools, { version: 't' })) as { error: { code: number } };
+    expect(unknown.error.code).toBe(-32601);
+  });
+});

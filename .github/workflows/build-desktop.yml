@@ -137,6 +137,22 @@ jobs:
           path: artifacts
           merge-multiple: true
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Command line tools + MCP server (docs/CLI.md): one platform-independent zip, runs on Node 22+
+      - name: Build the command line tools
+        shell: bash
+        run: |
+          npm ci
+          npm run build:cli
+          v=$(node -p "require('./package.json').version")
+          cp -r LICENSE NOTICE LICENSES build/cli/
+          cp docs/CLI.md build/cli/README.md
+          (cd build && mv cli "kubiro-cli-$v" && zip -qr "../artifacts/kubiro-cli-$v.zip" "kubiro-cli-$v")
+
       - name: Release tag and notes
         id: tag
         shell: bash
@@ -183,3 +199,4 @@ jobs:
             artifacts/*.deb
             artifacts/*.blockmap
             artifacts/latest*.yml
+            artifacts/kubiro-cli-*.zip

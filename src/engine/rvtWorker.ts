@@ -35,13 +35,14 @@ type Diag = {
   warnings?: string[];
 };
 
-const post = (m: RvtWorkerResponse, transfer: Transferable[] = []) =>
-  (self as unknown as Worker).postMessage(m, transfer);
-
-self.onmessage = async (ev: MessageEvent<RvtWorkerRequest>) => {
+/**
+ * Decodes one Revit file into IFC. `wasm` is where the rvt-rs binary comes from: the bundled URL in the browser,
+ * the file's bytes in Node (command line tools, src/cli).
+ */
+export async function convertRvt(buffer: ArrayBuffer, wasm: string | URL | BufferSource = wasmUrl): Promise<RvtWorkerResponse> {
   try {
-    await init({ module_or_path: wasmUrl });
-    const bytes = new Uint8Array(ev.data.buffer);
+    await init({ module_or_path: wasm });
+    const bytes = new Uint8Array(buffer);
     let meta: { revit_version?: number; build?: string; title?: string } = {};
     try {
       meta = fileMetadata(bytes) ?? {};
@@ -60,14 +61,19 @@ self.onmessage = async (ev: MessageEvent<RvtWorkerRequest>) => {
       releaseStatus: d.input?.release_support?.status,
       warnings: (d.warnings ?? []).slice(0, 8),
     };
-    if (info.withGeometry === 0) {
-      post({ type: 'nogeometry', info });
-      return;
-    }
+    if (info.withGeometry === 0) return { type: 'nogeometry', info };
     const ifc = new TextEncoder().encode(modelToIfcStep(opened.model));
-    post({ type: 'done', ifc, info }, [ifc.buffer]);
+    return { type: 'done', ifc, info };
   } catch (e) {
     const message = typeof e === 'string' ? e : e instanceof Error ? e.message : String(e);
-    post({ type: 'error', message, notRevit: /not a revit file|magic bytes/i.test(message) });
+    return { type: 'error', message, notRevit: /not a revit file|magic bytes/i.test(message) };
   }
-};
+}
+
+// Only inside a Web Worker: in Node (CLI) there is no `self` and the module is used as a library.
+if (typeof self !== 'undefined') {
+  self.onmessage = async (ev: MessageEvent<RvtWorkerRequest>) => {
+    const m = await convertRvt(ev.data.buffer);
+    (self as unknown as Worker).postMessage(m, m.type === 'done' ? [m.ifc.buffer] : []);
+  };
+}
