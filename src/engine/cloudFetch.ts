@@ -28,6 +28,8 @@ export type CloudErrorCode =
   | 'keyInvalid'
   | 'apiDisabled'
   | 'quota'
+  /** Google refused the request itself (not the file): the key's restrictions do not cover this site or the Drive API. */
+  | 'keyDenied'
   /** A Drive "file" link that is really a folder (open?id=… from Drive for desktop); detail holds the folder id. */
   | 'isFolder';
 
@@ -61,6 +63,7 @@ export async function googleApiError(res: Response): Promise<CloudError> {
   if (r === 'api_key_invalid' || r === 'keyinvalid' || /api key not valid/i.test(message)) return new CloudError('keyInvalid', detail);
   if (r === 'service_disabled' || r === 'accessnotconfigured' || /has not been used|is disabled/i.test(message)) return new CloudError('apiDisabled', detail);
   if (/ratelimit|dailylimit|quota|userratelimit/.test(r)) return new CloudError('quota', detail);
+  if (r === 'api_key_service_blocked' || r === 'access_denied' || r === 'permission_denied' || /permission denied on the service|requests to this api .* are blocked/i.test(message)) return new CloudError('keyDenied', detail);
   if (res.status === 401 || res.status === 403 || res.status === 404) return new CloudError('notPublic', detail);
   return new CloudError('blocked', detail);
 }
@@ -267,14 +270,20 @@ export const MAX_FOLDER_FILES = 40;
 /** Largest total opened from one folder. */
 export const MAX_FOLDER_BYTES = 2048 * 1024 * 1024;
 
-/** Lists a publicly shared Drive folder (not recursive) and sorts its entries into openable and skipped ones. */
+/** Sub-folders are followed this many levels down. */
+export const MAX_FOLDER_DEPTH = 3;
+
+/** Lists a publicly shared Drive folder (with its sub-folders) and sorts its entries into openable and skipped ones. */
 export async function listDriveFolder(
   folderId: string,
   o: Pick<CloudFetchOptions, 'googleApiKey' | 'signal' | 'fetchImpl'>,
+  _depth = 0,
+  _out?: DriveFolderListing,
 ): Promise<DriveFolderListing> {
   if (!o.googleApiKey) throw new CloudError('noKey');
   const f = o.fetchImpl ?? fetch.bind(globalThis);
-  const out: DriveFolderListing = { files: [], skipped: [], totalBytes: 0 };
+  const out: DriveFolderListing = _out ?? { files: [], skipped: [], totalBytes: 0 };
+  const subfolders: { id: string; name: string }[] = [];
   const q = encodeURIComponent(`'${folderId}' in parents and trashed=false`);
   let pageToken = '';
   for (let page = 0; page < 20; page++) {
@@ -293,7 +302,10 @@ export async function listDriveFolder(
     const j = (await r.json()) as { nextPageToken?: string; files?: { id: string; name: string; mimeType?: string; size?: string; modifiedTime?: string; md5Checksum?: string }[] };
     for (const e of j.files ?? []) {
       const mime = e.mimeType ?? '';
-      if (mime === 'application/vnd.google-apps.folder') out.skipped.push({ name: e.name, reason: 'folder' });
+      if (mime === 'application/vnd.google-apps.folder') {
+        if (_depth < MAX_FOLDER_DEPTH) subfolders.push({ id: e.id, name: e.name });
+        else out.skipped.push({ name: e.name, reason: 'folder' });
+      }
       else if (mime.startsWith('application/vnd.google-apps.')) out.skipped.push({ name: e.name, reason: 'doc' });
       else if (!SUPPORTED_NAME_RE.test(e.name)) out.skipped.push({ name: e.name, reason: 'unsupported' });
       else if (out.files.length >= MAX_FOLDER_FILES) out.skipped.push({ name: e.name, reason: 'limit' });
@@ -306,5 +318,6 @@ export async function listDriveFolder(
     if (!j.nextPageToken) break;
     pageToken = j.nextPageToken;
   }
+  for (const s of subfolders) await listDriveFolder(s.id, o, _depth + 1, out);
   return out;
 }

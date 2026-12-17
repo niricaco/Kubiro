@@ -69,6 +69,9 @@ describe('fetchCloudFile', () => {
     const f = (async (url: RequestInfo | URL) => {
       const u = String(url);
       urls.push(u);
+      if (u.includes(encodeURIComponent("'SUB1' in parents"))) {
+        return new Response(JSON.stringify({ files: [{ id: 's', name: 'struct.ifc', size: '70' }] }));
+      }
       if (!u.includes('pageToken')) {
         return new Response(
           JSON.stringify({
@@ -76,7 +79,7 @@ describe('fetchCloudFile', () => {
             files: [
               { id: 'a', name: 'arch.ifc', mimeType: 'application/octet-stream', size: '1000' },
               { id: 'b', name: 'Notes', mimeType: 'application/vnd.google-apps.document' },
-              { id: 'c', name: 'Sub', mimeType: 'application/vnd.google-apps.folder' },
+              { id: 'SUB1', name: 'Sub', mimeType: 'application/vnd.google-apps.folder' },
             ],
           }),
         );
@@ -84,9 +87,10 @@ describe('fetchCloudFile', () => {
       return new Response(JSON.stringify({ files: [{ id: 'd', name: 'mep.IFC', size: '500' }, { id: 'e', name: 'photo.jpg', size: '9' }] }));
     }) as typeof fetch;
     const r = await listDriveFolder('FOLDER12345', { googleApiKey: 'K', fetchImpl: f });
-    expect(r.files.map((x) => x.name)).toEqual(['arch.ifc', 'mep.IFC']);
-    expect(r.totalBytes).toBe(1500);
-    expect(r.skipped.map((x) => x.reason).sort()).toEqual(['doc', 'folder', 'unsupported']);
+    // sub-folders are followed too (the models of a project are usually sorted into folders by discipline)
+    expect(r.files.map((x) => x.name)).toEqual(['arch.ifc', 'mep.IFC', 'struct.ifc']);
+    expect(r.totalBytes).toBe(1570);
+    expect(r.skipped.map((x) => x.reason).sort()).toEqual(['doc', 'unsupported']);
     expect(urls[0]).toContain(encodeURIComponent("'FOLDER12345' in parents and trashed=false"));
     await expect(listDriveFolder('X', { fetchImpl: f })).rejects.toMatchObject({ code: 'noKey' });
     await expect(
@@ -95,6 +99,10 @@ describe('fetchCloudFile', () => {
   });
   it('names the real cause of a Google API failure', async () => {
     const mk = (status: number, error: object) => new Response(JSON.stringify({ error }), { status });
+    // a refused key is not "the file is not public" (seen on a phone: 403 ACCESS_DENIED "Permission denied on the service")
+    expect(await googleApiError(mk(403, { code: 403, message: 'Permission denied on the service.', status: 'PERMISSION_DENIED', details: [{ reason: 'ACCESS_DENIED' }] }))).toMatchObject({
+      code: 'keyDenied',
+    });
     expect(await googleApiError(mk(404, { message: 'File not found: abc.', errors: [{ reason: 'notFound' }] }))).toMatchObject({
       code: 'notPublic',
       detail: expect.stringContaining('HTTP 404 · notFound'),

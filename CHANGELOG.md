@@ -10,6 +10,10 @@
 ### Changed
 - Phone layout: the side panel takes the whole narrow screen (no sliver of model left, no sideways overflow) and closes itself once the first model is loaded; the exit-fullscreen button moved to the top left so it no longer covers the markup button; the measure hint on touch screens no longer mentions Esc.
 
+### Fixed
+- Opening a Google Drive link: when Google refuses the request itself (403 "Permission denied on the service", e.g. the API key's website or API restrictions do not cover this site) the message now says so and what to change, instead of wrongly blaming the file's sharing.
+- Opening a Drive folder link now also opens the models in its sub-folders (up to 3 levels).
+
 ## [1.76.1] - 2026-12-17
 
 ### Changed

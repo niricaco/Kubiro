@@ -40,6 +40,7 @@ export const hu = {
     noKey: 'Ebben a kiadásban nincs Google Drive kulcs, ezért Drive linket itt nem lehet megnyitni. Használj Dropbox/OneDrive vagy közvetlen linket, vagy töltsd le a fájlt és nyisd meg a gépedről.',
     notPublic: 'A fájl nem olvasható. Ellenőrizd, hogy "Bárki, akinek van linkje" megosztású-e, és hogy a link teljes-e.',
     keyReferrer: 'A Google elutasította az API-kulcsot erről az oldalról: a kulcs HTTP-hivatkozó korlátozása nem engedi ezt a címet. Add hozzá a kulcs engedélyezett hivatkozóihoz: https://<oldalad>/*',
+    keyDenied: 'A Google magát a kérést utasította el, nem a fájlt: az API-kulcs korlátozásai nem engedik ezt az oldalt vagy a Drive API-t. A Google Cloud Console-ban a kulcsnál add hozzá az oldal címét (pl. https://kubiro.app/*) a webhely-korlátozásokhoz, az API-korlátozásokhoz pedig a „Google Drive API”-t.',
     keyInvalid: 'A Google szerint az API-kulcs érvénytelen. Ellenőrizd a GOOGLE_API_KEY változót, és fordítsd újra az oldalt.',
     apiDisabled: 'A Google Drive API nincs engedélyezve az API-kulcs projektjében. Engedélyezd a Google Cloud Console-ban.',
     quota: 'A Google kérés-kvótája ehhez a kulcshoz elfogyott. Próbáld később.',

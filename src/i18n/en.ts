@@ -40,6 +40,7 @@ export const en = {
     noKey: 'This build has no Google Drive key, so Drive links cannot be opened here. Use Dropbox/OneDrive, a direct link, or download the file and open it from your computer.',
     notPublic: 'The file could not be read. Check that it is shared as "Anyone with the link" and that the link is complete.',
     keyReferrer: 'Google rejected the API key for this website: its HTTP referrer restriction does not allow this address. Add https://<your site>/* to the key\'s allowed referrers.',
+    keyDenied: 'Google refused the request itself, not the file: the API key\'s restrictions do not allow this site or the Drive API. In Google Cloud Console, open the key and add this site\'s address (for example https://kubiro.app/*) under website restrictions and "Google Drive API" under API restrictions.',
     keyInvalid: 'Google says the API key is not valid. Check the GOOGLE_API_KEY variable and rebuild the site.',
     apiDisabled: 'The Google Drive API is not enabled for the project of this API key. Enable it in Google Cloud Console.',
     quota: 'Google\'s request quota for this key is used up. Try again later.',
