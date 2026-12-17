@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.75.6] - 2026-12-17
+
+### Changed
+- The split smoke test measures the Top view's frame after a reload, not its canvas. The log from 1.75.5 showed the saved ratio comes back right on GitHub's runner, but the canvas was not there yet when the test measured it: an extra view only makes its canvas once the main view is up. The test now waits up to 30 s for that canvas separately.
+
 ## [1.75.5] - 2026-12-17
 
 ### Changed
