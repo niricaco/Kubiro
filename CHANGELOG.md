@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.73.4] - 2026-12-17
+
+### Fixed
+- Drop overlay in Safari: it no longer flickers off and on while files are dragged over the app (Safari reports no related element when the pointer moves between elements; leaving the window is now told by the pointer position).
+- Split screen smoke test waits for the layout to settle after a reload (it failed now and then).
+
 ## [1.73.3] - 2026-12-17
 
 ### Fixed

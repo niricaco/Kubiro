@@ -148,9 +148,10 @@ test("split screen: a click in the Top and Side views selects, the dividers resi
   // the sizes stay over a reload
   await page.reload();
   await expect(page.getByTestId("split-top")).toBeVisible({ timeout: 30_000 });
-  await page.waitForTimeout(800);
-  const topReload = await page.locator('[data-split-view="top"]').boundingBox();
-  expect(Math.abs(topReload!.width - topAfter!.width)).toBeLessThan(40);
+  // (the side panel restores its width after the views come up: wait for the layout to settle)
+  await expect
+    .poll(async () => Math.abs((await page.locator('[data-split-view="top"]').boundingBox())!.width - topAfter!.width), { timeout: 8_000 })
+    .toBeLessThan(40);
 });
 
 test("split screen: measuring works from the Top view, its line is drawn there, and the low-resolution option halves the pixels", async ({ page }) => {

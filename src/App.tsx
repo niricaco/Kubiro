@@ -2436,7 +2436,10 @@ export default function App() {
         dragIdleTimer.current = window.setTimeout(() => setIsDraggingFiles(false), 1200);
       }}
       onDragLeave={(e) => {
-        if (e.currentTarget === e.target || e.relatedTarget === null) setIsDraggingFiles(false);
+        // left the window: Safari gives no relatedTarget even between elements inside the page, so the pointer
+        // position decides (otherwise the overlay would flicker off and on over every child element)
+        const out = e.clientX <= 0 || e.clientY <= 0 || e.clientX >= window.innerWidth || e.clientY >= window.innerHeight;
+        if (e.currentTarget === e.target || (e.relatedTarget === null && out)) setIsDraggingFiles(false);
       }}
       onDragEnd={() => setIsDraggingFiles(false)}
       onDrop={(e) => {
