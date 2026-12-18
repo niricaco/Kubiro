@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.77.2] - 2026-12-18
+
+### Fixed
+- In a narrow Files panel, the metadata line of a model card (format, element count, size) no longer leaves a dot at the end of a wrapped line. Each value wraps as a whole onto its own line, without separators.
+
 ## [1.77.1] - 2026-12-17
 
 ### Fixed

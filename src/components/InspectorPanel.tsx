@@ -651,9 +651,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                             {m.georef.rotation ? ` · ${((m.georef.rotation * 180) / Math.PI).toFixed(2)}°` : ''}
                           </div>
                         )}
-                        <div className="text-[11px] text-slate-400 font-mono tabular-nums mt-0.5">
-                          {/* each value stays on one line with its unit (non-breaking spaces); the line breaks only at the dots */}
-                          {m.schema} · {m.elementCount.toLocaleString()}{'\u00a0'}{m.pointCloud ? (lang === 'hu' ? 'pont' : 'points') : lang === 'hu' ? 'elem' : 'elems'} · {(m.fileSize / 1024).toFixed(0)}{'\u00a0'}KB
+                        {/* each value is its own unit with no dot between: when the line wraps, no separator is left at the end of a line */}
+                        <div className="flex flex-wrap items-baseline gap-x-2.5 text-[11px] text-slate-400 font-mono tabular-nums mt-0.5" data-testid="file-meta">
+                          <span className="whitespace-nowrap">{m.schema}</span>
+                          <span className="whitespace-nowrap">
+                            {m.elementCount.toLocaleString()}{'\u00a0'}{m.pointCloud ? (lang === 'hu' ? 'pont' : 'points') : lang === 'hu' ? 'elem' : 'elems'}
+                          </span>
+                          <span className="whitespace-nowrap">{(m.fileSize / 1024).toFixed(0)}{'\u00a0'}KB</span>
                         </div>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
