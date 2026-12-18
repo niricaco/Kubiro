@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.82.0] - 2026-12-18
+
+### Added
+- Module API: `models.list()` gives each model's `originOffset` (viewer = file + originOffset), so a module can place data made from the file's own coordinates, e.g. a command-line run, where the model is shown.
+
 ## [1.81.0] - 2026-12-18
 
 ### Added
