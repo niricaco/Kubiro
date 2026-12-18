@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { listElements } from '../../src/extensions/host';
+import { listElements, modelInfo } from '../../src/extensions/host';
 import type { IfcElementRecord, LoadedIfcModel } from '../../src/types/bim';
 
 // models.elements / kubiro.elements: what a module sees of the building (type + box, no properties)
@@ -28,5 +28,14 @@ describe('listElements', () => {
     expect(listElements([hall], { box: { min: [11, 0, 0], max: [13, 9, 1] } }).map((e) => e.id)).toEqual(['m1:2', 'm1:3']);
     expect(listElements([hall, hidden], { modelId: 'm2', visibleOnly: false }).map((e) => e.id)).toEqual(['m2:1']);
     expect(listElements([hall], { limit: 1 })).toHaveLength(1);
+  });
+});
+
+describe('modelInfo', () => {
+  it("gives modules the viewer's origin offset (viewer = file + originOffset), so file coordinates can be placed", () => {
+    const m = { id: 'm1', fileName: 'hall.ifc', visible: true, elementCount: 3, storeys: [{ name: 'L0', elevation: 0, id: 1 }], originOffset: [-120, -0.5, 48] } as unknown as LoadedIfcModel;
+    expect(modelInfo(m)).toEqual({ id: 'm1', fileName: 'hall.ifc', visible: true, elementCount: 3, storeys: [{ name: 'L0', elevation: 0 }], originOffset: [-120, -0.5, 48] });
+    const { originOffset: _o, ...plain } = m as LoadedIfcModel & { originOffset?: unknown };
+    expect(modelInfo(plain as LoadedIfcModel)).not.toHaveProperty('originOffset');
   });
 });

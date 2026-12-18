@@ -67,6 +67,11 @@ export interface ModelInfo {
   elementCount: number;
   box: { min: Vec3; max: Vec3 } | null;
   storeys: { name: string; elevation: number }[];
+  /**
+   * Translation the viewer applied to the file's coordinates: viewer = file + originOffset (Y up). Lets a module place
+   * data made from the file's own coordinates (e.g. by a command-line run) in the viewer, and the other way round.
+   */
+  originOffset?: Vec3;
 }
 
 export interface CameraInfo {

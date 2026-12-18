@@ -2493,6 +2493,8 @@ test("a module installed from a file gets a panel, picks on the model and surviv
   expect(res.ping).toEqual({ pong: 7, models: 1 });
   expect(res.names).toContain("kubiro.pick");
   expect((res.models as { fileName: string }[])[0]!.fileName).toBe("red-box.glb");
+  // where the viewer put the file's coordinates: viewer = file + originOffset
+  expect((res.models as { originOffset?: number[] }[])[0]!.originOffset).toHaveLength(3);
   await page.reload();
   await expect(page.getByTestId("module-panel-p")).toBeVisible({ timeout: 20_000 });
   // ?safe starts without installed modules

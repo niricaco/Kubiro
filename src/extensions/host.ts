@@ -71,6 +71,18 @@ export function elementInfo(el: IfcElementRecord): ElementInfo {
 }
 
 /** `models.elements`: elements of the open models (visible ones by default) with type and box, filtered. */
+/** A model as modules see it (the box is added by the host from the viewer). */
+export function modelInfo(m: Pick<LoadedIfcModel, 'id' | 'fileName' | 'visible' | 'elementCount' | 'storeys' | 'originOffset'>): Omit<ModelInfo, 'box'> {
+  return {
+    id: m.id,
+    fileName: m.fileName,
+    visible: m.visible,
+    elementCount: m.elementCount,
+    storeys: m.storeys.map((s) => ({ name: s.name, elevation: s.elevation })),
+    ...(m.originOffset ? { originOffset: [m.originOffset[0], m.originOffset[1], m.originOffset[2]] as Vec3 } : {}),
+  };
+}
+
 export function listElements(models: LoadedIfcModel[], q: ElementQuery = {}): ElementSummary[] {
   const types = q.types?.length ? new Set(q.types.map((t) => t.toLowerCase())) : null;
   const limit = q.limit && q.limit > 0 ? q.limit : 20000;
@@ -137,7 +149,7 @@ export class ExtensionManager {
   private registerCoreCommands() {
     const core = this.hostFor('kubiro', []);
     const add = (spec: CommandSpec) => this.commands.set(spec.name, spec);
-    add({ name: 'kubiro.models', description: 'List the open models (id, file name, visibility, element count, box, levels).', run: () => core.models.list() });
+    add({ name: 'kubiro.models', description: 'List the open models (id, file name, visibility, element count, box, levels, originOffset: viewer = file + originOffset).', run: () => core.models.list() });
     add({
       name: 'kubiro.elements',
       description: 'Elements of the open models without properties: id, modelId, type (IFC class, layer...), name, storey, box. Filter by modelId, types, box {min,max}; limit (default 20000).',
@@ -475,15 +487,7 @@ export class ExtensionManager {
       three: THREE,
       viewport,
       models: {
-        list: (): ModelInfo[] =>
-          d.models().map((m) => ({
-            id: m.id,
-            fileName: m.fileName,
-            visible: m.visible,
-            elementCount: m.elementCount,
-            box: box(m.worldBox),
-            storeys: m.storeys.map((s) => ({ name: s.name, elevation: s.elevation })),
-          })),
+        list: (): ModelInfo[] => d.models().map((m) => ({ ...modelInfo(m), box: box(m.worldBox) })),
         element: (id) => {
           const [modelId, rest] = [id.slice(0, id.lastIndexOf(':')), id.slice(id.lastIndexOf(':') + 1)];
           const m = d.models().find((x) => x.id === modelId);
