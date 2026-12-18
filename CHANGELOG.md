@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.80.5] - 2026-12-18
+
+### Added
+- Tests: a performance smoke test (`tests/e2e/perf.spec.ts`) opens a synthetic 30,000-box model (360,000 triangles) and checks the time to list it and the longest page stall against generous budgets.
+
 ## [1.80.4] - 2026-12-18
 
 ### Fixed
