@@ -148,6 +148,8 @@ Letöltés: `kubiro-cli-<verzió>.zip` a [legutóbbi kiadásból](https://github
 | `M` | **3D Mérés** eszköz be/ki (`Esc` megszakítja az aktuális mérést) |
 | `F` | Teljes modell kamera-illesztése |
 | `H` | Alsó eszköztár elrejtése / megjelenítése (teljes képernyős nézet) |
+| `1` `2` `3` `4` | Szabványos nézetek: 3D, Felül, Elöl, Jobbról |
+| `Ctrl` / `⌘` + `O` | Modellek megnyitása |
 
 ---
 

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [1.80.1] - 2026-12-18
+
+### Fixed
+- Accessibility: the icon buttons of a model card (show only this model, zoom to model), the opacity slider and the walk speed slider now have names for screen readers and voice control; a test checks that every visible control in every side panel tab has a name.
+
+### Changed
+- README (EN/HU) and the install guide list the new desktop shortcuts and "Open with Kubiro".
+
 ## [1.80.0] - 2026-12-18
 
 ### Added

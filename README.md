@@ -146,6 +146,8 @@ Download `kubiro-cli-<version>.zip` from the [latest release](https://github.com
 | `M` | **3D Measure** on/off (`Esc` cancels the current measurement) |
 | `F` | Zoom to fit the whole model |
 | `H` | Hide / show the bottom toolbar (full-screen view) |
+| `1` `2` `3` `4` | Standard views: 3D, Top, Front, Right |
+| `Ctrl` / `⌘` + `O` | Open models |
 
 ---
 

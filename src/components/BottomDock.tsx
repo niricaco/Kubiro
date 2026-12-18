@@ -380,6 +380,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               <span className="text-[11px] text-slate-400 whitespace-nowrap hidden @[1080px]:inline">{t.viewport.speed}</span>
               <input
                 type="range"
+                aria-label={t.viewport.speed}
                 min={0.5}
                 max={150}
                 step={0.5}

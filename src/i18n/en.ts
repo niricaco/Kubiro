@@ -287,6 +287,7 @@ export const en = {
     flat: 'Flatten to 2D',
     flatHint: 'Show this model as a flat plan: heights are squashed, positions in plan stay the same',
     zoomToModel: 'Zoom to model',
+    showOnlyModel: 'Show only this model (again: show all)',
     downloadModel: 'Download file',
     georef: 'Georeference',
     removeModel: 'Remove model',

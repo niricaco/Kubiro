@@ -134,3 +134,30 @@ test("desktop header tabs open the side panel tab at 1600 px and are hidden at 1
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(nav).toBeHidden();
 });
+
+// Accessibility basics: every visible button, field and slider has a name a screen reader (or a voice-control user) can use.
+test("every visible control has an accessible name, in each side panel tab", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/");
+  await page.setInputFiles("input[type=file] >> nth=0", "tests/fixtures/storeys.ifc");
+  await expect(page.getByText("storeys.ifc").first()).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(1500);
+  const unnamed = () =>
+    page.evaluate(() => {
+      const out: string[] = [];
+      for (const el of document.querySelectorAll("button,[role=button],input:not([type=hidden]),select,textarea,a[href]")) {
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) continue;
+        const labelFor = el.id ? document.querySelector(`label[for="${el.id}"]`)?.textContent : "";
+        const name = (el.getAttribute("aria-label") || el.getAttribute("title") || el.textContent || labelFor || el.closest("label")?.textContent || el.getAttribute("placeholder") || "").trim();
+        if (!name) out.push(`${el.tagName} ${el.getAttribute("data-testid") ?? ""} ${el.outerHTML.slice(0, 100)}`);
+      }
+      return out;
+    });
+  expect(await unnamed(), "files tab").toEqual([]);
+  for (const tab of [/^Layers/, /^Search/, /^Tree/, /^Views/, /^Issues/, /^Clash/, /^Measure/]) {
+    await page.getByRole("complementary").getByRole("button", { name: tab }).first().click();
+    await page.waitForTimeout(300);
+    expect(await unnamed(), `tab ${tab}`).toEqual([]);
+  }
+});

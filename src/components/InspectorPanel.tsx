@@ -675,12 +675,16 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                         </button>
                         <button
                           onClick={() => onSoloModel(m.id)}
+                          title={t.inspector.showOnlyModel}
+                          aria-label={t.inspector.showOnlyModel}
                           className="p-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-white/[0.05] transition-colors"
                         >
                           <Focus className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => onFocusModel(m)}
+                          title={t.inspector.zoomToModel}
+                          aria-label={t.inspector.zoomToModel}
                           className="p-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-white/[0.05] transition-colors"
                         >
                           <Crosshair className="w-3.5 h-3.5" />
@@ -731,6 +735,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                       <div className="flex items-center gap-2 flex-1 min-w-0">
                         <input autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
                           type="range"
+                          aria-label={t.inspector.opacity.replace(/:$/, '')}
                           min={0.1}
                           max={1}
                           step={0.05}

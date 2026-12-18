@@ -39,6 +39,10 @@ Download from the **[latest release](https://github.com/niricaco/Kubiro/releases
 | `Kubiro-*-linux-x86_64.AppImage` | Any Linux distribution: `chmod +x Kubiro-*.AppImage && ./Kubiro-*.AppImage`. Updates itself. |
 | `Kubiro-*-linux-amd64.deb` | Debian / Ubuntu: `sudo apt install ./Kubiro-*.deb`. |
 
+The desktop app is also registered for the model formats (IFC, glTF/GLB, OBJ, STL, DWG/DXF, STEP and the other formats Kubiro
+opens; not PDF): double-click a model or use "Open with" to load it in the running Kubiro window. The window remembers
+its size and position.
+
 ### First start: security warnings
 
 The desktop builds are not code-signed yet, so the operating system warns before the first start.

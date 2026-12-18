@@ -287,6 +287,7 @@ export const hu = {
     flat: 'Lapítás 2D-re',
     flatHint: 'A modell síkrajzként látszik: a magasságok összelapulnak, a vízszintes helyzetek nem változnak',
     zoomToModel: 'Ugrás a modellre',
+    showOnlyModel: 'Csak ez a modell látszik (újra: mind látszik)',
     downloadModel: 'Fájl letöltése',
     georef: 'Georeferencia',
     removeModel: 'Modell törlése',
