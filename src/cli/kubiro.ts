@@ -48,6 +48,7 @@ Options:
       --file <text>         Filter: file name (substring)
   -q, --query <query>       Filter: property search, e.g. 'FireRating=REI60 "load bearing"'
       --limit <n>           Max rows for list (default 200) and clash results shown
+      --bounds              list: add each element's box (model coordinates, metres, Z-up) to --json
       --by <key>            count: category (default), level, file, category+level
       --ref <ref>           props: element reference
       --tolerance <mm>      clash: ignore penetrations below this (default 0)
@@ -76,6 +77,7 @@ const { values: opt, positionals } = parseArgs({
   options: {
     out: { type: 'string', short: 'o' },
     json: { type: 'boolean' },
+    bounds: { type: 'boolean' },
     lang: { type: 'string', short: 'l' },
     recursive: { type: 'boolean', short: 'r' },
     category: { type: 'string', short: 'c' },
@@ -196,7 +198,7 @@ async function cmdInfo(inputs: string[]) {
 }
 
 async function cmdList(inputs: string[]) {
-  const r = listElements(await load(inputs), filterFromOptions(), num(opt.limit, 'limit', 200));
+  const r = listElements(await load(inputs), filterFromOptions(), num(opt.limit, 'limit', 200), opt.bounds === true);
   if (opt.json) return write(json(r), opt.out);
   return write(
     `${table(r.elements.map((e) => [e.ref, e.category, e.name, e.level, e.globalId]), ['Ref', 'Category', 'Name', 'Level', 'GlobalId'])}\n${r.elements.length} of ${r.total} elements`,

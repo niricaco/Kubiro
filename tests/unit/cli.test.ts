@@ -39,6 +39,11 @@ describe('CLI model queries', () => {
     expect(l.total).toBe(1);
     expect(l.elements[0]).toMatchObject({ ref: 'storeys.ifc#' + l.elements[0].id, name: 'Wall B' });
     expect(listElements(models, {}, 2).elements).toHaveLength(2);
+    // --bounds: each row gets its box (model coordinates, Z up), so scripts can read where things are
+    const b = listElements(models, {}, 1, true).elements[0]!;
+    expect(b.bounds).toBeTruthy();
+    expect(b.bounds!.max[2]).toBeGreaterThanOrEqual(b.bounds!.min[2]);
+    expect(listElements(models, {}, 1).elements[0]).not.toHaveProperty('bounds');
   });
 
   it('finds elements by GlobalId and by file#id', () => {

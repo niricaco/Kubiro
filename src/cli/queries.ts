@@ -122,9 +122,13 @@ const rowOf = (model: LoadedIfcModel, el: IfcElementRecord): ElementRow => ({
   globalId: el.globalId,
 });
 
-export function listElements(models: LoadedIfcModel[], f: ElementFilter, limit = 200): { total: number; elements: ElementRow[] } {
+/** bounds: add each element's box (model coordinates, metres, Z-up), e.g. for scripts that read a building's layout. */
+export function listElements(models: LoadedIfcModel[], f: ElementFilter, limit = 200, bounds = false): { total: number; elements: (ElementRow & { bounds?: ReturnType<typeof boxInfo> })[] } {
   const all = filterElements(models, f);
-  return { total: all.length, elements: all.slice(0, Math.max(0, limit)).map(({ model, el }) => rowOf(model, el)) };
+  return {
+    total: all.length,
+    elements: all.slice(0, Math.max(0, limit)).map(({ model, el }) => (bounds ? { ...rowOf(model, el), bounds: boxInfo(model, el.worldBox) } : rowOf(model, el))),
+  };
 }
 
 export type CountBy = 'category' | 'level' | 'file' | 'category+level';
