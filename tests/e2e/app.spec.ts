@@ -2816,3 +2816,38 @@ test("the drop overlay appears for files being dragged and goes away by itself w
   // no more dragover events (drag cancelled): the overlay leaves on its own
   await expect(page.getByText(/Drop BIM or 3D files/)).toHaveCount(0, { timeout: 4000 });
 });
+
+test("full screen: pressing Shift+F again quickly is not undone by the browser's late full screen report", async ({ page }) => {
+  // a browser reports leaving full screen a moment after it was asked to; here that report arrives 400 ms late
+  await page.addInitScript(() => {
+    let fsEl: Element | null = null;
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => fsEl });
+    const changed = () => document.dispatchEvent(new Event("fullscreenchange"));
+    Element.prototype.requestFullscreen = function () {
+      setTimeout(() => {
+        fsEl = this;
+        changed();
+      }, 50);
+      return Promise.resolve();
+    };
+    document.exitFullscreen = () => {
+      setTimeout(() => {
+        fsEl = null;
+        changed();
+      }, 400);
+      return Promise.resolve();
+    };
+  });
+  await page.goto("/");
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file] >> nth=0", "tests/fixtures/storeys.ifc");
+  await expect(page.getByText("storeys.ifc").first()).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press("Shift+F"); // on
+  await page.waitForTimeout(200);
+  await page.keyboard.press("Shift+F"); // off: the browser will report that in 400 ms
+  await page.waitForTimeout(100);
+  await page.keyboard.press("Shift+F"); // on again before the report arrives
+  await page.waitForTimeout(1500); // the late report has come by now and must not have switched full screen off
+  await expect(page.locator("header")).toHaveCount(0);
+  await expect(page.getByTestId("zen-exit")).toBeVisible();
+});

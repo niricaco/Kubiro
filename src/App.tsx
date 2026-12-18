@@ -1341,7 +1341,11 @@ export default function App() {
   const splitRowsRef = useRef(splitRows);
   splitRowsRef.current = splitRows;
   const [refitSeq, setRefitSeq] = useState(0);
+  // the browser reports every full screen change a moment after we asked for it: a late report of an earlier change
+  // must not undo the toggle that came after it (pressing Shift+F again quickly)
+  const lastZenToggleRef = useRef(0);
   const toggleZen = useCallback((on?: boolean) => {
+    lastZenToggleRef.current = performance.now();
     setZen((z) => {
       const next = on ?? !z;
       try {
@@ -1363,7 +1367,7 @@ export default function App() {
     };
     // the browser's own Esc leaves full screen: follow it
     const onFs = () => {
-      if (!document.fullscreenElement) setZen(false);
+      if (!document.fullscreenElement && performance.now() - lastZenToggleRef.current > 700) setZen(false);
     };
     window.addEventListener('keydown', onKey);
     document.addEventListener('fullscreenchange', onFs);

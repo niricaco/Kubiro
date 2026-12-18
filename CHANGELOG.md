@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.80.2] - 2026-12-18
+
+### Fixed
+- Full screen (Shift+F / the header button): pressing it again quickly could be undone by the browser's late "left full screen" report of the earlier change, so the header came back by itself. Reports that arrive within 0.7 s of a toggle are ignored. A test delays that report by 400 ms and fails without the fix.
+
 ## [1.80.1] - 2026-12-18
 
 ### Fixed
