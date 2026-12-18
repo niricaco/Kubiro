@@ -2530,10 +2530,11 @@ export default function App() {
       />
 
       {/* Top Bar (3-zone contract) */}
-      {!zen && <header className="h-12 px-5 bg-[#11151D] border-b border-white/[0.08] flex items-center gap-4 lg:gap-8 shrink-0 z-30">
+      {!zen && <header className="h-12 px-5 bg-[#11151D] border-b border-white/[0.08] flex items-center gap-4 lg:gap-8 shrink-0 z-30 max-sm:px-3 max-sm:gap-2">
         {/* Zone 1: Brand Title */}
         <a
           href="#viewport"
+          aria-label={t.appName}
           onClick={(e) => {
             e.preventDefault();
             issueCameraCommand({ type: 'iso' });
@@ -2541,7 +2542,7 @@ export default function App() {
           className="flex items-center gap-2 whitespace-nowrap shrink-0"
         >
           <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" aria-hidden="true" className="w-7 h-7 shrink-0" />
-          <span className="flex flex-col items-start leading-tight text-base font-bold tracking-tight text-white">
+          <span className="max-sm:hidden flex flex-col items-start leading-tight text-base font-bold tracking-tight text-white">
             {t.appName}
             <span className="text-[10px] font-normal tracking-normal text-slate-500" title={buildLabel}>
               {buildLabel}
@@ -2714,7 +2715,7 @@ export default function App() {
           </button>
         </div>
         {/* never scrolled away: the main action, and the account menu (its drop-down would be clipped inside a scrolling row) */}
-        <div className="flex items-center gap-2 shrink-0 -ml-2 lg:-ml-6">
+        <div className="flex items-center gap-2 shrink-0 -ml-2 lg:-ml-6 max-sm:ml-0">
           <button
             onClick={() => toggleZen()}
             className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-xs font-semibold text-slate-200 transition-colors shrink-0"

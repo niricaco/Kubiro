@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.80.9] - 2026-12-18
+
+### Fixed
+- Phone header: the right-hand buttons ran off screen and squeezed the scrolling button row (including Modules) to zero width. On phones the app name is hidden (the logo stays), spacing is tighter, and every header button can be tapped.
+
 ## [1.80.8] - 2026-12-18
 
 ### Fixed

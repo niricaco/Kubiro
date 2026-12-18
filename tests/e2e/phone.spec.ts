@@ -112,3 +112,29 @@ test("phone: while the panel covers the screen nothing floats on top of it and i
   });
   expect(dockTop).toBe(true);
 });
+
+// Real touches hit whatever is on top: no header button may sit under another element.
+test("phone: header buttons are not covered by the logo or the full-screen button", async ({ page }) => {
+  const bar = page.getByTestId("header-actions");
+  await expect(bar).toBeVisible();
+  await page.keyboard.press("Escape"); // a start-up dialog would cover the header
+  await expect(page.locator("div.fixed.inset-0.z-50")).toHaveCount(0);
+  const covered = await page.evaluate(() => {
+    const barEl = document.querySelector('[data-testid="header-actions"]')!;
+    const bb = barEl.getBoundingClientRect();
+    const out: string[] = [];
+    for (const btn of Array.from(barEl.querySelectorAll("button"))) {
+      const r = btn.getBoundingClientRect();
+      const x = Math.min(Math.max(r.left + r.width / 2, bb.left + 1), bb.right - 1);
+      if (x < r.left || x > r.right) continue; // scrolled out of view
+      const hit = document.elementFromPoint(x, r.top + r.height / 2);
+      if (hit && !btn.contains(hit)) out.push(`${btn.getAttribute("data-testid") ?? btn.getAttribute("aria-label")} covered by ${hit.tagName}`);
+    }
+    return out;
+  });
+  expect(covered).toEqual([]);
+  // and the visible part of the Modules button really opens the Modules panel
+  await bar.evaluate((el) => el.scrollTo({ left: 99999 }));
+  await page.getByTestId("nav-modules").click({ timeout: 5000 });
+  await expect(page.getByRole("dialog").first()).toBeVisible();
+});
