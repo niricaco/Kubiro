@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## [1.79.0] - 2026-12-18
+
+### Added
+- CLI: a mistyped command names the closest real one ("did you mean info?"). MCP: protocol tests for every tool with empty and wrong arguments, malformed requests and ping.
+- Tests: desktop window sizes (small laptop, full HD, big monitor) and header checks at common widths.
+
+### Fixed
+- Desktop header at the common 1280 px laptop width no longer shows half a button ("Do", "Me"): the header tabs appear from 1440 px up and the Install label from 1440 px, where they fit.
+
 ## [1.78.1] - 2026-12-18
 
 ### Changed

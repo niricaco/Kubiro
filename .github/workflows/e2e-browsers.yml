@@ -1,7 +1,7 @@
 name: End-to-end tests (Firefox and Safari engines)
 
 # The same core flows as the main suite, in Firefox and WebKit (Safari's engine). Chromium stays the gate;
-# these runs report engine-specific problems (they do not block a release yet, while the first results come in).
+# a failure shows as a red job, but no release waits for it yet (it is not part of the release gate).
 on:
   workflow_dispatch:
   push:
@@ -15,7 +15,6 @@ concurrency:
 jobs:
   e2e-engine:
     runs-on: ubuntu-latest
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:

@@ -1,11 +1,59 @@
-const { app, BrowserWindow, shell, dialog, net } = require('electron');
+const { app, BrowserWindow, shell, dialog, net, ipcMain } = require('electron');
 const path = require('path');
+const fs = require('fs');
 const { setupUpdates } = require('./updates.cjs');
+const { filesFromArgv, OPEN_EXTENSIONS } = require('./openFiles.cjs');
 
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
 
 // The bundled main file lives in build/electron/, the sources in electron/.
 const ROOT = path.join(__dirname, '..', '..');
+
+// Files the OS asked us to open (double-click on a model, "Open with", drag onto the icon). They wait here until the
+// app window has started listening, then go to it as { name, data }.
+let pendingFiles = [];
+let rendererReady = false;
+let mainWindow = null;
+
+async function deliverFiles(paths) {
+  const files = [];
+  for (const p of paths) {
+    try {
+      files.push({ name: path.basename(p), data: new Uint8Array(await fs.promises.readFile(p)) });
+    } catch (err) {
+      console.warn('[open-file] could not read', p, err && err.message);
+    }
+  }
+  if (files.length && mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('open-files', files);
+}
+
+function openPaths(paths) {
+  if (paths.length === 0) return;
+  if (rendererReady) void deliverFiles(paths);
+  else pendingFiles.push(...paths);
+}
+
+// one running Kubiro: a second start (e.g. another double-click) hands its files to the first
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) app.quit();
+app.on('second-instance', (_event, argv) => {
+  if (mainWindow) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+  }
+  openPaths(filesFromArgv(argv.slice(1)));
+});
+// macOS delivers files through this event, also before the app is ready
+app.on('open-file', (event, filePath) => {
+  event.preventDefault();
+  if (OPEN_EXTENSIONS.includes(path.extname(filePath).slice(1).toLowerCase())) openPaths([filePath]);
+});
+ipcMain.on('renderer-ready', () => {
+  rendererReady = true;
+  const paths = pendingFiles;
+  pendingFiles = [];
+  void deliverFiles(paths);
+});
 
 function createWindow() {
   const isDev = process.env.ELECTRON_DEV === '1';
@@ -23,6 +71,7 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      preload: path.join(__dirname, 'preload.cjs'),
     },
   });
 
@@ -36,10 +85,19 @@ function createWindow() {
   } else {
     win.loadFile(path.join(ROOT, 'dist', 'index.html'));
   }
+  mainWindow = win;
+  win.on('closed', () => {
+    if (mainWindow === win) {
+      mainWindow = null;
+      rendererReady = false;
+    }
+  });
   return win;
 }
 
 app.whenReady().then(() => {
+  if (!gotLock) return;
+  pendingFiles.push(...filesFromArgv(process.argv.slice(1)));
   const win = createWindow();
   if (app.isPackaged) setupUpdates({ app, dialog, shell, net, getWindow: () => BrowserWindow.getAllWindows()[0] || win });
 

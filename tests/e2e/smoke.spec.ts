@@ -204,7 +204,7 @@ test("split screen: measuring works from the Top view, its line is drawn there, 
     await page.mouse.click(x, y);
     await page.waitForTimeout(250);
   }
-  await page.getByRole("button", { name: "Measurements", exact: true }).click();
+  await page.getByRole("complementary").getByRole("button", { name: /^Measure( \d+)?$/ }).click();
   await expect(page.getByText(/\d+\.\d{3} m|\d+ mm|\d+\.\d cm/).first()).toBeVisible();
   await page.waitForTimeout(600);
   expect(await distinctColours(page, '[data-split-view="top"]'), "the measurement adds its colours to the Top view").toBeGreaterThanOrEqual(before);

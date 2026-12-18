@@ -1256,6 +1256,16 @@ export default function App() {
   );
   handleFilesSelectedRef.current = handleFilesSelected;
 
+  // Desktop app: files the operating system asks Kubiro to open ("Open with", a double-click, a drag onto the icon)
+  useEffect(() => {
+    const bridge = (window as unknown as { kubiroDesktop?: { onOpenFiles?: (cb: (f: { name: string; data: Uint8Array }[]) => void) => () => void } }).kubiroDesktop;
+    if (!bridge?.onOpenFiles) return;
+    return bridge.onOpenFiles((files) => {
+      const list = files.map((f) => new File([f.data as BlobPart], f.name));
+      if (list.length > 0) void handleFilesSelectedRef.current(list);
+    });
+  }, []);
+
   // id of the active module workspace: while one is active the module owns the single-letter shortcuts
   const activeWorkspaceRef = useRef<string | null>(null);
   // Full-screen / distraction-free: the browser goes full screen where allowed, the header and the left panel go away
@@ -2523,7 +2533,7 @@ export default function App() {
         {/* Zone 2: Clean Single-Line Nav Links */}
         {/* the side panel's own tabs, repeated here on wide screens only (below 1280 px they would push the buttons on the
             right off screen); it shrinks and scrolls sideways rather than overflow */}
-        <nav className="hidden xl:flex mx-auto min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden items-center gap-3 lg:gap-6 text-xs font-medium text-slate-300">
+        <nav className="hidden min-[1440px]:flex mx-auto min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden items-center gap-3 lg:gap-4 min-[1600px]:gap-6 text-xs font-medium text-slate-300">
           <button
             onClick={() => openInspectorTab('models')}
             className={`hover:text-white transition-colors whitespace-nowrap shrink-0 ${

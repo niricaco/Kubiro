@@ -1,0 +1,86 @@
+import { expect, test } from "@playwright/test";
+
+// Desktop window sizes: a small laptop, full HD and a big monitor. The same layout rules must hold in each:
+// nothing overflows the window, the 3D view fills the space beside the panel, and a click still selects.
+for (const [name, width, height] of [["small laptop", 1024, 600], ["full HD", 1920, 1080], ["big monitor", 2560, 1300]] as const) {
+  test(`desktop ${name} (${width}x${height}): nothing overflows, the 3D view fills its area and clicking selects`, async ({ page }) => {
+    page.on("pageerror", (e) => {
+      throw new Error("page error: " + e.message);
+    });
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    await page.setInputFiles("input[type=file] >> nth=0", "tests/fixtures/red-box.glb");
+    await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
+    await page.waitForTimeout(1500);
+    const m = await page.evaluate(() => {
+      const d = document.documentElement;
+      const c = document.querySelector("main canvas") as HTMLCanvasElement;
+      const r = c.getBoundingClientRect();
+      const dock = document.querySelector('[data-testid="main-dock"]') as HTMLElement | null;
+      const dr = dock?.getBoundingClientRect();
+      return {
+        overflowX: d.scrollWidth > window.innerWidth,
+        overflowY: d.scrollHeight > window.innerHeight,
+        canvas: { x: r.x, y: r.y, w: r.width, h: r.height, right: r.right, bottom: r.bottom },
+        dockInside: !!dr && dr.bottom <= window.innerHeight + 1 && dr.top >= 0,
+        iw: window.innerWidth,
+        ih: window.innerHeight,
+      };
+    });
+    expect(m.overflowX, "no sideways scrolling").toBe(false);
+    expect(m.overflowY, "no vertical scrolling").toBe(false);
+    expect(m.canvas.right, "the 3D view ends at the window edge").toBeLessThanOrEqual(m.iw + 1);
+    expect(m.canvas.bottom, "the 3D view ends at the window edge").toBeLessThanOrEqual(m.ih + 1);
+    expect(m.canvas.w, "the 3D view is wide").toBeGreaterThan(m.iw * 0.4);
+    expect(m.canvas.h, "the 3D view is tall").toBeGreaterThan(m.ih * 0.5);
+    expect(m.dockInside, "the toolbar is inside the window").toBe(true);
+    const b = (await page.locator("main canvas").first().boundingBox())!;
+    await page.mouse.click(b.x + b.width * 0.5, b.y + b.height * 0.5);
+    await expect(page.getByText("RedBox").first()).toBeVisible({ timeout: 5_000 });
+    // the canvas has a real drawing buffer of its own size (no blurry stretched picture)
+    const buf = await page.evaluate(() => {
+      const c = document.querySelector("main canvas") as HTMLCanvasElement;
+      return { bw: c.width, cw: c.clientWidth, dpr: window.devicePixelRatio };
+    });
+    expect(Math.abs(buf.bw - buf.cw * buf.dpr)).toBeLessThanOrEqual(Math.max(2, buf.dpr * 2));
+  });
+}
+
+// A header that does not fit used to show half a button ("Do", "Me") at the common 1280 px laptop width.
+for (const width of [1100, 1280, 1366, 1440, 1536, 1920]) {
+  test(`desktop header at ${width} px shows whole buttons only (nothing is cut off)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/");
+    await expect(page.locator("header")).toBeVisible();
+    const cut = await page.evaluate(() =>
+      [...document.querySelectorAll("header *")]
+        .filter((el) => {
+          const s = getComputedStyle(el);
+          return (s.overflowX === "auto" || s.overflowX === "hidden" || s.overflowX === "scroll") && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1;
+        })
+        .map((el) => `${el.tagName}.${String(el.className).slice(0, 40)} ${el.scrollWidth}>${el.clientWidth}`),
+    );
+    expect(cut, "header parts that are wider than the space they got").toEqual([]);
+  });
+}
+
+// Desktop app: a file the operating system hands over ("Open with Kubiro", a double-click on a model) opens like a
+// dropped file. The Electron bridge is faked here; the real one is electron/preload.cjs.
+test("desktop app: a file handed over by the operating system opens, also when it arrives before the app is ready", async ({ page }) => {
+  await page.addInitScript(() => {
+    const bytes = Uint8Array.from(atob("Z2xURgIAAAA="), (c) => c.charCodeAt(0)); // not a valid model: only the hand-over is tested
+    (window as unknown as { __handed: number }).__handed = 0;
+    (window as unknown as { kubiroDesktop: unknown }).kubiroDesktop = {
+      platform: "test",
+      onOpenFiles(cb: (f: { name: string; data: Uint8Array }[]) => void) {
+        (window as unknown as { __handed: number }).__handed++;
+        setTimeout(() => cb([{ name: "handed-over.glb", data: bytes }]), 50); // the OS file waited for the listener
+        return () => undefined;
+      },
+    };
+  });
+  await page.goto("/");
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __handed: number }).__handed)).toBe(1);
+  // the file went through the normal opening path: it is listed (a broken one is reported by name instead of vanishing)
+  await expect(page.getByText("handed-over.glb").first()).toBeVisible({ timeout: 20_000 });
+});

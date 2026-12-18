@@ -24,7 +24,6 @@ jobs:
   smoke:
     name: Start-up (${{ matrix.label }})
     runs-on: ${{ matrix.os }}
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
@@ -38,9 +37,12 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - run: npm install --no-save electron@${{ env.ELECTRON_VERSION }}
+      - name: Install Electron (and this platform's native build tools)
+        shell: bash
+        run: npm install --no-save electron@${{ env.ELECTRON_VERSION }} $(node scripts/native-bindings.mjs)
       - run: npm run build:desktop
       - if: runner.os == 'Linux'
         run: xvfb-run -a node tests/desktop/smoke.mjs
       - if: runner.os != 'Linux'
+        shell: bash
         run: node tests/desktop/smoke.mjs

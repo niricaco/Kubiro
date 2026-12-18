@@ -107,4 +107,33 @@ describe('MCP server', () => {
     const unknown = (await handleMcpMessage({ jsonrpc: '2.0', id: 7, method: 'nope' }, tools, { version: 't' })) as { error: { code: number } };
     expect(unknown.error.code).toBe(-32601);
   });
+
+  it('answers every tool call with a well-formed result, even with empty or wrong arguments (K-15)', async () => {
+    await call(20, 'open_models', { paths: [fx('storeys.ifc')] });
+    const list = (await handleMcpMessage({ jsonrpc: '2.0', id: 21, method: 'tools/list' }, tools, { version: 't' })) as {
+      result: { tools: { name: string; description: string; inputSchema: { properties?: Record<string, unknown>; required?: string[] } }[] };
+    };
+    for (const tool of list.result.tools) {
+      expect(tool.description.length, `${tool.name} needs a description`).toBeGreaterThan(20);
+      for (const r of tool.inputSchema.required ?? []) expect(Object.keys(tool.inputSchema.properties ?? {}), `${tool.name}: required ${r} is declared`).toContain(r);
+      for (const args of [{}, { paths: 'not-an-array', ref: 5, limit: 'x', out_path: 7, path: null }]) {
+        const res = (await call(22, tool.name, args as Record<string, unknown>)) as { result?: { isError: boolean; content: { type: string; text: string }[] }; error?: unknown };
+        // a tool never crashes the server: it answers with a result (isError says whether it worked)
+        expect(res.result, `${tool.name} with ${JSON.stringify(args)}`).toBeDefined();
+        expect(typeof res.result!.isError).toBe('boolean');
+        expect(res.result!.content[0].type).toBe('text');
+        expect(res.result!.content[0].text.length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('rejects malformed requests with JSON-RPC errors and keeps ping working', async () => {
+    const noMethod = (await handleMcpMessage({ jsonrpc: '2.0', id: 30 }, tools, { version: 't' })) as { error: { code: number } };
+    expect(noMethod.error.code).toBe(-32600);
+    const unknownTool = (await handleMcpMessage({ jsonrpc: '2.0', id: 31, method: 'tools/call', params: { name: 'nope' } }, tools, { version: 't' })) as { error: { code: number } };
+    expect(unknownTool.error.code).toBe(-32602);
+    const nullArgs = (await handleMcpMessage({ jsonrpc: '2.0', id: 32, method: 'tools/call', params: { name: 'list_models', arguments: null } }, tools, { version: 't' })) as { result: { isError: boolean } };
+    expect(nullArgs.result.isError).toBe(false);
+    expect(await handleMcpMessage({ jsonrpc: '2.0', id: 33, method: 'ping' }, tools, { version: 't' })).toEqual({ jsonrpc: '2.0', id: 33, result: {} });
+  });
 });

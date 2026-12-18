@@ -13,6 +13,14 @@ files:
   - "!node_modules/**/*"
 asar: true
 
+# "Open with Kubiro" / double-click for the model formats (PDF is left out on purpose: Kubiro should not take over
+# PDF reading). The list equals electron/openFiles.cjs, which a unit test keeps in line with the formats the app opens.
+fileAssociations:
+  - ext: [ifc, gltf, glb, obj, stl, fbx, 3mf, dae, ply, 3ds, wrl, vrml, svg, las, laz, xyz, pts, pcd, skp, stp, step, igs, iges, brep, brp, dwg, dxf, rvt]
+    name: 3D model or drawing
+    description: 3D model or drawing
+    role: Viewer
+
 # Update metadata (latest.yml, latest-linux.yml) for the in-app updater; the release
 # itself is created by .github/workflows/build-desktop.yml.
 publish:

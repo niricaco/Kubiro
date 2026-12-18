@@ -118,7 +118,7 @@ test("measure tool records a measurement", async ({ page }) => {
     await page.mouse.click(x, y);
     await page.waitForTimeout(250);
   }
-  await page.getByRole("button", { name: "Measurements", exact: true }).click();
+  await page.getByRole("complementary").getByRole("button", { name: /^Measure( \d+)?$/ }).click();
   await expect(
     page.getByText(/\d+\.\d{3} m|\d+ mm|\d+\.\d cm/).first(),
   ).toBeVisible();
@@ -145,7 +145,7 @@ test("measure tool records an angle and an area", async ({ page }) => {
   await click(0.42, 0.5);
   await click(0.5, 0.45);
   await click(0.58, 0.52);
-  await page.getByRole("button", { name: "Measurements", exact: true }).click();
+  await page.getByRole("complementary").getByRole("button", { name: /^Measure( \d+)?$/ }).click();
   await expect(page.getByText(/M-1 · \d+\.\d°/)).toBeVisible();
   // area: four corners, Enter closes
   await main(page).getByRole("button", { name: "Measure", exact: true }).click();
@@ -801,7 +801,7 @@ test("diagnostics of a drawing can be copied without names or text", async ({
   page,
   context,
 }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => undefined); // WebKit has no such permissions
   await page.setInputFiles("input[type=file]", "tests/fixtures/annotated.dxf");
   await expect(page.getByText("annotated.dxf").first()).toBeVisible({
     timeout: 30_000,
@@ -1137,7 +1137,7 @@ test("removing the model also removes its measurements", async ({ page }) => {
     await page.mouse.click(b.x + b.width * fx, b.y + b.height * fy);
     await page.waitForTimeout(250);
   }
-  await page.getByRole("button", { name: "Measurements", exact: true }).click();
+  await page.getByRole("complementary").getByRole("button", { name: /^Measure( \d+)?$/ }).click();
   await expect(
     page.getByText(/\d+\.\d{3} m|\d+ mm|\d+\.\d cm/).first(),
   ).toBeVisible();
@@ -1146,7 +1146,7 @@ test("removing the model also removes its measurements", async ({ page }) => {
     .first()
     .click();
   await page.getByTitle("Remove model").first().click();
-  await page.getByRole("button", { name: "Measurements", exact: true }).click();
+  await page.getByRole("complementary").getByRole("button", { name: /^Measure( \d+)?$/ }).click();
   await expect(page.getByText(/\d+\.\d{3} m|\d+ mm|\d+\.\d cm/)).toHaveCount(0);
 });
 
@@ -1167,7 +1167,7 @@ test("a measurement leaves with its own file even when another file overlaps it"
   await expect(page.getByText("box.stl").first()).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: /^Files/ }).first().click();
   await page.getByTitle("Remove model").first().click(); // red-box.glb (first in the list)
-  await page.getByRole("button", { name: "Measurements", exact: true }).click();
+  await page.getByRole("complementary").getByRole("button", { name: /^Measure( \d+)?$/ }).click();
   await expect(page.getByText(/\d+\.\d{3} m|\d+ mm|\d+\.\d cm/)).toHaveCount(0);
 });
 
@@ -1330,9 +1330,9 @@ test("BCF: create an issue on a drawing, export, delete, import and jump back (s
     timeout: 30_000,
   });
   await fitView(page);
-  // select the outline's left edge
+  // select the outline's left edge: where exactly it falls depends on the engine's fit, so look along a window of x
   let selected = false;
-  for (const px of [378, 379, 380, 381, 382]) {
+  for (const px of Array.from({ length: 61 }, (_, i) => 360 + i)) {
     await page.mouse.click(...(await at(page, px, 400)));
     await page.waitForTimeout(100);
     if ((await page.getByText("Bounding Box").count()) > 0) {
@@ -1552,9 +1552,18 @@ test("IFC4 map conversion is shown, and the coordinate readout follows the curso
 test("shared view link: copy it, open it in a new tab, load the file and the view is applied", async ({
   browser,
 }) => {
-  const context = await browser.newContext({
-    viewport: { width: 1400, height: 800 },
-    permissions: ["clipboard-read", "clipboard-write"],
+  // WebKit knows no clipboard permissions, so the copy is caught in the page instead of read back from the system
+  const context = await browser.newContext({ viewport: { width: 1400, height: 800 } });
+  await context.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, "clipboard", {
+      configurable: true,
+      get: () => ({
+        writeText: async (t: string) => {
+          (window as unknown as { __copied: string }).__copied = t;
+        },
+        readText: async () => (window as unknown as { __copied?: string }).__copied ?? "",
+      }),
+    });
   });
   const page = await context.newPage();
   await page.goto("/");
@@ -1569,7 +1578,7 @@ test("shared view link: copy it, open it in a new tab, load the file and the vie
     .click();
   await page.getByTestId("view-link-copy").click();
   await expect(page.getByTestId("info-toast")).toContainText("View link copied");
-  const link = await page.evaluate(() => navigator.clipboard.readText());
+  const link = await page.evaluate(() => (window as unknown as { __copied?: string }).__copied ?? "");
   expect(link).toContain("#v=");
 
   const page2 = await context.newPage();
@@ -1652,7 +1661,7 @@ test("?lang= opens the app in that language for the visit only; an explicit pick
 });
 
 test("copy buttons show what happened and stay real buttons", async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => undefined); // WebKit has no such permissions
   await page.getByTestId("cloud-button").click();
   await page.getByTestId("cloud-share-input").fill("https://example.com/files/model.ifc");
   await page.getByTestId("cloud-copy").click();

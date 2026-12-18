@@ -105,6 +105,21 @@ const log = (msg: string) => {
 
 class UsageError extends Error {}
 
+const COMMANDS = ['info', 'list', 'count', 'props', 'qto', 'clash', 'bcf', 'convert', 'report', 'formats', 'mcp', 'help'];
+
+/** The closest command name when the typed one is a likely typo (edit distance <= 2). */
+function suggestCommand(cmd: string): string | undefined {
+  const dist = (a: string, b: string) => {
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);
+    for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++)
+      for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return d[a.length][b.length];
+  };
+  const best = COMMANDS.map((c) => [c, dist(cmd.toLowerCase(), c)] as const).sort((x, y) => x[1] - y[1])[0];
+  return best && best[1] <= 2 ? best[0] : undefined;
+}
+
 /** Files that could not be read in a batch (skipped); the exit code is 3 when there were any. */
 let failedFiles = 0;
 
@@ -339,7 +354,10 @@ async function main() {
       return runMcpServer({ inputs: rest, recursive: opt.recursive, lang, version: VERSION });
     }
     default:
-      throw new UsageError(`Unknown command: ${cmd}`);
+      {
+        const s = suggestCommand(cmd);
+        throw new UsageError(`Unknown command: ${cmd}${s ? ` (did you mean "${s}"?)` : ''}`);
+      }
   }
 }
 

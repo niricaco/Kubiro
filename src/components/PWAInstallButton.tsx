@@ -24,7 +24,7 @@ export const PWAInstallButton: React.FC = () => {
         data-testid="nav-install"
       >
         <MonitorDown className="w-3.5 h-3.5 text-sky-400" />
-        <span className="hidden xl:inline">{t.pwa.install}</span>
+        <span className="hidden min-[1440px]:inline">{t.pwa.install}</span>
       </button>
       {open && (
         <InstallDialog

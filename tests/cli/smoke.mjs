@@ -73,6 +73,11 @@ check('folder batch skips unreadable files (exit 3)', bad.code === 3 && /storeys
 const usage = run(['clash']);
 check('usage error exit 2', usage.code === 2, usage.err);
 
+const typo = run(['infoo', fx('storeys.ifc')]);
+check('a mistyped command is named and a fix suggested (exit 2)', typo.code === 2 && /did you mean "info"/.test(typo.err), typo.err);
+const missing = run(['info', path.join(tmp, 'nope.ifc')]);
+check('a missing file says so (exit 1)', missing.code === 1 && /not found/i.test(missing.err), missing.err);
+
 // MCP server over stdio
 const msgs = [
   { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'smoke', version: '1' } } },
