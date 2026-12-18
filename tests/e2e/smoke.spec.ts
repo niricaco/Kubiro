@@ -275,3 +275,22 @@ test("split screen: four views use one extra GL context in total, and nothing is
   const b = await page.evaluate(() => (window as unknown as { __clears: number }).__clears);
   expect(b - a, "no drawing while nothing changes").toBe(0);
 });
+
+test("files: a model card's meta line never leaves a separator at a line end, at the narrowest panel too", async ({ page }) => {
+  for (const w of [280, 520]) {
+    await page.evaluate((v) => localStorage.setItem("kubiro_sidebar_width", String(v)), w);
+    await page.reload();
+    await page.setInputFiles("input[type=file]", ["tests/fixtures/room.las", "tests/fixtures/storeys.ifc"]);
+    await expect(page.getByTestId("file-meta")).toHaveCount(2, { timeout: 30_000 });
+    for (const meta of await page.getByTestId("file-meta").all()) {
+      // no dot separators at all: each value is its own unit, so a wrap cannot leave one at a line end
+      expect(await meta.innerText()).not.toContain("·");
+      // and no value is broken over two lines (number and unit stay together)
+      for (const part of await meta.locator(":scope > span").all()) {
+        const rects = await part.evaluate((el) => el.getClientRects().length);
+        expect(rects, `"${await part.innerText()}" stays on one line at ${w}px`).toBe(1);
+      }
+    }
+    await page.screenshot({ path: `test-results/files-meta-${w}.png`, clip: { x: 0, y: 0, width: w + 20, height: 520 } });
+  }
+});

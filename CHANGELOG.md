@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.78.1] - 2026-12-18
+
+### Changed
+- Regression test for the model card's meta line (1.77.2): at the narrowest and a wide panel it has no dot separators and no value (number with its unit) breaks over two lines.
+
 ## [1.78.0] - 2026-12-18
 
 ### Added
