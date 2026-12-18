@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.80.11] - 2026-12-18
+
+### Fixed
+- Loading screen could stay up for ever when the browser's IndexedDB never answered (seen in Firefox, after the model was already listed): opening the cache now gives up after 8 s and saving/cleaning it after 12 s; the model stays usable, just not cached.
+- Desktop app: the window may navigate only to its own index.html (any #hash), and to the dev server (localhost:3000) only when ELECTRON_DEV=1.
+
 ## [1.80.10] - 2026-12-18
 
 ### Fixed
