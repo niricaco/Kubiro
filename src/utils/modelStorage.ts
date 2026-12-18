@@ -298,6 +298,8 @@ function openWorkspaceDbRaw(): Promise<IDBDatabase> {
       return;
     }
     const req = indexedDB.open(DB_NAME, DB_VERSION);
+    // a browser that never answers (seen in Firefox) must not leave the loading screen up for ever: the cache is optional
+    const stuck = window.setTimeout(() => reject(new Error('IndexedDB did not answer')), OPEN_TIMEOUT_MS);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(LEGACY_MODELS)) db.createObjectStore(LEGACY_MODELS, { keyPath: 'id' });
@@ -309,14 +311,20 @@ function openWorkspaceDbRaw(): Promise<IDBDatabase> {
     };
     req.onblocked = () => reject(new Error('IndexedDB upgrade blocked by another open tab'));
     req.onsuccess = () => {
+      window.clearTimeout(stuck);
       const db = req.result;
       // Let a newer app version (other tab / updated PWA) upgrade the database.
       db.onversionchange = () => db.close();
       resolve(db);
     };
-    req.onerror = () => reject(req.error || new Error('Failed to open IndexedDB'));
+    req.onerror = () => {
+      window.clearTimeout(stuck);
+      reject(req.error || new Error('Failed to open IndexedDB'));
+    };
   });
 }
+
+const OPEN_TIMEOUT_MS = 8000;
 
 export async function saveWorkspaceModels(
   entries: SavedWorkspaceModel[],

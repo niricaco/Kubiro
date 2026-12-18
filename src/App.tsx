@@ -113,6 +113,10 @@ interface LoadingProgressState {
 }
 
 const waitForPaint = yieldForPaint;
+/** The browser cache is optional: a storage call that never answers must not keep the loading screen up. */
+const STORAGE_PATIENCE_MS = 12000;
+const withinPatience = <T,>(work: Promise<T>, fallback: T): Promise<T> =>
+  Promise.race([work, new Promise<T>((resolve) => window.setTimeout(() => resolve(fallback), STORAGE_PATIENCE_MS))]);
 
 export default function App() {
   const { lang, toggleLang, t } = useTranslation();
@@ -710,15 +714,18 @@ export default function App() {
               percent: 98,
             });
             await waitForPaint();
-            const ok = await saveWorkspaceModels(
-              [
-                {
-                  id: storageId,
-                  fileName: entry.fileName,
-                  buffer: buf,
-                  addedAt: Date.now() + i,
-                },
-              ],
+            const ok = await withinPatience(
+              saveWorkspaceModels(
+                [
+                  {
+                    id: storageId,
+                    fileName: entry.fileName,
+                    buffer: buf,
+                    addedAt: Date.now() + i,
+                  },
+                ],
+                false,
+              ),
               false,
             );
             if (ok) anyPersisted = true;
@@ -736,7 +743,7 @@ export default function App() {
 
       if (persistAction === 'replace' && loadGenRef.current === gen && newlyLoaded.length > 0 && (epoch === undefined || epoch === loadEpochRef.current)) {
         // the old saved set is removed only now that the new files are in: a cancel or a failure keeps it
-        await clearSavedWorkspaceModelsExcept(newlyLoaded.map((m) => m.storageId).filter((x): x is string => !!x));
+        await withinPatience(clearSavedWorkspaceModelsExcept(newlyLoaded.map((m) => m.storageId).filter((x): x is string => !!x)), undefined);
       }
 
       if (loadGenRef.current !== gen) {

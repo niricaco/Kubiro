@@ -294,3 +294,15 @@ test("files: a model card's meta line never leaves a separator at a line end, at
     await page.screenshot({ path: `test-results/files-meta-${w}.png`, clip: { x: 0, y: 0, width: w + 20, height: 520 } });
   }
 });
+
+// A browser whose IndexedDB never answers (seen in Firefox) must not leave the loading screen up for ever.
+test("a model opens and the loading screen closes even when IndexedDB never answers", async ({ page }) => {
+  await page.addInitScript(() => {
+    // every open() returns a request that never fires a single event
+    indexedDB.open = (() => ({}) as IDBOpenDBRequest) as typeof indexedDB.open;
+  });
+  await page.goto("/");
+  await page.setInputFiles("input[type=file] >> nth=0", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("div.fixed.inset-0.z-50.backdrop-blur-sm")).toHaveCount(0, { timeout: 40_000 });
+});

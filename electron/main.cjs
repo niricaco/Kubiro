@@ -4,6 +4,7 @@ const fs = require('fs');
 const { setupUpdates } = require('./updates.cjs');
 const { filesFromArgv, OPEN_EXTENSIONS } = require('./openFiles.cjs');
 const { loadState, saveState } = require('./windowState.cjs');
+const { isAppUrl } = require('./navigation.cjs');
 
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
 
@@ -81,7 +82,7 @@ function createWindow() {
 
   // the window only ever shows the app itself: a link that would replace it opens in the system browser instead
   win.webContents.on('will-navigate', (event, url) => {
-    if (url.startsWith('file://') || url.startsWith('http://localhost:3000')) return;
+    if (isAppUrl(url, { isDev, indexPath: path.join(ROOT, 'dist', 'index.html') })) return;
     event.preventDefault();
     if (/^https?:\/\//i.test(url)) shell.openExternal(url);
   });
