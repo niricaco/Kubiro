@@ -43,6 +43,23 @@ export interface ElementInfo {
   properties: PropertyInfo[];
 }
 
+/** One element without its properties (fast to list thousands); `element(id)` gives the properties. */
+export type ElementSummary = Omit<ElementInfo, 'properties'>;
+
+/** Filter for `models.elements`: all optional, combined with AND. */
+export interface ElementQuery {
+  /** Only this model. */
+  modelId?: string;
+  /** Category / layer keys to keep (IFC class, DWG layer, ...), case-insensitive. */
+  types?: string[];
+  /** Only elements whose box overlaps this box (viewer metres, Y up). */
+  box?: { min: Vec3; max: Vec3 };
+  /** Only visible models (default true). */
+  visibleOnly?: boolean;
+  /** At most this many (default 20000). */
+  limit?: number;
+}
+
 export interface ModelInfo {
   id: string;
   fileName: string;
@@ -203,6 +220,11 @@ export interface StorageApi {
 export interface ModelsApi {
   list(): ModelInfo[];
   element(id: string): ElementInfo | null;
+  /**
+   * Elements of the open models with their type and box, for modules that read the building (e.g. find the columns,
+   * beams and slabs of a hall). Works for every format that has elements. Optional: check that it exists.
+   */
+  elements?(query?: ElementQuery): ElementSummary[];
   /** Called when models are opened, closed or shown/hidden. */
   onChange(cb: () => void): () => void;
 }

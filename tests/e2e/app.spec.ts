@@ -2484,8 +2484,12 @@ test("a module installed from a file gets a panel, picks on the model and surviv
   // scripting: the module's command and Kubiro's own are reachable on window.kubiro
   const res = await page.evaluate(async () => {
     const k = (window as unknown as { kubiro: { run: (n: string, a?: object) => Promise<unknown>; commands: () => { name: string }[] } }).kubiro;
-    return { ping: await k.run("e2e-probe.ping", { n: 7 }), names: k.commands().map((c) => c.name), models: await k.run("kubiro.models") };
+    return { ping: await k.run("e2e-probe.ping", { n: 7 }), names: k.commands().map((c) => c.name), models: await k.run("kubiro.models"), elements: await k.run("kubiro.elements") };
   });
+  // the building as a module reads it: every element with its type and box
+  const els = res.elements as { id: string; type: string; box: { min: number[]; max: number[] } }[];
+  expect(els.length).toBeGreaterThan(0);
+  expect(els[0]!.box.max[1]).toBeGreaterThan(els[0]!.box.min[1]);
   expect(res.ping).toEqual({ pong: 7, models: 1 });
   expect(res.names).toContain("kubiro.pick");
   expect((res.models as { fileName: string }[])[0]!.fileName).toBe("red-box.glb");
