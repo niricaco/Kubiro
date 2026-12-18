@@ -7,6 +7,9 @@
 ### Fixed
 - Full screen (Shift+F / the header button): pressing it again quickly could be undone by the browser's late "left full screen" report of the earlier change, so the header came back by itself. Reports that arrive within 0.7 s of a toggle are ignored. A test delays that report by 400 ms and fails without the fix.
 
+### Changed
+- Tests in Firefox (`PW_BROWSER=firefox`) get a 120 s timeout per test (software WebGL on a CI runner is slow); assertions are unchanged.
+
 ## [1.80.1] - 2026-12-18
 
 ### Fixed

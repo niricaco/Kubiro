@@ -5,7 +5,7 @@ const engine = (process.env.PW_BROWSER ?? 'chromium') as 'chromium' | 'firefox' 
 
 export default defineConfig({
   testDir: 'tests/e2e',
-  timeout: 60_000,
+  timeout: engine === 'firefox' ? 120_000 : 60_000, // software WebGL in Firefox on a CI runner is slow
   retries: 1, // the first test of a cold run can be slow (WASM, service worker)
   reporter: process.env.CI ? 'github' : 'list',
   use: {
