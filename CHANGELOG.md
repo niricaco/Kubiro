@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.80.2] - 2026-12-18
+
+### Fixed
+- Hungarian strings that were still English: the view navigation and orthographic labels, the CSV export headers of clash results, and the Drive backup link name are now Hungarian. A unit test fails when a Hungarian string equals the English one without being on the list of deliberate brand and technical terms.
+
 ## [1.80.1] - 2026-12-18
 
 ### Fixed
