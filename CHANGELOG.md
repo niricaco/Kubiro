@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.81.0] - 2026-12-18
+
+### Added
+- Module API: `models.elements({ modelId, types, box, visibleOnly, limit })` and the command `kubiro.elements` list the elements of the open models with type, name, storey and box (no properties), for every format that has elements. Modules can read the building, e.g. find the columns, beams and slabs of a hall.
+
 ## [1.80.15] - 2026-12-18
 
 ### Changed

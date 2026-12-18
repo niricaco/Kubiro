@@ -1,7 +1,7 @@
 // Run-time modules: builds the ExtensionHost each module gets, keeps the installed module files and loads them.
 // Generic on purpose: nothing here knows what a module does (see ARCHITECTURE.md, "Modules").
 import * as THREE from 'three';
-import type { AuthUser, WorkspaceView, WorkspaceSpec, WorkspaceHandle, CommandInfo, CommandSpec, KubiroScripting, ElementInfo, ExtensionHost, ExtensionModule, ModelInfo, PanelSpec, Vec3, ViewportApi } from './api';
+import type { AuthUser, WorkspaceView, WorkspaceSpec, WorkspaceHandle, CommandInfo, CommandSpec, KubiroScripting, ElementInfo, ElementQuery, ElementSummary, ExtensionHost, ExtensionModule, ModelInfo, PanelSpec, Vec3, ViewportApi } from './api';
 import { KUBIRO_EXTENSION_API_VERSION } from './api';
 import { kvStore } from '../utils/kvStore';
 import { deliverFile } from '../utils/exportFile';
@@ -70,6 +70,26 @@ export function elementInfo(el: IfcElementRecord): ElementInfo {
   };
 }
 
+/** `models.elements`: elements of the open models (visible ones by default) with type and box, filtered. */
+export function listElements(models: LoadedIfcModel[], q: ElementQuery = {}): ElementSummary[] {
+  const types = q.types?.length ? new Set(q.types.map((t) => t.toLowerCase())) : null;
+  const limit = q.limit && q.limit > 0 ? q.limit : 20000;
+  const qb = q.box;
+  const out: ElementSummary[] = [];
+  for (const m of models) {
+    if (q.modelId && m.id !== q.modelId) continue;
+    if (q.visibleOnly !== false && !m.visible) continue;
+    for (const el of m.elements.values()) {
+      if (types && !types.has(el.ifcType.toLowerCase())) continue;
+      const b = box(el.worldBox);
+      if (qb && (!b || b.max[0] < qb.min[0] || b.min[0] > qb.max[0] || b.max[1] < qb.min[1] || b.min[1] > qb.max[1] || b.max[2] < qb.min[2] || b.min[2] > qb.max[2])) continue;
+      out.push({ id: el.id, modelId: el.modelId, type: el.ifcType, name: el.name, storey: el.storeyName, box: b ?? { min: [0, 0, 0], max: [0, 0, 0] } });
+      if (out.length >= limit) return out;
+    }
+  }
+  return out;
+}
+
 const store = kvStore('kubiro_modules', 'modules');
 const dataStore = kvStore('kubiro_module_data', 'data');
 
@@ -118,6 +138,21 @@ export class ExtensionManager {
     const core = this.hostFor('kubiro', []);
     const add = (spec: CommandSpec) => this.commands.set(spec.name, spec);
     add({ name: 'kubiro.models', description: 'List the open models (id, file name, visibility, element count, box, levels).', run: () => core.models.list() });
+    add({
+      name: 'kubiro.elements',
+      description: 'Elements of the open models without properties: id, modelId, type (IFC class, layer...), name, storey, box. Filter by modelId, types, box {min,max}; limit (default 20000).',
+      params: {
+        type: 'object',
+        properties: {
+          modelId: { type: 'string' },
+          types: { type: 'array', items: { type: 'string' } },
+          box: { type: 'object', properties: { min: { type: 'array', items: { type: 'number' } }, max: { type: 'array', items: { type: 'number' } } } },
+          visibleOnly: { type: 'boolean' },
+          limit: { type: 'number' },
+        },
+      },
+      run: (a) => core.models.elements!(a as ElementQuery),
+    });
     add({
       name: 'kubiro.element',
       description: 'Properties of one element by id ("modelId:id").',
@@ -455,6 +490,7 @@ export class ExtensionManager {
           const el = m?.elements.get(Number(rest)) ?? (m?.pickEntity ? m.pickEntity(Number(rest)) : null);
           return el ? elementInfo(el) : null;
         },
+        elements: (q = {}) => listElements(d.models(), q),
         onChange: (cb) => {
           this.modelListeners.add(cb);
           return track(() => this.modelListeners.delete(cb));
