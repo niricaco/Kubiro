@@ -97,6 +97,17 @@ letters (use `host.ui.addKeyHandler`). The last active workspace id is remembere
 registers it after a reload; a stopped or removed module leaves automatically. Scripting: `kubiro.workspace {id|null}`,
 `kubiro.workspaces`.
 
+## Moving the camera
+
+```js
+// frame a point or a box (viewer metres, Y up) with the usual smooth move; every split view follows
+host.viewport.focus?.({ point: [x, y, z] }, { keepDirection: true });   // stay in top view, just move over
+host.viewport.focus?.({ box: { min: [x0, y0, z0], max: [x1, y1, z1] } });
+```
+
+Optional (Kubiro 1.80+): check that `focus` exists. A target that is not finite numbers throws. Scripting:
+`kubiro.focus { point | min + max, keepDirection }`.
+
 ## Split views
 
 With split screen on, `host.viewport.setClickInterceptor` also receives clicks made in the extra Top / Front / Side views, and `host.viewport.onPointerMove(cb)` (Kubiro 1.73+, optional) receives pointer moves over the main view and the extra views. During these callbacks `ray`, `project`, `pick`, `camera` and `canvas` answer for the view the pointer is over (`project` gives pixels relative to that view's canvas), so a drawing tool that intersects `ray` with its own plane works in every view. Outside such a callback they refer to the main 3D view. Compare `canvas().dataset.splitView` (in an extra view `canvas()` is that view's element, not a canvas of its own) (`top`, `front`, `side`; absent in the main view) to tell the views apart.

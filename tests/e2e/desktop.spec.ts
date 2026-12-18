@@ -84,3 +84,35 @@ test("desktop app: a file handed over by the operating system opens, also when i
   // the file went through the normal opening path: it is listed (a broken one is reported by name instead of vanishing)
   await expect(page.getByText("handed-over.glb").first()).toBeVisible({ timeout: 20_000 });
 });
+
+test("desktop keyboard: 1-4 switch the standard views and Ctrl+O opens the file chooser", async ({ page }) => {
+  await page.goto("/");
+  await page.setInputFiles("input[type=file] >> nth=0", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(1500);
+  const canvas = page.locator("main canvas").first();
+  const shot = async () => (await canvas.screenshot()).toString("base64");
+  const iso = await shot();
+  await page.keyboard.press("2");
+  await page.waitForTimeout(900);
+  const top = await shot();
+  expect(top, "Top is a different picture than 3D").not.toBe(iso);
+  await page.keyboard.press("1");
+  await page.waitForTimeout(900);
+  expect(await shot(), "1 goes back to the 3D view").toBe(iso);
+  await page.keyboard.press("3");
+  await page.waitForTimeout(900);
+  const front = await shot();
+  expect(front).not.toBe(iso);
+  expect(front).not.toBe(top);
+  // Ctrl+O asks the system file picker (stubbed: the native dialog cannot be driven)
+  await page.evaluate(() => {
+    (window as unknown as { __picks: number }).__picks = 0;
+    (window as unknown as { showOpenFilePicker: () => Promise<never> }).showOpenFilePicker = async () => {
+      (window as unknown as { __picks: number }).__picks++;
+      throw new DOMException("cancelled", "AbortError");
+    };
+  });
+  await page.keyboard.press("Control+o");
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __picks: number }).__picks)).toBe(1);
+});

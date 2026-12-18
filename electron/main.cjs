@@ -1,8 +1,9 @@
-const { app, BrowserWindow, shell, dialog, net, ipcMain } = require('electron');
+const { app, BrowserWindow, shell, dialog, net, ipcMain, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { setupUpdates } = require('./updates.cjs');
 const { filesFromArgv, OPEN_EXTENSIONS } = require('./openFiles.cjs');
+const { loadState, saveState } = require('./windowState.cjs');
 
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
 
@@ -58,9 +59,12 @@ ipcMain.on('renderer-ready', () => {
 function createWindow() {
   const isDev = process.env.ELECTRON_DEV === '1';
 
+  const stateFile = path.join(app.getPath('userData'), 'window-state.json');
+  const state = loadState(stateFile, screen.getAllDisplays());
   const win = new BrowserWindow({
-    width: 1440,
-    height: 900,
+    width: state.width,
+    height: state.height,
+    ...(state.x !== undefined ? { x: state.x, y: state.y } : {}),
     minWidth: 960,
     minHeight: 620,
     backgroundColor: '#0F2342',
@@ -85,6 +89,15 @@ function createWindow() {
   } else {
     win.loadFile(path.join(ROOT, 'dist', 'index.html'));
   }
+  if (state.maximized) win.maximize();
+  let saveTimer = null;
+  const saveSoon = () => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => saveState(stateFile, win), 400);
+  };
+  win.on('resize', saveSoon);
+  win.on('move', saveSoon);
+  win.on('close', () => saveState(stateFile, win));
   mainWindow = win;
   win.on('closed', () => {
     if (mainWindow === win) {

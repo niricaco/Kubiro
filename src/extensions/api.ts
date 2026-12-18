@@ -69,6 +69,13 @@ export interface ViewportApi {
    * only visible models are tested. Check that it exists before use.
    */
   raycast?(origin: Vec3, direction: Vec3, maxDistance?: number): { point: Vec3; distance: number; elementId: string | null; modelId: string | null } | null;
+  /**
+   * Moves the camera (and with it every split view) to frame a point or a box, with the usual smooth move
+   * (Kubiro 1.80+; optional: check that it exists). `keepDirection` keeps the viewing direction (e.g. stays in top
+   * view) instead of switching to the default oblique one. A point keeps the current distance when `keepDirection`
+   * is set, otherwise it is shown from a default distance. Throws on a target that is not finite numbers.
+   */
+  focus?(target: { point: Vec3 } | { box: { min: Vec3; max: Vec3 } }, opts?: { keepDirection?: boolean }): void;
   /** The ray under a screen position (client pixels), for intersecting the module's own planes. */
   ray(clientX: number, clientY: number): { origin: Vec3; direction: Vec3 } | null;
   /** Adds a three.js object (made with `host.three`) to the scene; returns a function that removes it. */

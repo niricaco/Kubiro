@@ -35,6 +35,7 @@
     "addObject": "fn",
     "camera": "fn",
     "canvas": "fn",
+    "focus": "fn",
     "onFrame": "fn",
     "onPointerMove": "fn",
     "pick": "fn",

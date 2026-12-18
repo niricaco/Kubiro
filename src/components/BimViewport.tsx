@@ -1460,7 +1460,14 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       } else if (cmd.type === 'focus-point' && cmd.point) {
         center.set(...cmd.point);
         transition.targetLook.copy(center);
-        transition.targetPos.copy(center).add(new THREE.Vector3(3.4, 2.3, 3.4));
+        if (cmd.keepView) {
+          // keep the viewing direction and distance: only move over to the point
+          const dir = camera.position.clone().sub(controls.target);
+          if (dir.lengthSq() < 1e-12) dir.set(3.4, 2.3, 3.4);
+          transition.targetPos.copy(center).add(dir);
+        } else {
+          transition.targetPos.copy(center).add(new THREE.Vector3(3.4, 2.3, 3.4));
+        }
         transition.keepOrientation = false;
         transition.active = true;
       } else if (cmd.type === 'fit') {
@@ -3201,6 +3208,19 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           if (!(v.z > -1 && v.z < 1)) return null;
           const rect = vrect();
           return { x: ((v.x + 1) / 2) * rect.width, y: ((1 - v.y) / 2) * rect.height };
+        },
+        focus: (target, opts) => {
+          const keepView = opts?.keepDirection === true;
+          const num3 = (a: unknown): a is [number, number, number] => Array.isArray(a) && a.length === 3 && a.every((n) => typeof n === 'number' && Number.isFinite(n));
+          if ('box' in target && target.box && num3(target.box.min) && num3(target.box.max)) {
+            const b = new THREE.Box3(new THREE.Vector3(...target.box.min), new THREE.Vector3(...target.box.max));
+            applyCameraCommand({ type: 'focus-box', box: b, keepView });
+          } else if ('point' in target && num3(target.point)) {
+            applyCameraCommand({ type: 'focus-point', point: target.point, keepView });
+          } else {
+            throw new Error('focus expects { point: [x, y, z] } or { box: { min, max } } with finite numbers');
+          }
+          requestRender();
         },
         raycast: (origin, direction, maxDistance) => {
           const dir = new THREE.Vector3(direction[0], direction[1], direction[2]);

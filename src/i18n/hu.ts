@@ -448,6 +448,8 @@ export const hu = {
     middlePan: 'Mozgatás (CAD-szerűen) / forgatás',
     zoomExtents: 'Teljes modell a nézetbe (Zoom Extents)',
     toggleToolbar: 'Alsó eszköztár elrejtése',
+    standardViews: 'Szabványos nézetek: 3D, Felül, Elöl, Jobbról',
+    openModels: 'Modellek megnyitása',
     localNote: 'Minden fájl helyben, a böngészőben kerül feldolgozásra — az adatok nem hagyják el a gépedet.',
     aboutTitle: 'Névjegy és licenc',
     aboutText: 'Kubiro — Peter Kubis (github.com/niricaco). Licenc: AGPL-3.0-or-later.',

@@ -448,6 +448,8 @@ export const en = {
     middlePan: 'Pan (CAD style) / orbit',
     zoomExtents: 'Zoom to fit all models (Zoom Extents)',
     toggleToolbar: 'Toggle toolbar visibility',
+    standardViews: 'Standard views: 3D, Top, Front, Right',
+    openModels: 'Open models',
     localNote: 'All files are processed 100% locally in your browser — your data never leaves your computer.',
     aboutTitle: 'About & License',
     aboutText: 'Kubiro by Peter Kubis (github.com/niricaco). Licensed under AGPL-3.0-or-later.',

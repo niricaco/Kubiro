@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [1.80.0] - 2026-12-18
+
+### Added
+- Module API: optional `host.viewport.focus(target, { keepDirection })` moves the camera (and every split view) to a point or box, with a matching `kubiro.focus` script command (documented in docs/modules.md).
+- Desktop keyboard: 1 / 2 / 3 / 4 switch to the 3D, Top, Front and Right views; Ctrl/Cmd+O opens models. Both are listed in the Controls dialog.
+- Desktop app: the window remembers its size, position and maximized state (and stays on a connected screen).
+
 ## [1.79.0] - 2026-12-18
 
 ### Added

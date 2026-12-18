@@ -56,3 +56,25 @@ test("module host API keeps every member that modules rely on", async ({ page })
   walk(expected, actual, "host.");
   expect(missing, "members modules rely on are gone or changed type").toEqual([]);
 });
+
+test("viewport.focus / kubiro.focus move the camera to a point or a box and can keep the viewing direction", async ({ page }) => {
+  await page.goto("/");
+  await page.setInputFiles("input[type=file] >> nth=0", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(1500);
+  type K = { run: (n: string, a?: object) => Promise<{ target: number[]; direction: number[] } | { ok: boolean }> };
+  const cam = () => page.evaluate(async () => (await (window as unknown as { kubiro: K }).kubiro.run("kubiro.camera")) as { target: number[]; direction: number[] });
+  const run = (a: object) => page.evaluate((a) => (window as unknown as { kubiro: K }).kubiro.run("kubiro.focus", a), a);
+  const before = await cam();
+  await run({ point: [40, 5, -30], keepDirection: true });
+  await page.waitForTimeout(1500);
+  const moved = await cam();
+  expect(Math.hypot(moved.target[0] - 40, moved.target[1] - 5, moved.target[2] + 30), "the camera looks at the point").toBeLessThan(0.5);
+  const dot = before.direction[0] * moved.direction[0] + before.direction[1] * moved.direction[1] + before.direction[2] * moved.direction[2];
+  expect(dot, "the viewing direction is kept").toBeGreaterThan(0.999);
+  await run({ min: [-3, 0, -3], max: [3, 2, 3] });
+  await page.waitForTimeout(1500);
+  const box = await cam();
+  expect(Math.hypot(box.target[0], box.target[1] - 1, box.target[2]), "the camera looks at the box centre").toBeLessThan(0.5);
+  await expect(page.evaluate((a) => (window as unknown as { kubiro: K }).kubiro.run("kubiro.focus", a), { point: ["x", 1, 2] })).rejects.toThrow(/expects|needs/);
+});

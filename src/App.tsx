@@ -1375,6 +1375,13 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (activeWorkspaceRef.current) return;
+      const tag0 = (document.activeElement?.tagName || '').toLowerCase();
+      // Ctrl/Cmd+O: open models (instead of the browser's own file dialog for the page)
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyO' && tag0 !== 'input' && tag0 !== 'textarea') {
+        e.preventDefault();
+        void openFilePickerRef.current?.();
+        return;
+      }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const tag = (document.activeElement?.tagName || '').toLowerCase();
       if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
@@ -1390,6 +1397,9 @@ export default function App() {
         issueCameraCommand({ type: 'fit' });
       } else if (e.code === 'KeyV') {
         setNavMode((prev) => (prev === 'orbit' ? 'walk' : 'orbit'));
+      } else if (!e.shiftKey && ['Digit1', 'Digit2', 'Digit3', 'Digit4'].includes(e.code)) {
+        // 1 3D, 2 Top, 3 Front, 4 Right: the same views as the buttons on the bottom toolbar
+        issueCameraCommand({ type: (['iso', 'top', 'front', 'right'] as const)[Number(e.code.slice(5)) - 1] });
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -1496,6 +1506,7 @@ export default function App() {
   const FOLDER_FILE_RE = /\.(ifc|gltf|glb|obj|stl|fbx|3mf|dae|ply|3ds|wrl|vrml|svg|las|laz|xyz|pts|pcd|skp|pdf|stp|step|igs|iges|brep|brp|dwg|dxf|rvt)$/i;
   const FILE_EXTENSIONS = ['.ifc', '.gltf', '.glb', '.obj', '.stl', '.fbx', '.3mf', '.dae', '.ply', '.3ds', '.wrl', '.vrml', '.svg', '.las', '.laz', '.xyz', '.pts', '.pcd', '.skp', '.pdf', '.stp', '.step', '.igs', '.iges', '.brep', '.dwg', '.dxf', '.nwd', '.nwc', '.rvt'];
   /** Opens files with the system picker where it gives file handles (the app then references the files instead of copying them). */
+  const openFilePickerRef = useRef<(() => Promise<void>) | null>(null);
   const openFilePicker = async () => {
     if (canPickFiles()) {
       const files = await pickFilesWithHandles(FILE_EXTENSIONS);
@@ -1504,6 +1515,8 @@ export default function App() {
     }
     fileInputRef.current?.click();
   };
+
+  openFilePickerRef.current = openFilePicker;
 
   const downloadModel = async (model: LoadedIfcModel) => {
     let bufferToSave = model.rawBuffer;
@@ -3558,6 +3571,14 @@ export default function App() {
               <div className="py-2.5 flex justify-between gap-4">
                 <span className="text-slate-300">{t.help.toggleToolbar}</span>
                 <span className="font-mono text-sky-300">H</span>
+              </div>
+              <div className="py-2.5 flex justify-between gap-4">
+                <span className="text-slate-300">{t.help.standardViews}</span>
+                <span className="font-mono text-sky-300">1 · 2 · 3 · 4</span>
+              </div>
+              <div className="py-2.5 flex justify-between gap-4">
+                <span className="text-slate-300">{t.help.openModels}</span>
+                <span className="font-mono text-sky-300">Ctrl / ⌘ + O</span>
               </div>
             </div>
 

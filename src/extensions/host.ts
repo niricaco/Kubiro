@@ -126,6 +126,30 @@ export class ExtensionManager {
     });
     add({ name: 'kubiro.camera', description: 'Current camera position, target and viewing direction (viewer metres, Y up).', run: () => core.viewport.camera() });
     add({
+      name: 'kubiro.focus',
+      description: 'Move the camera (all views) to frame a point or a box in viewer metres: { point: [x,y,z] } or { min: [x,y,z], max: [x,y,z] }; keepDirection keeps the viewing direction.',
+      params: {
+        type: 'object',
+        properties: {
+          point: { type: 'array', items: { type: 'number' } },
+          min: { type: 'array', items: { type: 'number' } },
+          max: { type: 'array', items: { type: 'number' } },
+          keepDirection: { type: 'boolean' },
+        },
+      },
+      run: (a) => {
+        const vec = (v: unknown) => (Array.isArray(v) && v.length === 3 ? ([Number(v[0]), Number(v[1]), Number(v[2])] as [number, number, number]) : null);
+        const point = vec(a.point);
+        const min = vec(a.min);
+        const max = vec(a.max);
+        if (!core.viewport.focus) throw new Error('The viewport is not ready');
+        if (point) core.viewport.focus({ point }, { keepDirection: a.keepDirection === true });
+        else if (min && max) core.viewport.focus({ box: { min, max } }, { keepDirection: a.keepDirection === true });
+        else throw new Error('kubiro.focus needs { point: [x,y,z] } or { min: [x,y,z], max: [x,y,z] }');
+        return { ok: true };
+      },
+    });
+    add({
       name: 'kubiro.pick',
       description: 'Model point, face normal and element under a screen position (client pixels).',
       params: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, snap: { type: 'boolean' } }, required: ['x', 'y'] },
@@ -393,6 +417,7 @@ export class ExtensionManager {
         return v ? track(v.onPointerMove?.(cb) ?? (() => {})) : () => {};
       },
       camera: () => vp()?.camera() ?? null,
+      focus: (target, opts) => vp()?.focus?.(target, opts),
       setView: (v) => d.setView?.(v),
     };
     const ns = `${moduleId}:`;
