@@ -115,4 +115,21 @@ test("desktop keyboard: 1-4 switch the standard views and Ctrl+O opens the file 
   });
   await page.keyboard.press("Control+o");
   await expect.poll(() => page.evaluate(() => (window as unknown as { __picks: number }).__picks)).toBe(1);
+
+// The header's own tabs (shown from 1440 px) open the same side panel tabs; below that they are hidden, not cut off.
+test("desktop header tabs open the side panel tab at 1600 px and are hidden at 1280 px", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/");
+  const nav = page.locator("header nav");
+  await expect(nav).toBeVisible();
+  const tab = (name: RegExp) => page.getByRole("complementary").getByRole("button", { name });
+  const ACTIVE = /bg-sky-500\/15/;
+  await expect(tab(/^Measure( \d+)?$/)).not.toHaveClass(ACTIVE);
+  await nav.getByRole("button", { name: "Measurements", exact: true }).click();
+  await expect(tab(/^Measure( \d+)?$/)).toHaveClass(ACTIVE);
+  await nav.getByRole("button", { name: "Layers", exact: true }).click();
+  await expect(tab(/^Layers( \d+)?$/)).toHaveClass(ACTIVE);
+  await expect(tab(/^Measure( \d+)?$/)).not.toHaveClass(ACTIVE);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(nav).toBeHidden();
 });

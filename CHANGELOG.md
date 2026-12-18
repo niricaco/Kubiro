@@ -10,6 +10,11 @@
 - Desktop keyboard: 1 / 2 / 3 / 4 switch to the 3D, Top, Front and Right views; Ctrl/Cmd+O opens models. Both are listed in the Controls dialog.
 - Desktop app: the window remembers its size, position and maximized state (and stays on a connected screen).
 
+## [1.79.1] - 2026-12-18
+
+### Changed
+- Test for the header's own tabs: at 1600 px they open the matching side panel tab, at 1280 px they are hidden (since 1.79.0 no other test clicked them).
+
 ## [1.79.0] - 2026-12-18
 
 ### Added
