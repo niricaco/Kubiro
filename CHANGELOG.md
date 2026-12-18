@@ -2,13 +2,24 @@
 
 ## Unreleased
 
-## [1.80.2] - 2026-12-18
+## [1.80.4] - 2026-12-18
 
 ### Fixed
 - Full screen (Shift+F / the header button): pressing it again quickly could be undone by the browser's late "left full screen" report of the earlier change, so the header came back by itself. Reports that arrive within 0.7 s of a toggle are ignored. A test delays that report by 400 ms and fails without the fix.
 
 ### Changed
 - Tests in Firefox (`PW_BROWSER=firefox`) get a 120 s timeout per test (software WebGL on a CI runner is slow); assertions are unchanged.
+
+## [1.80.3] - 2026-12-18
+
+### Changed
+- Hungarian wording: Orbit is "Forgatás" (the same word as in the controls help; "Körüljárás" read like walking), the projection button is "Orto" next to "Pers", the clash CSV columns read "A modell", "A elem", "A kategória" like the existing "A csoport", and the 1-4 shortcut help says "Oldalt" like the view button.
+- Desktop releases: a running release build is no longer cancelled by the next version bump. With frequent pushes every build was cancelled, so no desktop release came out after 1.78.1; now the running one finishes and the newest waiting bump runs after it.
+
+## [1.80.2] - 2026-12-18
+
+### Fixed
+- Hungarian strings that were still English: the view navigation and orthographic labels, the CSV export headers of clash results, and the Drive backup link name are now Hungarian. A unit test fails when a Hungarian string equals the English one without being on the list of deliberate brand and technical terms.
 
 ## [1.80.1] - 2026-12-18
 
