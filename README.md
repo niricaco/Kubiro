@@ -38,7 +38,7 @@ use the **Install** button in its header: it shows the right steps and downloads
 | Device | How | Updates |
 | :--- | :--- | :--- |
 | **Windows** | [Desktop installer](https://github.com/niricaco/Kubiro/releases/latest) `Kubiro-*-win-x64-Setup.exe` (or `-Portable.exe`), or install the web app from Chrome / Edge | Automatic |
-| **macOS** (Apple Silicon / Intel) | Web app: Safari → File → **Add to Dock**, or Chrome / Edge install icon. Desktop: `Kubiro-*-mac-arm64.dmg` / `-mac-x64.dmg` | Web app automatic; desktop app notifies you |
+| **macOS** (Apple Silicon / Intel) | Web app: Safari → File → **Add to Dock**, or Chrome / Edge install icon. Desktop: the `Kubiro-*-mac-arm64.dmg` / `-mac-x64.dmg` from the [Releases page](https://github.com/niricaco/Kubiro/releases/latest) | Web app automatic; desktop app notifies you |
 | **Linux** | `Kubiro-*-linux-x86_64.AppImage` or `.deb`, or the web app from Chrome / Edge | AppImage and web app automatic |
 | **iPhone / iPad** | Safari → Share → **Add to Home Screen** | Automatic |
 | **Android** | Chrome → ⋮ → **Install app** | Automatic |
@@ -47,11 +47,12 @@ The web app works offline after the first start, and opened models stay on your 
 Desktop builds are not code-signed yet, so Windows and macOS warn on first start; the
 **[install guide](./docs/INSTALL.md)** explains how to get past that, and how releases are made.
 
---- | :--- | :--- |
+| Desktop installer | File | Notes |
+| :--- | :--- | :--- |
 | **Windows (Installer)** | `Kubiro-*-win-x64-Setup.exe` | Standard Windows installer with desktop and Start menu shortcuts. |
 | **Windows (Portable)** | `Kubiro-*-win-x64-Portable.exe` | No installation; run directly from a USB stick or any folder. |
-| **macOS (Apple Silicon)** | `Kubiro-*-mac-arm64.dmg` | For M1 / M2 / M3 / M4 Macs. Open the `.dmg` and drag the app to **Applications**. |
-| **macOS (Intel)** | `Kubiro-*-mac-x64.dmg` | For Intel Macs. Open the `.dmg` and drag the app to **Applications**. |
+| **macOS (Apple Silicon)** | `Kubiro-*-mac-arm64.dmg` from the [Releases page](https://github.com/niricaco/Kubiro/releases/latest) | Desktop app for M1 / M2 / M3 / M4 Macs. Open the `.dmg` and drag the app to **Applications**. |
+| **macOS (Intel)** | `Kubiro-*-mac-x64.dmg` from the [Releases page](https://github.com/niricaco/Kubiro/releases/latest) | Desktop app for Intel Macs. Open the `.dmg` and drag the app to **Applications**. |
 | **Linux (Universal)** | `Kubiro-*-linux-x64.AppImage` | Runs on any distribution without installation (`chmod +x *.AppImage && ./Kubiro-*.AppImage`). |
 | **Linux (Debian / Ubuntu)** | `Kubiro-*-linux-x64.deb` | Native `.deb` package (`sudo apt install ./Kubiro-*.deb`). |
 | **Web / PWA (Browser)** | [Live at kubiro.app](https://kubiro.app/) | Use **Install** in Chrome / Edge / Safari to run it offline as a desktop window. |

@@ -1,7 +1,7 @@
 {
   "name": "kubiro",
   "private": false,
-  "version": "1.80.13",
+  "version": "1.80.14",
   "description": "Cross-platform 3D IFC BIM viewer, inspector, section cutter, and clash detection workspace.",
   "author": {
     "name": "Peter Kubis",

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.80.14] - 2026-12-18
+
+### Fixed
+- README: the desktop installer table renders as a table (it had no header row), and the macOS rows link to the Releases page for the `.dmg` files.
+
 ## [1.80.13] - 2026-12-18
 
 ### Fixed
