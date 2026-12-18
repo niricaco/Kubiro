@@ -1330,10 +1330,20 @@ test("BCF: create an issue on a drawing, export, delete, import and jump back (s
     timeout: 30_000,
   });
   await fitView(page);
-  // select the outline's left edge: where exactly it falls depends on the engine's fit, so look along a window of x
+  // select the outline's left edge: its screen position comes from the model (projected), not from fixed pixels,
+  // so it does not depend on how an engine frames the drawing
+  const edge = await page.evaluate(async () => {
+    const k = (window as unknown as { kubiro: { run: (n: string, a?: object) => Promise<unknown> } }).kubiro;
+    const [m] = (await k.run("kubiro.models")) as { box: { min: number[]; max: number[] } }[];
+    const { min, max } = m.box;
+    const p = [min[0], (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+    return (await k.run("kubiro.project", { point: p })) as { x: number; y: number } | null;
+  });
+  expect(edge, "the outline's left edge is on screen").not.toBeNull();
+  const cbox = await canvasBox(page);
   let selected = false;
-  for (const px of Array.from({ length: 61 }, (_, i) => 360 + i)) {
-    await page.mouse.click(...(await at(page, px, 400)));
+  for (const dx of [0, 1, -1, 2, -2]) {
+    await page.mouse.click(cbox.x + edge!.x + dx, cbox.y + edge!.y);
     await page.waitForTimeout(100);
     if ((await page.getByText("Bounding Box").count()) > 0) {
       selected = true;

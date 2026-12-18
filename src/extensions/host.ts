@@ -126,6 +126,16 @@ export class ExtensionManager {
     });
     add({ name: 'kubiro.camera', description: 'Current camera position, target and viewing direction (viewer metres, Y up).', run: () => core.viewport.camera() });
     add({
+      name: 'kubiro.project',
+      description: 'Pixels of a model point inside the viewport (relative to its top-left corner; viewer metres, Y up); null when it is behind the camera.',
+      params: { type: 'object', properties: { point: { type: 'array', items: { type: 'number' } } }, required: ['point'] },
+      run: (a) => {
+        const p = Array.isArray(a.point) && a.point.length === 3 ? ([Number(a.point[0]), Number(a.point[1]), Number(a.point[2])] as [number, number, number]) : null;
+        if (!p) throw new Error('kubiro.project needs { point: [x, y, z] }');
+        return core.viewport.project(p);
+      },
+    });
+    add({
       name: 'kubiro.focus',
       description: 'Move the camera (all views) to frame a point or a box in viewer metres: { point: [x,y,z] } or { min: [x,y,z], max: [x,y,z] }; keepDirection keeps the viewing direction.',
       params: {
