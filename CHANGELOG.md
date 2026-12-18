@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.80.10] - 2026-12-18
+
+### Fixed
+- Release gate: the desktop layout tests waited only 5 s for the app to start, which is not enough on the busy GitHub runner (the 1.80.8 release stopped there). They now wait up to 30 s for the header once at start-up; every check after that keeps its usual timeout.
+- Release gate: the 30,000-box performance budgets set in 1.80.8 (10 s / 5 s) were calibrated on a fast machine; the GitHub runner needs 5.3–5.9 s to list the model and freezes the page for 5.2–6.0 s. Budgets are now 20 s / 15 s (about 3× the runner). The ~5 s freeze is a known performance issue to work on.
+
 ## [1.80.9] - 2026-12-18
 
 ### Fixed

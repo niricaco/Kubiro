@@ -1,4 +1,11 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+// The app's first start can take well over 5 s on a busy CI runner (WASM, service worker, other workers in parallel):
+// wait for the header once, with a start-up allowance, before the checks with their usual short timeouts.
+const gotoApp = async (page: Page) => {
+  await page.goto("/");
+  await expect(page.locator("header")).toBeVisible({ timeout: 30_000 });
+};
 
 // Desktop window sizes: a small laptop, full HD and a big monitor. The same layout rules must hold in each:
 // nothing overflows the window, the 3D view fills the space beside the panel, and a click still selects.
@@ -8,7 +15,7 @@ for (const [name, width, height] of [["small laptop", 1024, 600], ["full HD", 19
       throw new Error("page error: " + e.message);
     });
     await page.setViewportSize({ width, height });
-    await page.goto("/");
+    await gotoApp(page);
     await page.setInputFiles("input[type=file] >> nth=0", "tests/fixtures/red-box.glb");
     await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
     await page.waitForTimeout(1500);
@@ -50,7 +57,7 @@ for (const [name, width, height] of [["small laptop", 1024, 600], ["full HD", 19
 for (const width of [1100, 1280, 1366, 1440, 1536, 1920]) {
   test(`desktop header at ${width} px shows whole buttons only (nothing is cut off)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
-    await page.goto("/");
+    await gotoApp(page);
     await expect(page.locator("header")).toBeVisible();
     const cut = await page.evaluate(() =>
       [...document.querySelectorAll("header *")]
@@ -79,14 +86,14 @@ test("desktop app: a file handed over by the operating system opens, also when i
       },
     };
   });
-  await page.goto("/");
+  await gotoApp(page);
   await expect.poll(() => page.evaluate(() => (window as unknown as { __handed: number }).__handed)).toBe(1);
   // the file went through the normal opening path: it is listed (a broken one is reported by name instead of vanishing)
   await expect(page.getByText("handed-over.glb").first()).toBeVisible({ timeout: 20_000 });
 });
 
 test("desktop keyboard: 1-4 switch the standard views and Ctrl+O opens the file chooser", async ({ page }) => {
-  await page.goto("/");
+  await gotoApp(page);
   await page.setInputFiles("input[type=file] >> nth=0", "tests/fixtures/red-box.glb");
   await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
   await page.waitForTimeout(1500);
@@ -120,7 +127,7 @@ test("desktop keyboard: 1-4 switch the standard views and Ctrl+O opens the file 
 // The header's own tabs (shown from 1440 px) open the same side panel tabs; below that they are hidden, not cut off.
 test("desktop header tabs open the side panel tab at 1600 px and are hidden at 1280 px", async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
-  await page.goto("/");
+  await gotoApp(page);
   const nav = page.locator("header nav");
   await expect(nav).toBeVisible();
   const tab = (name: RegExp) => page.getByRole("complementary").getByRole("button", { name });
@@ -138,7 +145,7 @@ test("desktop header tabs open the side panel tab at 1600 px and are hidden at 1
 // Accessibility basics: every visible button, field and slider has a name a screen reader (or a voice-control user) can use.
 test("every visible control has an accessible name, in each side panel tab", async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
-  await page.goto("/");
+  await gotoApp(page);
   await page.setInputFiles("input[type=file] >> nth=0", "tests/fixtures/storeys.ifc");
   await expect(page.getByText("storeys.ifc").first()).toBeVisible({ timeout: 30_000 });
   await page.waitForTimeout(1500);
@@ -166,7 +173,7 @@ test("every visible control has an accessible name, in each side panel tab", asy
 // faded, so a half-visible button reads as "more this way". Wide windows show everything and no fade.
 test("header buttons that do not fit fade at the hidden edge; wide windows have no fade", async ({ page }) => {
   await page.setViewportSize({ width: 820, height: 1000 });
-  await page.goto("/");
+  await gotoApp(page);
   const bar = page.getByTestId("header-actions");
   await expect(bar).toHaveAttribute("data-scrollable", "true");
   expect(await bar.evaluate((el) => getComputedStyle(el).maskImage || getComputedStyle(el).webkitMaskImage)).toContain("gradient");
@@ -194,7 +201,7 @@ test("header fade does not pile up observers while the app re-renders", async ({
     };
   });
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/");
+  await gotoApp(page);
   await expect(page.getByTestId("header-actions")).toBeVisible();
   await page.waitForTimeout(1000);
   const before = await page.evaluate(() => (window as unknown as { __obs: number }).__obs);
