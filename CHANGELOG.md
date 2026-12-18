@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.79.1] - 2026-12-18
+
+### Changed
+- Test for the header's own tabs: at 1600 px they open the matching side panel tab, at 1280 px they are hidden (since 1.79.0 no other test clicked them).
+
 ## [1.79.0] - 2026-12-18
 
 ### Added
