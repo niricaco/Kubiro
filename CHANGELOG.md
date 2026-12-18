@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.80.3] - 2026-12-18
+
+### Changed
+- Hungarian wording: Orbit is "Forgatás" (the same word as in the controls help; "Körüljárás" read like walking), the projection button is "Orto" next to "Pers", the clash CSV columns read "A modell", "A elem", "A kategória" like the existing "A csoport", and the 1-4 shortcut help says "Oldalt" like the view button.
+- Desktop releases: a running release build is no longer cancelled by the next version bump. With frequent pushes every build was cancelled, so no desktop release came out after 1.78.1; now the running one finishes and the newest waiting bump runs after it.
+
 ## [1.80.2] - 2026-12-18
 
 ### Fixed

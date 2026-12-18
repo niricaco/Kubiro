@@ -26,10 +26,11 @@ on:
 permissions:
   contents: write
 
-# a newer version bump supersedes a build that is still running
+# a running release always finishes (with pushes every few minutes, cancelling meant no release at all for hours);
+# of the bumps that arrive meanwhile only the newest waits and runs next
 concurrency:
   group: desktop-release-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   ELECTRON_VERSION: 45.7.0
