@@ -79,8 +79,16 @@ function createWindow() {
     },
   });
 
+  // the window only ever shows the app itself: a link that would replace it opens in the system browser instead
+  win.webContents.on('will-navigate', (event, url) => {
+    if (url.startsWith('file://') || url.startsWith('http://localhost:3000')) return;
+    event.preventDefault();
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+  });
+
   win.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
+    // only web and mail links leave the app (never file:, or another program's custom scheme)
+    if (/^(https?:|mailto:)/i.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
 

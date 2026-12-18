@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [1.80.7] - 2026-12-18
+
+### Added
+- Tests: an offline test (`tests/e2e/offline.spec.ts`): after one visit the web app starts and opens an IFC file with no network.
+
+### Changed
+- Desktop app: the window never navigates away from the app (a link that would replace it opens in the system browser), and only web and mail links leave the app at all (no file: or custom-scheme links).
+
 ## [1.80.6] - 2026-12-18
 
 ### Changed
