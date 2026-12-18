@@ -81,3 +81,34 @@ test("phone: dragging at once still turns the view and shows no loupe", async ({
   await expect(page.getByTestId("measure-loupe")).toHaveCount(0);
   await touch(page, "touchEnd");
 });
+
+test("phone: the app is exactly as tall as the visible screen (not the taller 100vh) and nothing scrolls", async ({ page }) => {
+  await page.locator(".h-dvh").waitFor();
+  const m = await page.evaluate(() => {
+    const root = document.querySelector(".h-dvh") as HTMLElement;
+    const r = root.getBoundingClientRect();
+    return { h: Math.round(r.height), w: Math.round(r.width), ih: window.innerHeight, iw: window.innerWidth, sh: document.documentElement.scrollHeight };
+  });
+  expect(m.h).toBe(m.ih);
+  expect(m.w).toBe(m.iw);
+  expect(m.sh).toBeLessThanOrEqual(m.ih);
+});
+
+test("phone: while the panel covers the screen nothing floats on top of it and its close button is reachable", async ({ page }) => {
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByTestId("inspector-aside")).toBeHidden({ timeout: 20_000 });
+  await page.getByTestId("sidebar-reopen").click();
+  const close = page.getByRole("button", { name: "Close panel" });
+  const box = (await close.boundingBox())!;
+  const top = await page.evaluate(
+    ([x, y]) => (document.elementFromPoint(x, y) as HTMLElement | null)?.closest("button")?.getAttribute("aria-label") ?? "",
+    [box.x + box.width / 2, box.y + box.height / 2],
+  );
+  expect(top).toBe("Close panel");
+  // the bottom toolbar is behind the panel, not drawn over it
+  const dockTop = await page.evaluate(() => {
+    const el = document.elementFromPoint(window.innerWidth / 2, window.innerHeight - 40) as HTMLElement | null;
+    return !!el?.closest('[data-testid="inspector-aside"]');
+  });
+  expect(dockTop).toBe(true);
+});

@@ -1,0 +1,46 @@
+name: Desktop start-up test
+
+# Starts the real Electron app (desktop build) on Windows, macOS and Linux, opens a sample model and checks the window.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'electron/**'
+      - 'package.json'
+      - 'scripts/build-electron*.mjs'
+      - 'tests/desktop/**'
+      - '.github/workflows/desktop-smoke.yml'
+
+concurrency:
+  group: desktop-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ELECTRON_VERSION: 45.7.0
+
+jobs:
+  smoke:
+    name: Start-up (${{ matrix.label }})
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { label: Windows, os: windows-latest }
+          - { label: macOS, os: macos-latest }
+          - { label: Linux, os: ubuntu-latest }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm install --no-save electron@${{ env.ELECTRON_VERSION }}
+      - run: npm run build:desktop
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a node tests/desktop/smoke.mjs
+      - if: runner.os != 'Linux'
+        run: node tests/desktop/smoke.mjs

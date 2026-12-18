@@ -1,0 +1,42 @@
+name: End-to-end tests (Firefox and Safari engines)
+
+# The same core flows as the main suite, in Firefox and WebKit (Safari's engine). Chromium stays the gate;
+# these runs report engine-specific problems (they do not block a release yet, while the first results come in).
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: e2e-browsers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e-engine:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    env:
+      PW_BROWSER: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npm run build
+      - run: >
+          npx playwright test tests/e2e/smoke.spec.ts tests/e2e/contract.spec.ts tests/e2e/app.spec.ts
+          --grep "opens a|measure tool|layers|clash|BCF|view link|saved view|module|section|selecting|Walk"
+          --trace off --retries=1
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-${{ matrix.browser }}
+          path: test-results/
+          if-no-files-found: ignore

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## [1.78.0] - 2026-12-18
+
+### Added
+- Tests: a module-API contract test (`tests/e2e/contract.spec.ts` + `tests/contract/module-host-api.json`) fails when a member that modules rely on is removed or changes type; a Firefox and WebKit (Safari engine) run of the core flows (`e2e-browsers.yml`, `PW_BROWSER=firefox|webkit`, reporting only for now); a desktop start-up test of the real Electron app on Windows, macOS and Linux (`desktop-smoke.yml`, `tests/desktop/smoke.mjs`).
+
+### Fixed
+- Phone / installed app on iPhone: the app is as tall as the visible screen (it used the taller 100vh, which pushed the bottom toolbar under the browser bar) and keeps clear of the notch, status bar and home indicator (safe-area insets).
+- Phone: the full-screen side panel now covers the floating buttons and the toolbar instead of letting them show through, and its close button is no longer hidden by the markup button.
+
 ## [1.77.1] - 2026-12-17
 
 ### Fixed

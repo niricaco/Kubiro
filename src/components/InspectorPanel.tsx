@@ -845,7 +845,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     <aside
       style={{ ['--sbw' as string]: `${width}px` }}
       data-testid="inspector-aside"
-      className="w-[var(--sbw)] max-sm:absolute max-sm:inset-y-0 max-sm:left-0 max-sm:w-full relative max-w-[90vw] max-sm:max-w-none h-full bg-[#141922] border-r border-white/[0.08] flex flex-col shrink-0 z-20"
+      className="w-[var(--sbw)] max-sm:absolute max-sm:inset-y-0 max-sm:left-0 max-sm:w-full max-sm:z-[60] relative max-w-[90vw] max-sm:max-w-none h-full bg-[#141922] border-r border-white/[0.08] flex flex-col shrink-0 z-20"
     >
       {/* Drag handle to resize the sidebar (double-click resets). Width is previewed while dragging
           and saved once on release; touch-none keeps touch drags from scrolling the page. */}

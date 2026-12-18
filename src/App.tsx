@@ -2434,7 +2434,7 @@ export default function App() {
 
   return (
     <div
-      className="w-screen h-screen flex flex-col bg-[#0E1116] text-slate-100 overflow-hidden"
+      className="w-full h-dvh pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] flex flex-col bg-[#0E1116] text-slate-100 overflow-hidden"
       onDragOver={(e) => {
         e.preventDefault();
         // only a drag of files shows the overlay (not text, or a card dragged inside the app)

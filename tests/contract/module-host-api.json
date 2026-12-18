@@ -1,0 +1,50 @@
+{
+  "apiVersion": "number",
+  "appVersion": "string",
+  "auth": {
+    "onChange": "fn",
+    "user": "fn"
+  },
+  "commands": {
+    "list": "fn",
+    "register": "fn",
+    "run": "fn"
+  },
+  "language": "string",
+  "models": {
+    "element": "fn",
+    "list": "fn",
+    "onChange": "fn"
+  },
+  "storage": {
+    "del": "fn",
+    "get": "fn",
+    "set": "fn"
+  },
+  "three": "three",
+  "ui": {
+    "activeWorkspace": "fn",
+    "addKeyHandler": "fn",
+    "addPanel": "fn",
+    "addWorkspace": "fn",
+    "notify": "fn",
+    "onWorkspaceChange": "fn",
+    "saveFile": "fn"
+  },
+  "viewport": {
+    "addObject": "fn",
+    "camera": "fn",
+    "canvas": "fn",
+    "onFrame": "fn",
+    "onPointerMove": "fn",
+    "pick": "fn",
+    "project": "fn",
+    "ray": "fn",
+    "raycast": "fn",
+    "release": "fn",
+    "requestRender": "fn",
+    "setClickInterceptor": "fn",
+    "setPointerInterceptor": "fn",
+    "setView": "fn"
+  }
+}
