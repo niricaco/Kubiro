@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.80.6] - 2026-12-18
+
+### Changed
+- Narrow windows and tablets: header buttons that do not fit now fade at the hidden edge (and the fade follows the scrolling), so a half-visible button reads as "more this way" and not as a cut-off.
+
 ## [1.80.5] - 2026-12-18
 
 ### Added

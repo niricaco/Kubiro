@@ -161,3 +161,22 @@ test("every visible control has an accessible name, in each side panel tab", asy
     expect(await unnamed(), `tab ${tab}`).toEqual([]);
   }
 });
+
+// Narrow windows and tablets: when the header buttons do not all fit they scroll sideways and the hidden edge is
+// faded, so a half-visible button reads as "more this way". Wide windows show everything and no fade.
+test("header buttons that do not fit fade at the hidden edge; wide windows have no fade", async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1000 });
+  await page.goto("/");
+  const bar = page.getByTestId("header-actions");
+  await expect(bar).toHaveAttribute("data-scrollable", "true");
+  expect(await bar.evaluate((el) => getComputedStyle(el).maskImage || getComputedStyle(el).webkitMaskImage)).toContain("gradient");
+  // scrolled to the end: only the left edge fades
+  await expect
+    .poll(async () => {
+      await bar.evaluate((el) => el.scrollTo({ left: 99999 })); // buttons that appear late move the end: scroll again
+      return bar.evaluate((el) => getComputedStyle(el).maskImage);
+    }).toMatch(/^linear-gradient\(to right, rgba\(0, 0, 0, 0\) 0px, rgb\(0, 0, 0\) 28px, rgb\(0, 0, 0\) 100%\)$/);
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await expect(bar).toHaveAttribute("data-scrollable", "false");
+  expect(await bar.evaluate((el) => getComputedStyle(el).maskImage)).toBe("none");
+});

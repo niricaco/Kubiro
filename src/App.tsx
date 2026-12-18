@@ -21,6 +21,7 @@ import { ModulesDialog } from './components/ModulesDialog';
 import { isShortDosName, nameFromTitle } from './utils/shortName';
 import { ReopenPrompt } from './components/ReopenPrompt';
 import { CloudLinkDialog } from './components/CloudLinkDialog';
+import { useScrollFade } from './utils/useScrollFade';
 import { fetchCloudFile, listDriveFolder, CloudError, CONFIRM_BYTES, MAX_FOLDER_BYTES } from './engine/cloudFetch';
 import { parseCloudLink, readOpenParams } from './utils/cloudLink';
 import { canPickFiles, keepModelsInBrowser, canSaveToDisk, collectDropped, MAX_FOLDER_FILES, fileHandleOf, pickFilesWithHandles, registerFileHandle, saveBytesWithPicker } from './utils/fileHandles';
@@ -1343,6 +1344,7 @@ export default function App() {
   const [refitSeq, setRefitSeq] = useState(0);
   // the browser reports every full screen change a moment after we asked for it: a late report of an earlier change
   // must not undo the toggle that came after it (pressing Shift+F again quickly)
+  const headerFade = useScrollFade<HTMLDivElement>();
   const lastZenToggleRef = useRef(0);
   const toggleZen = useCallback((on?: boolean) => {
     lastZenToggleRef.current = performance.now();
@@ -2594,7 +2596,7 @@ export default function App() {
         </nav>
 
         {/* Zone 3: Language Toggle, Primary Action & PWA Install (scrolls sideways on a phone instead of running off screen) */}
-        <div className="ml-auto flex items-center gap-2 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div ref={headerFade.ref} style={headerFade.style} data-testid="header-actions" data-scrollable={headerFade.scrollable ? "true" : "false"} className="ml-auto flex items-center gap-2 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <button
             onClick={toggleLang}
             className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-xs font-semibold text-slate-200 transition-colors uppercase tracking-wider shrink-0"
