@@ -11,6 +11,11 @@
 - Phone / installed app on iPhone: the app is as tall as the visible screen (it used the taller 100vh, which pushed the bottom toolbar under the browser bar) and keeps clear of the notch, status bar and home indicator (safe-area insets).
 - Phone: the full-screen side panel now covers the floating buttons and the toolbar instead of letting them show through, and its close button is no longer hidden by the markup button.
 
+## [1.77.2] - 2026-12-18
+
+### Fixed
+- In a narrow Files panel, the metadata line of a model card (format, element count, size) no longer leaves a dot at the end of a wrapped line. Each value wraps as a whole onto its own line, without separators.
+
 ## [1.77.1] - 2026-12-17
 
 ### Fixed
