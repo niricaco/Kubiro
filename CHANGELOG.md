@@ -5,6 +5,7 @@
 ## [1.79.0] - 2026-12-18
 
 ### Added
+- Desktop app: "Open with Kubiro" and double-click for model formats (file associations), one running window (a second start hands its files to the first), files dropped onto the app icon. PDF is not associated on purpose.
 - CLI: a mistyped command names the closest real one ("did you mean info?"). MCP: protocol tests for every tool with empty and wrong arguments, malformed requests and ping.
 - Tests: desktop window sizes (small laptop, full HD, big monitor) and header checks at common widths.
 

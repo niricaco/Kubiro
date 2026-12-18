@@ -15,12 +15,16 @@ concurrency:
 jobs:
   e2e-engine:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         browser: [firefox, webkit]
     env:
       PW_BROWSER: ${{ matrix.browser }}
+      # Mesa software rendering: the runner has no GPU, so Firefox needs it for WebGL
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      MOZ_WEBRENDER: '0'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,8 +33,22 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npm run build
+      - name: WebGL probe (the 3D view needs WebGL2)
+        run: |
+          cat > /tmp/probe.mjs <<'JS'
+          import { chromium, firefox, webkit } from 'playwright';
+          const engine = { chromium, firefox, webkit }[process.env.PW_BROWSER];
+          const b = await engine.launch(process.env.PW_BROWSER === 'firefox' ? { firefoxUserPrefs: { 'webgl.force-enabled': true, 'webgl.disabled': false } } : {});
+          const p = await b.newPage();
+          const ok = await p.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
+          console.log(`${process.env.PW_BROWSER}: WebGL2 ${ok ? 'available' : 'NOT available'}`);
+          await b.close();
+          process.exit(ok ? 0 : 3);
+          JS
+          cp /tmp/probe.mjs ./probe.mjs
+          xvfb-run -a node probe.mjs || { echo "::error::No WebGL2 in headless ${PW_BROWSER} on this runner: the 3D tests cannot run here."; exit 1; }
       - run: >
-          npx playwright test tests/e2e/smoke.spec.ts tests/e2e/contract.spec.ts tests/e2e/app.spec.ts
+          xvfb-run -a npx playwright test tests/e2e/smoke.spec.ts tests/e2e/contract.spec.ts tests/e2e/app.spec.ts
           --grep "opens a|measure tool|layers|clash|BCF|view link|saved view|module|section|selecting|Walk"
           --trace off --retries=1
       - uses: actions/upload-artifact@v4
