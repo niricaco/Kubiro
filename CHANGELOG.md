@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.80.12] - 2026-12-18
+
+### Fixed
+- A model kept in the browser whose save took longer than 12 s (a big file, a slow disk) was treated as not saved, so it did not come back after a reload although it was stored. Only a browser that never answers when the database is opened is given up on now (8 s); a save that is slow but working is waited for.
+
 ## [1.80.11] - 2026-12-18
 
 ### Fixed

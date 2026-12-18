@@ -306,3 +306,38 @@ test("a model opens and the loading screen closes even when IndexedDB never answ
   await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 30_000 });
   await expect(page.locator("div.fixed.inset-0.z-50.backdrop-blur-sm")).toHaveCount(0, { timeout: 40_000 });
 });
+
+// A slow but working save (a big model kept in the browser, a slow disk) must still count as saved, so the model
+// comes back after a reload: only a browser that never answers may give up on the cache.
+test("a model whose save to the browser is slow still comes back after a reload", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.addInitScript(() => {
+    localStorage.setItem("kubiro_keep_models", "1");
+    // only a transaction that writes a model is slowed down (start-up housekeeping is not)
+    const writesModel = new WeakSet<IDBTransaction>();
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore["put"]>) {
+      if (this.name === "models_s") writesModel.add(this.transaction);
+      return put.apply(this, args);
+    };
+    const desc = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, "oncomplete")!;
+    Object.defineProperty(IDBTransaction.prototype, "oncomplete", {
+      configurable: true,
+      get() {
+        return desc.get!.call(this);
+      },
+      set(fn: ((this: IDBTransaction, ev: Event) => unknown) | null) {
+        const slowSave = fn && writesModel.has(this);
+        if (!slowSave) return desc.set!.call(this, fn);
+        // the write finishes, but only 15 s later
+        desc.set!.call(this, (ev: Event) => window.setTimeout(() => fn.call(this, ev), 15_000));
+      },
+    });
+  });
+  await page.goto("/");
+  await page.setInputFiles("input[type=file] >> nth=0", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("div.fixed.inset-0.z-50.backdrop-blur-sm")).toHaveCount(0, { timeout: 40_000 });
+  await page.reload();
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 30_000 });
+});

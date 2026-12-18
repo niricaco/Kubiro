@@ -714,18 +714,17 @@ export default function App() {
               percent: 98,
             });
             await waitForPaint();
-            const ok = await withinPatience(
-              saveWorkspaceModels(
-                [
-                  {
-                    id: storageId,
-                    fileName: entry.fileName,
-                    buffer: buf,
-                    addedAt: Date.now() + i,
-                  },
-                ],
-                false,
-              ),
+            // no time limit here: a big model can take long to write, and a browser that never answers is
+            // already given up on when the database is opened (modelStorage OPEN_TIMEOUT_MS)
+            const ok = await saveWorkspaceModels(
+              [
+                {
+                  id: storageId,
+                  fileName: entry.fileName,
+                  buffer: buf,
+                  addedAt: Date.now() + i,
+                },
+              ],
               false,
             );
             if (ok) anyPersisted = true;
