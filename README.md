@@ -32,32 +32,25 @@
 
 ## Install (every platform and device)
 
-**No install needed:** open **https://kubiro.app/** in any modern browser. To get Kubiro as an app,
-use the **Install** button in its header: it shows the right steps and downloads for the device you are on.
+**No install needed:** open **https://kubiro.app/** in any modern browser, then use the **Install** button in its header:
+it shows the right steps for your device.
 
-| Device | How | Updates |
+For a desktop app, download the file for your system from the **[latest release](https://github.com/niricaco/Kubiro/releases/latest)**:
+
+| Your device | File to download | First start |
 | :--- | :--- | :--- |
-| **Windows** | [Desktop installer](https://github.com/niricaco/Kubiro/releases/latest) `Kubiro-*-win-x64-Setup.exe` (or `-Portable.exe`), or install the web app from Chrome / Edge | Automatic |
-| **macOS** (Apple Silicon / Intel) | Web app: Safari → File → **Add to Dock**, or Chrome / Edge install icon. Desktop: the `Kubiro-*-mac-arm64.dmg` / `-mac-x64.dmg` from the [Releases page](https://github.com/niricaco/Kubiro/releases/latest) | Web app automatic; desktop app notifies you |
-| **Linux** | `Kubiro-*-linux-x86_64.AppImage` or `.deb`, or the web app from Chrome / Edge | AppImage and web app automatic |
-| **iPhone / iPad** | Safari → Share → **Add to Home Screen** | Automatic |
-| **Android** | Chrome → ⋮ → **Install app** | Automatic |
+| **Windows 10 / 11** | [`Kubiro-*-win-x64-Setup.exe`](https://github.com/niricaco/Kubiro/releases/latest) (installer, updates itself), or `Kubiro-*-win-x64-Portable.exe` (no installation) | "Windows protected your PC": **More info → Run anyway** |
+| **macOS, Apple Silicon** (M1 to M4) | [`Kubiro-*-mac-arm64.dmg`](https://github.com/niricaco/Kubiro/releases/latest) | Open the `.dmg`, drag Kubiro to **Applications**. If macOS blocks it: **System Settings → Privacy & Security → Open Anyway** |
+| **macOS, Intel** | [`Kubiro-*-mac-x64.dmg`](https://github.com/niricaco/Kubiro/releases/latest) | Same as Apple Silicon |
+| **Linux, any distribution** | [`Kubiro-*-linux-x64.AppImage`](https://github.com/niricaco/Kubiro/releases/latest) | `chmod +x Kubiro-*.AppImage && ./Kubiro-*.AppImage` |
+| **Debian / Ubuntu** | [`Kubiro-*-linux-x64.deb`](https://github.com/niricaco/Kubiro/releases/latest) | `sudo apt install ./Kubiro-*.deb` |
+| **iPhone / iPad** | no file: Safari → **Share** → **Add to Home Screen** | none |
+| **Android** | no file: Chrome → ⋮ → **Install app** | none |
+| **Any browser** | [kubiro.app](https://kubiro.app/) | none |
 
-The web app works offline after the first start, and opened models stay on your device.
-Desktop builds are not code-signed yet, so Windows and macOS warn on first start; the
-**[install guide](./docs/INSTALL.md)** explains how to get past that, and how releases are made.
-
-| Desktop installer | File | Notes |
-| :--- | :--- | :--- |
-| **Windows (Installer)** | `Kubiro-*-win-x64-Setup.exe` | Standard Windows installer with desktop and Start menu shortcuts. |
-| **Windows (Portable)** | `Kubiro-*-win-x64-Portable.exe` | No installation; run directly from a USB stick or any folder. |
-| **macOS (Apple Silicon)** | `Kubiro-*-mac-arm64.dmg` from the [Releases page](https://github.com/niricaco/Kubiro/releases/latest) | Desktop app for M1 / M2 / M3 / M4 Macs. Open the `.dmg` and drag the app to **Applications**. |
-| **macOS (Intel)** | `Kubiro-*-mac-x64.dmg` from the [Releases page](https://github.com/niricaco/Kubiro/releases/latest) | Desktop app for Intel Macs. Open the `.dmg` and drag the app to **Applications**. |
-| **Linux (Universal)** | `Kubiro-*-linux-x64.AppImage` | Runs on any distribution without installation (`chmod +x *.AppImage && ./Kubiro-*.AppImage`). |
-| **Linux (Debian / Ubuntu)** | `Kubiro-*-linux-x64.deb` | Native `.deb` package (`sudo apt install ./Kubiro-*.deb`). |
-| **Web / PWA (Browser)** | [Live at kubiro.app](https://kubiro.app/) | Use **Install** in Chrome / Edge / Safari to run it offline as a desktop window. |
-
-> **First launch on macOS / Windows:** community builds are not yet code-signed. On macOS right-click → **Open** (or `xattr -cr "/Applications/Kubiro.app"`); on Windows SmartScreen choose **More info → Run anyway**.
+The desktop builds are not code-signed yet, so Windows and macOS warn on the first start. The
+**[install guide](./docs/INSTALL.md)** has the details, the update behaviour and the release steps.
+Updates: the Windows installer and the AppImage update themselves; the Portable build, the macOS `.dmg` and the `.deb` tell you when a new version is out.
 
 ---
 

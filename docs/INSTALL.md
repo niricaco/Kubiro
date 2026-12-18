@@ -8,7 +8,7 @@ Inside Kubiro, the **Install** button in the header shows the right steps and do
 | :--- | :--- | :--- |
 | Windows 10 / 11 | Desktop installer `Kubiro-*-win-x64-Setup.exe`, or the web app from Chrome / Edge | Automatic |
 | macOS (Apple Silicon or Intel) | Web app from Safari / Chrome / Edge, or the desktop `.dmg` | Web app: automatic. Desktop: Kubiro tells you and opens the download page |
-| Linux | `Kubiro-*-linux-x86_64.AppImage`, `.deb`, or the web app from Chrome / Edge | AppImage and web app: automatic. `.deb`: Kubiro tells you |
+| Linux | `Kubiro-*-linux-x64.AppImage`, `.deb`, or the web app from Chrome / Edge | AppImage and web app: automatic. `.deb`: Kubiro tells you |
 | iPhone / iPad | Web app: Safari → Share → **Add to Home Screen** | Automatic |
 | Android | Web app: Chrome → ⋮ → **Install app** | Automatic |
 
@@ -36,18 +36,19 @@ Download from the **[latest release](https://github.com/niricaco/Kubiro/releases
 | `Kubiro-*-win-x64-Portable.exe` | Windows, no installation (USB stick, locked-down PCs). Tells you about new versions. |
 | `Kubiro-*-mac-arm64.dmg` | Macs with Apple Silicon (M1 and later). |
 | `Kubiro-*-mac-x64.dmg` | Intel Macs. |
-| `Kubiro-*-linux-x86_64.AppImage` | Any Linux distribution: `chmod +x Kubiro-*.AppImage && ./Kubiro-*.AppImage`. Updates itself. |
-| `Kubiro-*-linux-amd64.deb` | Debian / Ubuntu: `sudo apt install ./Kubiro-*.deb`. |
+| `Kubiro-*-linux-x64.AppImage` | Any Linux distribution (64-bit Intel/AMD): `chmod +x Kubiro-*.AppImage && ./Kubiro-*.AppImage`. Updates itself. |
+| `Kubiro-*-linux-x64.deb` | Debian / Ubuntu (64-bit): `sudo apt install ./Kubiro-*.deb`. |
 
 The desktop app is also registered for the model formats (IFC, glTF/GLB, OBJ, STL, DWG/DXF, STEP and the other formats Kubiro
 opens; not PDF): double-click a model or use "Open with" to load it in the running Kubiro window. The window remembers
 its size and position.
 
-### First start: security warnings
+### First start
 
-The desktop builds are not code-signed yet, so the operating system warns before the first start.
+The desktop builds are not code-signed yet, so Windows and macOS warn before the first start.
 
 - **Windows:** "Windows protected your PC" → **More info** → **Run anyway**.
+- **Linux:** the AppImage needs `chmod +x` once (`chmod +x Kubiro-*.AppImage`). The `.deb` installs with `sudo apt install ./Kubiro-*.deb`.
 - **macOS:** open the `.dmg`, drag Kubiro to **Applications**, and start it. When macOS says it cannot verify the app,
   open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
   If macOS says the app "is damaged", run `xattr -cr /Applications/Kubiro.app` in Terminal once.
@@ -56,7 +57,7 @@ The desktop builds are not code-signed yet, so the operating system warns before
 
 The desktop app checks GitHub Releases at start and every few hours.
 The Windows installer and the AppImage download the update in the background and install it when you restart Kubiro.
-On macOS, the portable Windows build and the `.deb` package, Kubiro shows a message and opens the download page.
+The Portable Windows build, the macOS `.dmg` files and the `.deb` package do not update themselves: Kubiro shows a message when a new version is out and opens the download page.
 
 ## For maintainers: making a release
 

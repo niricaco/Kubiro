@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.80.15] - 2026-12-18
+
+### Changed
+- Install information is one clear table in the README: each device, the exact file to download (linked to the latest release), and the first-start step. The duplicated second table is gone.
+- docs/INSTALL.md uses the real file names (`linux-x64.AppImage`, `linux-x64.deb`, not `x86_64` / `amd64`), gives the Linux first-start commands, and fixes the update paragraph.
+
 ## [1.80.14] - 2026-12-18
 
 ### Fixed
