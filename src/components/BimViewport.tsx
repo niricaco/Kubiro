@@ -15,7 +15,7 @@ import { pointLod } from '../engine/pointLod';
 import { patchAdaptiveFragment } from '../utils/adaptiveLine';
 import { declutterLabels, shouldShowLabel } from '../utils/labelDeclutter';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import type { SplitSceneApi } from './SplitViews';
+import { focusSplitViews, type SplitSceneApi } from './SplitViews';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { useTranslation } from '../i18n/useTranslation';
 import { ViewCompass } from './ViewCompass';
@@ -3215,8 +3215,10 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           if ('box' in target && target.box && num3(target.box.min) && num3(target.box.max)) {
             const b = new THREE.Box3(new THREE.Vector3(...target.box.min), new THREE.Vector3(...target.box.max));
             applyCameraCommand({ type: 'focus-box', box: b, keepView });
+            focusSplitViews({ box: b });
           } else if ('point' in target && num3(target.point)) {
             applyCameraCommand({ type: 'focus-point', point: target.point, keepView });
+            focusSplitViews({ point: new THREE.Vector3(...target.point) });
           } else {
             throw new Error('focus expects { point: [x, y, z] } or { box: { min, max } } with finite numbers');
           }

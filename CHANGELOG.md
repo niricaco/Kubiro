@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.80.13] - 2026-12-18
+
+### Fixed
+- `viewport.focus` (and `kubiro.focus`) now also frames the extra split views (Top, Front, Side), each in its own direction, so something outside the loaded models stays in view in every view.
+
 ## [1.80.12] - 2026-12-18
 
 ### Fixed

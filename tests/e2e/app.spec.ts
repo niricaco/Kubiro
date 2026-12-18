@@ -2851,3 +2851,34 @@ test("full screen: pressing Shift+F again quickly is not undone by the browser's
   await expect(page.locator("header")).toHaveCount(0);
   await expect(page.getByTestId("zen-exit")).toBeVisible();
 });
+
+test("viewport.focus also frames the extra split views, each in its own direction", async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await page.setInputFiles("input[type=file] >> nth=0", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
+  const code = `
+    export const manifest = { id: "e2e-split-focus", name: "E2E split focus", version: "0.0.1", apiVersion: 1 };
+    export function activate(host) {
+      window.__ray = null;
+      host.viewport.onPointerMove((e) => { window.__ray = host.viewport.ray(e.clientX, e.clientY); });
+    }`;
+  await page.getByTestId("nav-modules").click();
+  page.once("dialog", (d) => void d.accept());
+  await page.getByTestId("module-file-input").setInputFiles({ name: "sf.js", mimeType: "text/javascript", buffer: Buffer.from(code) });
+  await expect(page.getByTestId("installed-modules").getByText("Running")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.mouse.click(5, 5);
+  await page.getByTestId("split-toggle").click();
+  await page.waitForTimeout(1500);
+  // a box far outside the model (like a drawing placed beside it)
+  await page.evaluate(() => (window as unknown as { kubiro: { run: (n: string, a: object) => Promise<unknown> } }).kubiro.run("kubiro.focus", { min: [200, 0, -300], max: [210, 2, -290] }));
+  await page.waitForTimeout(1500);
+  const box = (await page.locator('[data-split-view="top"]').boundingBox())!;
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  await page.mouse.move(x - 4, y - 4);
+  await page.mouse.move(x, y);
+  const ray = await page.evaluate(() => (window as unknown as { __ray: { origin: number[]; direction: number[] } }).__ray);
+  expect(ray.direction[1], "this is the Top view").toBeLessThan(-0.99);
+  expect(Math.abs(ray.origin[0] - 205), "the Top view is centred on the box (x)").toBeLessThan(3);
+  expect(Math.abs(ray.origin[2] + 295), "the Top view is centred on the box (z)").toBeLessThan(3);
+});

@@ -244,8 +244,22 @@ export class SplitController {
     this.render();
   }
 
-  fit(v: ViewState) {
-    const b = v.getBox();
+  /** Frames `box` (or just moves over to `point`, keeping the zoom) in every extra view, each in its own direction. */
+  focus(target: { box: THREE.Box3 } | { point: THREE.Vector3 }) {
+    for (const v of this.views.values()) {
+      if ('box' in target) this.fit(v, target.box);
+      else {
+        const shift = target.point.clone().sub(v.controls.target);
+        v.camera.position.add(shift);
+        v.controls.target.add(shift);
+        v.controls.update();
+      }
+    }
+    this.render();
+  }
+
+  fit(v: ViewState, only?: THREE.Box3) {
+    const b = only ?? v.getBox();
     const box = b && !b.isEmpty() ? b : new THREE.Box3(new THREE.Vector3(-5, -5, -5), new THREE.Vector3(5, 5, 5));
     const c = box.getCenter(new THREE.Vector3());
     const s = box.getSize(new THREE.Vector3());
@@ -377,6 +391,13 @@ export class SplitController {
   }
 }
 
+const SPLIT_FOCUS_EVENT = 'kubiro:split-focus';
+type SplitFocus = { box: THREE.Box3 } | { point: THREE.Vector3 };
+/** Asks every extra view to frame a box or move to a point (the main camera is moved by the caller). */
+export function focusSplitViews(target: SplitFocus) {
+  window.dispatchEvent(new CustomEvent<SplitFocus>(SPLIT_FOCUS_EVENT, { detail: target }));
+}
+
 const SplitContext = createContext<SplitController | null>(null);
 
 /** Owns the one renderer of the extra views; the views and the canvas inside it are drawn by it. */
@@ -388,6 +409,12 @@ export const SplitProvider: React.FC<{ api: React.MutableRefObject<SplitSceneApi
     ctl.setLowRes(!!lowRes);
   }, [ctl, lowRes]);
   useEffect(() => () => ctl.dispose(), [ctl]);
+  useEffect(() => {
+    // a module's viewport.focus moves the main camera and, with it, every split view
+    const on = (e: Event) => ctl.focus((e as CustomEvent<SplitFocus>).detail);
+    window.addEventListener(SPLIT_FOCUS_EVENT, on);
+    return () => window.removeEventListener(SPLIT_FOCUS_EVENT, on);
+  }, [ctl]);
   return <SplitContext.Provider value={ctl}>{children}</SplitContext.Provider>;
 };
 
