@@ -115,6 +115,7 @@ test("desktop keyboard: 1-4 switch the standard views and Ctrl+O opens the file 
   });
   await page.keyboard.press("Control+o");
   await expect.poll(() => page.evaluate(() => (window as unknown as { __picks: number }).__picks)).toBe(1);
+});
 
 // The header's own tabs (shown from 1440 px) open the same side panel tabs; below that they are hidden, not cut off.
 test("desktop header tabs open the side panel tab at 1600 px and are hidden at 1280 px", async ({ page }) => {
