@@ -39,9 +39,9 @@ test("a model of 30,000 boxes opens in time and never freezes the page for long"
   const stalls = await page.evaluate(() => (window as unknown as { __stalls: number[] }).__stalls);
   const longest = Math.max(0, ...stalls);
   console.log(`perf: listed after ${listedMs} ms, longest page stall ${Math.round(longest)} ms`);
-  expect(listedMs, "time until the model is listed").toBeLessThan(30_000);
-  expect(longest, "longest time the page was frozen").toBeLessThan(10_000);
-  // and the model is really there: a click on it selects an element
+  expect(listedMs, "time until the model is listed").toBeLessThan(10_000);
+  expect(longest, "longest time the page was frozen").toBeLessThan(5_000);
+  // and the model area is really there
   const canvas = page.locator("main canvas").first();
   const b = (await canvas.boundingBox())!;
   await expect(canvas).toBeVisible();

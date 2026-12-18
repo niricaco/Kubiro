@@ -180,3 +180,33 @@ test("header buttons that do not fit fade at the hidden edge; wide windows have 
   await expect(bar).toHaveAttribute("data-scrollable", "false");
   expect(await bar.evaluate((el) => getComputedStyle(el).maskImage)).toBe("none");
 });
+
+// The fade hook must attach its observers once per header element, not on every App render.
+test("header fade does not pile up observers while the app re-renders", async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __obs: number };
+    w.__obs = 0;
+    const MO = window.MutationObserver;
+    const origObserve = MO.prototype.observe;
+    MO.prototype.observe = function (this: MutationObserver, target: Node, opts?: MutationObserverInit) {
+      if (target instanceof HTMLElement && target.dataset.testid === "header-actions") w.__obs++;
+      return origObserve.call(this, target, opts);
+    };
+  });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  await expect(page.getByTestId("header-actions")).toBeVisible();
+  await page.waitForTimeout(1000);
+  const before = await page.evaluate(() => (window as unknown as { __obs: number }).__obs);
+  expect(before).toBeGreaterThan(0);
+  // interactions that re-render the whole app
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press("2");
+    await page.keyboard.press("1");
+    await page.keyboard.press("?");
+    await page.keyboard.press("Escape");
+  }
+  await page.waitForTimeout(500);
+  const after = await page.evaluate(() => (window as unknown as { __obs: number }).__obs);
+  expect(after, "observers set up on the header bar").toBe(before);
+});

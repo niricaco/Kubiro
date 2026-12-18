@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 
 /**
  * For a sideways-scrolling strip: fades the edge(s) where more content is hidden, so a half-visible button reads as
  * "scroll here" and not as a cut-off. Attach `ref` and spread `style` on the scrolling element.
  */
 export function useScrollFade<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
+  // a state-backed callback ref: observers are set up once per element (and again if the element is re-mounted)
+  const [el, ref] = useState<T | null>(null);
   const [edge, setEdge] = useState({ l: false, r: false });
   useEffect(() => {
-    const el = ref.current;
     if (!el) return;
     const update = () => {
       // by the first and last child's position: scrollWidth can claim more than can really be scrolled to
@@ -34,7 +34,7 @@ export function useScrollFade<T extends HTMLElement>() {
       window.removeEventListener('resize', update);
       ro?.disconnect();
     };
-  });
+  }, [el]);
   const L = edge.l ? 'transparent 0, #000 28px' : '#000 0';
   const R = edge.r ? '#000 calc(100% - 28px), transparent 100%' : '#000 100%';
   const style: CSSProperties | undefined =

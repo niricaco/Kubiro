@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.80.8] - 2026-12-18
+
+### Fixed
+- Header scroll fade: observers are attached once per header element (callback ref) instead of on every render.
+- Performance smoke test limits tightened to 10 s (listing) and 5 s (longest stall).
+
 ## [1.80.7] - 2026-12-18
 
 ### Added
