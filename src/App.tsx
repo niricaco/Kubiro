@@ -1257,7 +1257,8 @@ export default function App() {
         setErrorMsg(t.error.proprietaryFormat);
       }
       setActiveTab('models');
-      setInspectorOpen(true);
+      // on a phone the panel covers the whole screen: show the model that was just opened, not the panel
+      setInspectorOpen(window.innerWidth >= 640);
     },
     [loadFilesBuffers, t],
   );
