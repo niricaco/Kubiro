@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [1.82.1] - 2026-12-19
+
+### Fixed
+- Phone: a file opened while the demo building is shown now shows the model; the side panel no longer unfolds over the whole screen.
+
+### Added
+- Layout guard e2e test: 9 window sizes, every side panel tab; reports cut-off, overlapping or squeezed controls and main parts that moved (geometry baseline in `tests/e2e/layout-baseline.json`, screenshots in the test report).
+
 ## [1.82.0] - 2026-12-18
 
 ### Added

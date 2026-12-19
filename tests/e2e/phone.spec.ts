@@ -32,6 +32,19 @@ test("phone: the side panel fills the screen without overflowing, and steps asid
   await expect(aside).toBeVisible();
 });
 
+// The start screen shows the demo building with the panel folded away. Opening a file used to unfold the panel over
+// the whole phone screen, so the model that was just opened could not be seen.
+test("phone: a file opened over the demo building shows the model, not the panel", async ({ page }) => {
+  const aside = page.getByTestId("inspector-aside");
+  const reopen = page.getByTestId("sidebar-reopen");
+  await expect(reopen, "the demo building is shown, the panel folded away").toBeVisible({ timeout: 20_000 });
+  await page.setInputFiles("input[type=file] >> nth=0", "tests/fixtures/storeys.ifc");
+  await page.waitForTimeout(1500);
+  await expect(aside, "the opened model is shown, not the panel").toBeHidden();
+  await reopen.click();
+  await expect(page.getByText("storeys.ifc").first(), "the file is in the list").toBeVisible({ timeout: 20_000 });
+});
+
 test("phone: press-and-hold shows a loupe, keeps the camera still and places the point where the finger lifts", async ({ page }) => {
   await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
   await expect(page.getByTestId("inspector-aside")).toBeHidden({ timeout: 20_000 });
