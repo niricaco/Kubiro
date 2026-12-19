@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.83.0] - 2026-12-19
+
+### Added
+- glTF/GLB: a node's `extras.category` (e.g. `IfcPipeSegment` from a module's 3D export) becomes the element type, so such models can be filtered, coloured and clash-tested by type like IFC.
+
 ## [1.82.1] - 2026-12-19
 
 ### Fixed

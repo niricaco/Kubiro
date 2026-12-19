@@ -401,7 +401,11 @@ export async function parseMeshFile(
     const expressID = expressCounter++;
     // product / assembly tree (STEP): direct parent assembly = category, top-level assembly = level
     const asmPath = (m.userData?.assemblyPath as string[] | undefined) ?? [];
-    const typeName = asmPath.length ? asmPath[asmPath.length - 1] : baseTypeName;
+    // glTF extras.category (e.g. "IfcPipeSegment" from a module's export) names the element's type
+    const extrasCategory = [m.userData?.category, m.parent?.userData?.category].find(
+      (c): c is string => typeof c === 'string' && c.trim().length > 0 && c.length <= 80,
+    );
+    const typeName = asmPath.length ? asmPath[asmPath.length - 1] : (extrasCategory?.trim() ?? baseTypeName);
     const storeyName = asmPath.length > 1 ? asmPath[0] : defaultStoreyName;
     typeSet.add(typeName);
     storeyCounts.set(storeyName, (storeyCounts.get(storeyName) ?? 0) + 1);
