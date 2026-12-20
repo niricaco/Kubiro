@@ -6,6 +6,7 @@
 param([Parameter(Mandatory = $true)][string]$Setup)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -Namespace Win32 -Name User -MemberDefinition '[DllImport("user32.dll")] public static extern System.IntPtr PostMessage(System.IntPtr hWnd, uint msg, System.IntPtr w, System.IntPtr l);'
 
 $Setup = (Resolve-Path $Setup).Path
 $installDir = Join-Path $env:LOCALAPPDATA 'Programs\Kubiro'
@@ -34,10 +35,12 @@ function Find-Named($win, [string]$pattern) {
 }
 
 function Click($el) {
-  $p = $null
-  if ($el.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$p)) { $p.Invoke(); return }
-  if ($el.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$p)) { $p.Select(); return }
-  Fail "cannot click $($el.Current.Name)"
+  if (-not $el) { Fail 'nothing to click' }
+  # the installer's buttons and radio buttons are plain Win32 controls: BM_CLICK presses them like a mouse click
+  $h = $el.Current.NativeWindowHandle
+  if ($h -eq 0) { Fail "cannot click $($el.Current.Name) (no window handle)" }
+  [void][Win32.User]::PostMessage([System.IntPtr]$h, 0x00F5, [System.IntPtr]::Zero, [System.IntPtr]::Zero)
+  Start-Sleep -Milliseconds 300
 }
 
 function Stop-Kubiro { Get-Process Kubiro -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2 }
