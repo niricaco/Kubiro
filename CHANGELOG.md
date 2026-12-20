@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## [1.85.0] - 2026-12-20
+
+### Added
+- Desktop update message: **Remind me in a week** and **Skip this version** (no message until a newer version comes); both are remembered between starts and do not install the waiting update when Kubiro closes.
+- Windows installer run by hand over an installed Kubiro: its first page offers **Update** (recommended) or **Uninstall**. Update keeps the install mode and folder without asking and opens Kubiro when done; Uninstall starts the installed app's uninstaller.
+
+### Changed
+- **Restart now** installs the update silently (no installer pages, no "Run Kubiro" question) and opens Kubiro again by itself.
+- The Windows installer no longer has a folder page: a fresh install goes to the standard folder, an update keeps the existing folder.
+- Release builds install the Windows installer on the build runner and click through the update and uninstall pages before anything is published.
+
 ## [1.84.0] - 2026-12-20
 
 ### Added

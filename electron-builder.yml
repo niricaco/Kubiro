@@ -41,7 +41,8 @@ win:
 nsis:
   artifactName: Kubiro-${version}-win-${arch}-Setup.${ext}
   oneClick: false
-  allowToChangeInstallationDirectory: true
+  # no folder page: an update keeps the existing folder without asking (see electron/installer.nsh)
+  allowToChangeInstallationDirectory: false
   createDesktopShortcut: true
   createStartMenuShortcut: true
 
