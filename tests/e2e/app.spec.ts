@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { lnk } from "../helpers/lnk";
 
 // Requires a production build (`npm run build`); see playwright.config.ts.
 const main = (page: Page) => page.getByRole("main");
@@ -1935,6 +1936,41 @@ test("dropping a folder opens the supported files inside it (Chromium handles an
   // a folder with nothing to open says so
   await dropDir("empty", false);
   await expect(page.getByText("The folder holds no file that Kubiro can open.")).toBeVisible({ timeout: 10_000 });
+});
+
+// A project folder that only links to models elsewhere: the browser cannot follow Windows shortcuts, so it says so,
+// shows where each one points and offers the file chooser (the desktop app opens them; see desktop.spec.ts).
+test("dropping a folder of Windows shortcuts in the browser shows where they point and offers the file chooser", async ({ page }) => {
+  await page.waitForSelector("canvas", { timeout: 30_000 });
+  const shortcut = Array.from(lnk({ local: "D:\\Projects\\Arch\\arch-model.ifc", unicode: true }));
+  await page.evaluate(async (bytes) => {
+    const root = await navigator.storage.getDirectory();
+    const pkg = await root.getDirectoryHandle("pkg", { create: true });
+    for (const [name, data] of [["Arch.lnk", bytes], ["website.url", Array.from(new TextEncoder().encode("[InternetShortcut]\nURL=https://example.com/"))]] as const) {
+      const w = await (await pkg.getFileHandle(name, { create: true })).createWritable();
+      await w.write(new Uint8Array(data));
+      await w.close();
+    }
+    (window as unknown as { __picks: number }).__picks = 0;
+    (window as unknown as { showOpenFilePicker: () => Promise<never> }).showOpenFilePicker = async () => {
+      (window as unknown as { __picks: number }).__picks++;
+      throw new DOMException("cancelled", "AbortError");
+    };
+    const dir = await root.getDirectoryHandle("pkg");
+    const item = { kind: "file", webkitGetAsEntry: () => ({ isFile: false, isDirectory: true, name: "pkg" }), getAsFileSystemHandle: async () => dir };
+    const ev = new DragEvent("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, "dataTransfer", { value: { files: [], items: [item] } });
+    document.querySelector("canvas")!.dispatchEvent(ev);
+  }, shortcut);
+  const dialog = page.getByTestId("shortcut-dialog");
+  await expect(dialog).toBeVisible({ timeout: 10_000 });
+  await expect(dialog).toContainText("1 Windows shortcut");
+  await expect(dialog).toContainText("D:\\Projects\\Arch\\arch-model.ifc");
+  await expect(dialog).not.toContainText("website.url"); // a web bookmark is not a model shortcut
+  await expect(page.getByText("The folder holds no file that Kubiro can open.")).toHaveCount(0);
+  await page.getByTestId("shortcut-pick").click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __picks: number }).__picks)).toBe(1);
 });
 
 test("clash markers are merged into a few objects however many clashes there are", async ({ page }) => {

@@ -1,3 +1,5 @@
+import { isShortcutName } from './shortcuts';
+
 // Files that live on the user's computer are referenced, not copied: where the browser supports the File System
 // Access API (Chromium) the app keeps a handle to the file instead of the bytes. Elsewhere nothing is cached unless
 // the user switches "Keep models in this browser" on.
@@ -117,6 +119,7 @@ export async function saveBytesWithPicker(suggestedName: string, bytes: Uint8Arr
 
 // ---- dropping files and folders ----
 
+
 interface DirHandleLike {
   kind: 'directory';
   name: string;
@@ -137,18 +140,39 @@ export interface DroppedFiles {
   hadFolder: boolean;
   /** A folder had more supported files than are read (MAX_FOLDER_FILES); the rest were left out. */
   capped: boolean;
+  /** Windows shortcuts (.lnk, .url) found among the dropped files and in dropped folders. */
+  shortcuts: DroppedShortcut[];
+  /** The top-level dropped files and folders as the browser lists them (the desktop app reads their paths). */
+  roots: File[];
+}
+
+export interface DroppedShortcut {
+  file: File;
+  /** Path from the dropped item down to the shortcut, '/'-separated, starting with the dropped item's name. */
+  relPath: string;
 }
 
 export const MAX_FOLDER_FILES = 300;
 const MAX_FOLDER_DEPTH = 8;
 
-async function walkHandle(dir: DirHandleLike, accept: (name: string) => boolean, out: File[], depth: number): Promise<void> {
+interface Walk {
+  accept: (name: string) => boolean;
+  out: File[];
+  shortcuts: DroppedShortcut[];
+}
+
+async function walkHandle(dir: DirHandleLike, w: Walk, depth: number, prefix: string): Promise<void> {
+  const { accept, out } = w;
   if (depth > MAX_FOLDER_DEPTH) return;
   for await (const [name, h] of dir.entries()) {
     if (out.length >= MAX_FOLDER_FILES) return;
     if (name.startsWith('.')) continue;
-    if (h.kind === 'directory') await walkHandle(h as unknown as DirHandleLike, accept, out, depth + 1);
-    else if (accept(name)) {
+    if (h.kind === 'directory') await walkHandle(h as unknown as DirHandleLike, w, depth + 1, `${prefix}/${name}`);
+    else if (isShortcutName(name) && !accept(name)) {
+      // browsers may refuse to read shortcut files: the name alone is enough to tell the user
+      const f = await (h as DiskHandle).getFile().catch(() => new File([], name));
+      if (w.shortcuts.length < MAX_FOLDER_FILES) w.shortcuts.push({ file: f, relPath: `${prefix}/${name}` });
+    } else if (accept(name)) {
       registerFileHandle(name, h as DiskHandle);
       out.push(await (h as DiskHandle).getFile());
     }
@@ -171,14 +195,22 @@ function readAllEntries(reader: NonNullable<ReturnType<NonNullable<EntryLike['cr
   });
 }
 
-async function walkEntry(entry: EntryLike, accept: (name: string) => boolean, out: File[], depth: number): Promise<void> {
+async function walkEntry(entry: EntryLike, w: Walk, depth: number, prefix: string): Promise<void> {
+  const { accept, out } = w;
   if (out.length >= MAX_FOLDER_FILES || depth > MAX_FOLDER_DEPTH || entry.name.startsWith('.')) return;
+  const here = prefix ? `${prefix}/${entry.name}` : entry.name;
   if (entry.isFile) {
-    if (!accept(entry.name) || !entry.file) return;
-    const f = await new Promise<File>((ok, err) => entry.file?.(ok, err));
-    out.push(f);
+    const shortcut = isShortcutName(entry.name) && !accept(entry.name);
+    if ((!shortcut && !accept(entry.name)) || !entry.file) return;
+    if (shortcut && w.shortcuts.length >= MAX_FOLDER_FILES) return;
+    const f = await new Promise<File>((ok, err) => entry.file?.(ok, err)).catch((e: unknown) => {
+      if (shortcut) return new File([], entry.name);
+      throw e;
+    });
+    if (shortcut) w.shortcuts.push({ file: f, relPath: here });
+    else out.push(f);
   } else if (entry.isDirectory && entry.createReader) {
-    for (const child of await readAllEntries(entry.createReader())) await walkEntry(child, accept, out, depth + 1);
+    for (const child of await readAllEntries(entry.createReader())) await walkEntry(child, w, depth + 1, here);
   }
 }
 
@@ -189,8 +221,9 @@ async function walkEntry(entry: EntryLike, accept: (name: string) => boolean, ou
  */
 export function collectDropped(dt: DataTransfer, accept: (name: string) => boolean): Promise<DroppedFiles> {
   const jobs: Promise<File[]>[] = [];
+  const shortcuts: DroppedShortcut[] = [];
   let hadFolder = false;
-  const plain = Array.from(dt.files);
+  const plain = Array.from(dt.files ?? []);
   for (const item of Array.from(dt.items ?? [])) {
     if (item.kind !== 'file') continue;
     const getHandle = (item as unknown as { getAsFileSystemHandle?: () => Promise<DiskHandle | DirHandleLike | null> }).getAsFileSystemHandle;
@@ -202,16 +235,22 @@ export function collectDropped(dt: DataTransfer, accept: (name: string) => boole
     jobs.push(
       (async () => {
         const out: File[] = [];
+        const w: Walk = { accept, out, shortcuts };
         const h = handlePromise ? await handlePromise : null;
         if (h && h.kind === 'directory') {
-          await walkHandle(h as DirHandleLike, accept, out, 0);
+          await walkHandle(h as DirHandleLike, w, 0, h.name);
         } else if (isDir && entry) {
-          await walkEntry(entry, accept, out, 0);
+          await walkEntry(entry, w, 0, '');
         } else if (h && h.kind === 'file') {
-          registerFileHandle(h.name, h as DiskHandle);
-          out.push(await (h as DiskHandle).getFile());
+          if (isShortcutName(h.name) && !accept(h.name)) {
+            const f = await (h as DiskHandle).getFile().catch(() => plain.find((p) => p.name === h.name) ?? new File([], h.name));
+            shortcuts.push({ file: f, relPath: h.name });
+          } else {
+            registerFileHandle(h.name, h as DiskHandle);
+            out.push(await (h as DiskHandle).getFile());
+          }
         } else if (entry?.isFile && entry.file) {
-          out.push(await new Promise<File>((ok, err) => entry.file?.(ok, err)));
+          await walkEntry(entry, { accept: (n) => accept(n) || !isShortcutName(n), out, shortcuts }, 0, '');
         }
         return out;
       })().catch(() => [] as File[]),
@@ -221,6 +260,12 @@ export function collectDropped(dt: DataTransfer, accept: (name: string) => boole
     const files = lists.flat();
     // browsers without the item APIs: fall back to the plain file list
     const capped = lists.some((l) => l.length >= MAX_FOLDER_FILES);
-    return { files: files.length > 0 || hadFolder ? files : plain, hadFolder, capped };
+    if (files.length === 0 && !hadFolder && shortcuts.length === 0) {
+      for (const f of plain) {
+        if (isShortcutName(f.name) && !accept(f.name)) shortcuts.push({ file: f, relPath: f.name });
+      }
+      return { files: plain.filter((f) => !(isShortcutName(f.name) && !accept(f.name))), hadFolder, capped, shortcuts, roots: plain };
+    }
+    return { files, hadFolder, capped, shortcuts, roots: plain };
   });
 }

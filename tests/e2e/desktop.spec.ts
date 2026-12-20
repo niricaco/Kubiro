@@ -92,6 +92,42 @@ test("desktop app: a file handed over by the operating system opens, also when i
   await expect(page.getByText("handed-over.glb").first()).toBeVisible({ timeout: 20_000 });
 });
 
+// Desktop app: a dropped project folder that only holds shortcuts opens the models they point to. The window sends
+// the dropped folder's path; the main process (electron/shortcuts.cjs, unit-tested) finds and follows the shortcuts.
+test("desktop app: dropping a folder of shortcuts opens the models they point to and lists the ones it could not", async ({ page }) => {
+  const fs = await import("node:fs");
+  const glb = Array.from(fs.readFileSync("tests/fixtures/red-box.glb"));
+  await page.addInitScript((bytes) => {
+    (window as unknown as { __asked: string[][] }).__asked = [];
+    (window as unknown as { kubiroDesktop: unknown }).kubiroDesktop = {
+      platform: "win32",
+      onOpenFiles: () => () => undefined,
+      pathForFile: (f: File) => (f.name === "pkg" ? "D:\\Jobs\\pkg" : ""),
+      resolveShortcuts: async (paths: string[]) => {
+        (window as unknown as { __asked: string[][] }).__asked.push(paths);
+        return {
+          files: [{ name: "linked-red-box.glb", data: new Uint8Array(bytes) }],
+          unresolved: [{ shortcut: "D:\\Jobs\\pkg\\Old.lnk", target: "E:\\gone\\old.ifc", reason: "missing" }],
+        };
+      },
+    };
+  }, glb);
+  await gotoApp(page);
+  await page.evaluate(() => {
+    const folder = new File([], "pkg");
+    const entry = { isFile: false, isDirectory: true, name: "pkg", createReader: () => ({ readEntries: (ok: (e: unknown[]) => void) => ok([]) }) };
+    const ev = new DragEvent("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, "dataTransfer", { value: { files: [folder], items: [{ kind: "file", webkitGetAsEntry: () => entry }] } });
+    document.querySelector("canvas")!.dispatchEvent(ev);
+  });
+  await expect(page.getByText("linked-red-box.glb").first()).toBeVisible({ timeout: 20_000 });
+  expect(await page.evaluate(() => (window as unknown as { __asked: string[][] }).__asked)).toEqual([["D:\\Jobs\\pkg"]]);
+  const dialog = page.getByTestId("shortcut-dialog");
+  await expect(dialog).toContainText("1 shortcut(s) could not be opened");
+  await expect(dialog).toContainText("E:\\gone\\old.ifc");
+  await expect(page.getByText("The folder holds no file that Kubiro can open.")).toHaveCount(0);
+});
+
 test("desktop keyboard: 1-4 switch the standard views and Ctrl+O opens the file chooser", async ({ page }) => {
   await gotoApp(page);
   await page.setInputFiles("input[type=file] >> nth=0", "tests/fixtures/red-box.glb");

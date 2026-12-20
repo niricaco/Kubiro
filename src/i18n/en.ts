@@ -501,6 +501,23 @@ export const en = {
     linuxHint: 'AppImage: make it executable (<code>chmod +x</code>) and run it. .deb: <code>sudo apt install ./Kubiro-*.deb</code>.',
   },
   offline: 'Offline mode — running from local cache',
+  shortcuts: {
+    title: 'Shortcuts to models elsewhere',
+    browserText: 'The dropped folder holds {n} Windows shortcut(s). A browser cannot follow shortcuts: it only sees the small shortcut file, not the model it points to.',
+    targets: 'They point to:',
+    unknownTarget: '(target not recorded in the shortcut)',
+    pickTargets: 'Choose the target files…',
+    pickHint: 'Open the target folder in the file chooser and select the models (Ctrl+A selects all).',
+    desktop: 'Get the desktop app',
+    desktopHint: 'The Kubiro desktop app (Windows, macOS, Linux) follows shortcuts and opens the models they point to.',
+    close: 'Close',
+    desktopUnresolved: '{n} shortcut(s) could not be opened:',
+    reasons: {
+      unreadable: 'the shortcut has no readable target',
+      missing: 'the target does not exist (moved, deleted or on a drive that is not connected)',
+      unsupported: 'Kubiro cannot open that kind of file',
+    },
+  },
   error: {
     folderEmpty: 'The folder holds no file that Kubiro can open.',
     folderMany: 'The dropped folder has {n} files that Kubiro can open ({size} MB). Open all of them?',

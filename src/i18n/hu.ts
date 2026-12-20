@@ -501,6 +501,23 @@ export const hu = {
     linuxHint: 'AppImage: tedd futtathatóvá (<code>chmod +x</code>) és indítsd el. .deb: <code>sudo apt install ./Kubiro-*.deb</code>.',
   },
   offline: 'Offline mód — helyi gyorsítótárból fut',
+  shortcuts: {
+    title: 'Parancsikonok máshol lévő modellekre',
+    browserText: 'A behúzott mappában {n} Windows-parancsikon van. A böngésző nem tudja követni a parancsikonokat: csak a kis parancsikonfájlt látja, a modellt, amire mutat, nem.',
+    targets: 'Ezekre mutatnak:',
+    unknownTarget: '(a parancsikon nem tárolja a célt)',
+    pickTargets: 'Célfájlok kiválasztása…',
+    pickHint: 'A fájlválasztóban nyisd meg a célmappát és jelöld ki a modelleket (Ctrl+A mindet kijelöli).',
+    desktop: 'Asztali alkalmazás letöltése',
+    desktopHint: 'A Kubiro asztali alkalmazás (Windows, macOS, Linux) követi a parancsikonokat, és megnyitja a modelleket, amikre mutatnak.',
+    close: 'Bezárás',
+    desktopUnresolved: '{n} parancsikont nem sikerült megnyitni:',
+    reasons: {
+      unreadable: 'a parancsikonban nincs olvasható cél',
+      missing: 'a cél nem létezik (áthelyezték, törölték, vagy nem csatlakoztatott meghajtón van)',
+      unsupported: 'a Kubiro ezt a fájltípust nem tudja megnyitni',
+    },
+  },
   error: {
     folderEmpty: 'A mappában nincs olyan fájl, amit a Kubiro meg tud nyitni.',
     folderMany: 'A behúzott mappában {n} megnyitható fájl van ({size} MB). Mindet megnyitod?',

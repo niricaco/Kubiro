@@ -12,6 +12,8 @@ import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useSt
 import * as THREE from 'three';
 import { Blocks, Box, Camera, LayoutGrid, Maximize2, Minimize2, Cloud, Table2, MapPin, FilePlus2, Grid3x3, Keyboard, PanelLeftOpen, Square, WifiOff, X } from 'lucide-react';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { ShortcutDialog, type ShortcutEntry } from './components/ShortcutDialog';
+import { baseName, shortcutBridge, shortcutPathsFromDrop, shortcutTarget } from './utils/shortcuts';
 import { BimViewport, CameraCommand, formatDistance } from './components/BimViewport';
 import { BottomDock } from './components/BottomDock';
 import { supportUrl, googleApiKey, DEFAULT_SUPPORT_URL, GITHUB_SPONSORS_URL } from './config';
@@ -24,7 +26,7 @@ import { CloudLinkDialog } from './components/CloudLinkDialog';
 import { useScrollFade } from './utils/useScrollFade';
 import { fetchCloudFile, listDriveFolder, CloudError, CONFIRM_BYTES, MAX_FOLDER_BYTES } from './engine/cloudFetch';
 import { parseCloudLink, readOpenParams } from './utils/cloudLink';
-import { canPickFiles, keepModelsInBrowser, canSaveToDisk, collectDropped, MAX_FOLDER_FILES, fileHandleOf, pickFilesWithHandles, registerFileHandle, saveBytesWithPicker } from './utils/fileHandles';
+import { type DroppedFiles, canPickFiles, keepModelsInBrowser, canSaveToDisk, collectDropped, MAX_FOLDER_FILES, fileHandleOf, pickFilesWithHandles, registerFileHandle, saveBytesWithPicker } from './utils/fileHandles';
 import { clearCloudOrigin } from './utils/cloudOrigin';
 import { appVersion, buildLabel } from './buildInfo';
 import { readWorkspaceState, writeWorkspaceState, type WorkspaceState } from './utils/workspaceState';
@@ -141,6 +143,8 @@ export default function App() {
   });
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  // Windows shortcuts in a dropped folder: the browser cannot follow them; the desktop app lists the ones it could not open
+  const [shortcutNotice, setShortcutNotice] = useState<{ mode: 'browser' | 'desktop'; entries: ShortcutEntry[] } | null>(null);
   const helpBackdrop = useBackdropDismiss(() => setHelpOpen(false));
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const dragIdleTimer = useRef(0);
@@ -1531,6 +1535,62 @@ export default function App() {
 
   openFilePickerRef.current = openFilePicker;
 
+  /** Opens what was dropped. Windows shortcuts (.lnk/.url) are followed by the desktop app; the browser explains. */
+  const openDropped = async ({ files: direct, hadFolder, capped, shortcuts, roots }: DroppedFiles) => {
+    let files = direct;
+    const bridge = shortcutBridge();
+    let notice = false;
+    if (bridge?.resolveShortcuts && bridge.pathForFile && (hadFolder || shortcuts.length > 0)) {
+      // desktop app: it reads the dropped folders itself (browsers hide shortcut files from the page) and opens the targets
+      const sep = bridge.platform === 'win32' ? '\\' : '/';
+      const pathOf = bridge.pathForFile;
+      const paths = [...new Set([...roots.map((r) => pathOf(r)).filter(Boolean), ...shortcutPathsFromDrop(shortcuts, roots, pathOf, sep)])];
+      try {
+        const res = await bridge.resolveShortcuts(paths);
+        const fromShortcuts = res.files.filter((f) => !files.some((d) => d.name === f.name)).map((f) => new File([f.data as BlobPart], f.name));
+        files = [...files, ...fromShortcuts];
+        const entries: ShortcutEntry[] = res.unresolved.map((u) => ({ name: baseName(u.shortcut || u.target || ''), target: u.target, reason: u.reason }));
+        if (entries.length > 0) {
+          setShortcutNotice({ mode: 'desktop', entries });
+          notice = true;
+        }
+        if (res.files.length > 0) notice = true;
+      } catch {
+        if (shortcuts.length > 0) {
+          setShortcutNotice({ mode: 'desktop', entries: shortcuts.map((sc) => ({ name: sc.file.name, target: null, reason: 'unreadable' })) });
+          notice = true;
+        }
+      }
+    } else if (shortcuts.length > 0) {
+      const entries = (
+        await Promise.all(
+          shortcuts.map(async (sc): Promise<ShortcutEntry> => {
+            try {
+              return { name: sc.file.name, target: shortcutTarget(sc.file.name, new Uint8Array(await sc.file.arrayBuffer())) };
+            } catch {
+              return { name: sc.file.name, target: null };
+            }
+          }),
+        )
+      ).filter((e) => !(/\.url$/i.test(e.name) && !e.target)); // web bookmarks are not model shortcuts
+      if (entries.length > 0) {
+        setShortcutNotice({ mode: 'browser', entries });
+        notice = true;
+      }
+    }
+    if (files.length === 0) {
+      if (hadFolder && !notice) setErrorMsg(t.error.folderEmpty);
+      return;
+    }
+    // a whole project folder can hold hundreds of models: ask before loading them all at once
+    if ((hadFolder || shortcuts.length > 0) && files.length > FOLDER_CONFIRM_FILES) {
+      const mb = Math.round(files.reduce((s, f) => s + f.size, 0) / 1048576);
+      if (!window.confirm(t.error.folderMany.replace('{n}', String(files.length)).replace('{size}', String(mb)))) return;
+    }
+    if (capped) setInfoMsg(t.error.folderCapped.replace('{n}', String(MAX_FOLDER_FILES)));
+    void handleFilesSelected(files);
+  };
+
   const downloadModel = async (model: LoadedIfcModel) => {
     let bufferToSave = model.rawBuffer;
     if (!bufferToSave && model.storageId) {
@@ -2492,19 +2552,7 @@ export default function App() {
         e.preventDefault();
         window.clearTimeout(dragIdleTimer.current);
         setIsDraggingFiles(false);
-        void collectDropped(e.dataTransfer, (name) => FOLDER_FILE_RE.test(name)).then(({ files, hadFolder, capped }) => {
-          if (files.length === 0 && hadFolder) {
-            setErrorMsg(t.error.folderEmpty);
-            return;
-          }
-          // a whole project folder can hold hundreds of models: ask before loading them all at once
-          if (hadFolder && files.length > FOLDER_CONFIRM_FILES) {
-            const mb = Math.round(files.reduce((s, f) => s + f.size, 0) / 1048576);
-            if (!window.confirm(t.error.folderMany.replace('{n}', String(files.length)).replace('{size}', String(mb)))) return;
-          }
-          if (capped) setInfoMsg(t.error.folderCapped.replace('{n}', String(MAX_FOLDER_FILES)));
-          void handleFilesSelected(files);
-        });
+        void collectDropped(e.dataTransfer, (name) => FOLDER_FILE_RE.test(name)).then(openDropped);
       }}
     >
       {/* Hidden input of the document panel: PDFs opened here always become documents */}
@@ -3484,6 +3532,17 @@ export default function App() {
       )}
 
       {/* Info Toast (notices that are not errors, e.g. a thinned-out point cloud) */}
+      {shortcutNotice && (
+        <ShortcutDialog
+          mode={shortcutNotice.mode}
+          entries={shortcutNotice.entries}
+          onClose={() => setShortcutNotice(null)}
+          onPick={() => {
+            setShortcutNotice(null);
+            void openFilePickerRef.current?.();
+          }}
+        />
+      )}
       {infoMsg && (
         <div
           data-testid="info-toast"
