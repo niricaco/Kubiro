@@ -6,6 +6,7 @@
 
 ### Added
 - Desktop update message: **Remind me in a week** and **Skip this version** (no message until a newer version comes); both are remembered between starts and do not install the waiting update when Kubiro closes.
+- Edges only where they help: the edges of a part are hidden while the part is smaller than about 10 pixels on screen and fade in as you zoom closer, so pipes, sprinkler heads and other thin parts no longer turn into black smudges from far away, while walls, slabs and other large parts keep their edges. The part sizes are worked out once when the edges are built; the graphics card does the rest, so orbiting and zooming stay as fast as before. The "edges only" display mode still shows every edge. Works for every format.
 - Windows installer run by hand over an installed Kubiro: its first page offers **Update** (recommended) or **Uninstall**. Update keeps the install mode and folder without asking and opens Kubiro when done; Uninstall starts the installed app's uninstaller.
 
 ### Changed

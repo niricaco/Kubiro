@@ -67,6 +67,73 @@ test("edges can be switched off and on", async ({ page }) => {
   await expect(edges).toHaveAttribute("aria-pressed", "true");
 });
 
+// Edges only where they help: from far away the edges of thin parts (pipes, heads) would turn them into black
+// smudges, so they are hidden until the part is big enough on screen; large parts (the slab) keep their edges.
+test("edges of thin parts are hidden from far away and appear when zoomed in", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  // a 20 x 20 m slab with 60 thin 4 cm rods, each 8 m long, lying above it
+  let obj = "";
+  let n = 0;
+  const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, name: string) => {
+    obj += `o ${name}\n`;
+    for (const x of [x0, x1]) for (const y of [y0, y1]) for (const z of [z0, z1]) obj += `v ${x} ${y} ${z}\n`;
+    const f = (a: number, b: number, c: number, d: number) => (obj += `f ${n + a} ${n + b} ${n + c} ${n + d}\n`);
+    f(1, 2, 4, 3); f(5, 7, 8, 6); f(1, 5, 6, 2); f(3, 4, 8, 7); f(1, 3, 7, 5); f(2, 6, 8, 4);
+    n += 8;
+  };
+  box(-10, -0.3, -10, 10, 0, 10, "slab");
+  for (let i = 0; i < 60; i++) box(-9 + i * 0.3, 0.5, -4, -9 + i * 0.3 + 0.04, 0.54, 4, `rod${i}`);
+  await page.setInputFiles("input[type=file]", { name: "rods.obj", mimeType: "text/plain", buffer: Buffer.from(obj) });
+  await expect(page.getByText("rods.obj").first()).toBeVisible({ timeout: 30_000 });
+  const canvas = main(page).locator("canvas").first();
+  const edges = main(page).getByRole("button", { name: "Edges", exact: true });
+  await expect(edges).toHaveAttribute("aria-pressed", "true");
+  await canvas.click({ position: { x: 5, y: 5 } }); // focus the view (empty spot), then the top view
+  await page.keyboard.press("2");
+  // dark pixels (edges are near-black; the model surfaces are not)
+  const dark = async () => {
+    const b64 = (await canvas.screenshot()).toString("base64");
+    return page.evaluate(async (data) => {
+      const img = new Image();
+      img.src = "data:image/png;base64," + data;
+      await img.decode();
+      const c = document.createElement("canvas");
+      c.width = img.width;
+      c.height = img.height;
+      const g = c.getContext("2d")!;
+      g.drawImage(img, 0, 0);
+      const px = g.getImageData(0, 0, c.width, c.height).data;
+      let k = 0;
+      for (let i = 0; i < px.length; i += 4) if (px[i] + px[i + 1] + px[i + 2] < 120) k++;
+      return k;
+    }, b64);
+  };
+  const settled = async () => {
+    let prev = -1;
+    for (let i = 0; i < 20; i++) {
+      await page.waitForTimeout(400);
+      const d = await dark();
+      if (d === prev) return d;
+      prev = d;
+    }
+    return prev;
+  };
+  const farOn = await settled();
+  await edges.click();
+  const farOff = await settled();
+  await edges.click();
+  // far away: the rods get no edges (large parts keeping theirs is covered by tests/unit/edgeLod.test.ts)
+  expect(farOn - farOff, `edge pixels far away (on ${farOn}, off ${farOff})`).toBeLessThan(6000);
+  // close up on the rods: their edges are drawn
+  const b = await canvas.boundingBox();
+  await page.mouse.move(b!.x + b!.width / 2, b!.y + b!.height / 2);
+  for (let i = 0; i < 12; i++) await page.mouse.wheel(0, -400);
+  const nearOn = await settled();
+  await edges.click();
+  const nearOff = await settled();
+  expect(nearOn - nearOff, `edge pixels close up (on ${nearOn}, off ${nearOff})`).toBeGreaterThan(farOn - farOff + 2000);
+});
+
 test("edges stay on after a big model is restored from storage (reload)", async ({
   page,
 }) => {

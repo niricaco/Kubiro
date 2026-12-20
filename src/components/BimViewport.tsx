@@ -10,6 +10,7 @@ import { formatDistance } from '../utils/units';
 import { angleAt, polygonArea, polygonCentroid, polygonPerimeter } from '../utils/measureMath';
 import { buildClipPlane } from '../utils/clipping';
 import { EdgeBudget, edgeCaps, shouldBuildMeshEdges, sortLargestFirst } from '../utils/edgePlan';
+import { applyEdgeLod, EDGE_LOD_MIN_PX, maxScale, partThickness, type EdgeLodUniforms } from '../utils/edgeLod';
 import { resolveInstanceColor } from '../utils/colorDecision';
 import { pointLod } from '../engine/pointLod';
 import { patchAdaptiveFragment } from '../utils/adaptiveLine';
@@ -522,6 +523,11 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     walkPitch: number;
     edgeMat: THREE.LineBasicMaterial;
     edgeGeomCache: WeakMap<THREE.BufferGeometry, Float32Array>;
+    /** Edges only where they help: per-part size on every edge, hidden by the GPU when the part is tiny on screen. */
+    edgeLod: EdgeLodUniforms;
+    /** "edges only" display mode shows every edge (surfaces are hidden there, so nothing else shows the part). */
+    edgeLodOff: boolean;
+    thicknessCache: WeakMap<THREE.BufferGeometry, number>;
     requestRender: () => void;
     renderNow: () => void;
     applyCameraCommand: (cmd: Omit<CameraCommand, 'seq'>) => void;
@@ -798,6 +804,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       transparent: false,
       opacity: 1,
     });
+    const edgeLod = applyEdgeLod(edgeMat);
 
     const transition = {
       active: false,
@@ -1671,6 +1678,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       walkPitch: euler.x,
       edgeMat,
       edgeGeomCache: new WeakMap(),
+      edgeLod,
+      edgeLodOff: false,
+      thicknessCache: new WeakMap(),
       requestRender,
       renderNow: renderFrame,
       applyCameraCommand,
@@ -3405,6 +3415,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     // Near-black, fully opaque edges are readable on every background and surface colour. In "edges only" mode
     // there are no surfaces behind them, so they take the background's contrast colour instead.
     ref.edgeMat.color.setHex(displayMode === 'edges' ? (isLightBg ? 0x1e293b : 0xcbd5e1) : 0x1a1a1a);
+    ref.edgeLodOff = displayMode === 'edges';
     ref.edgeMat.opacity = 1;
     ref.edgeMat.needsUpdate = true;
 
@@ -3840,6 +3851,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       // Small world-space pieces are merged into ~4M-float blocks as we go, so the final step never
       // needs a second full-size copy (halves the peak memory).
       let pieces: Float32Array[] = [];
+      let sizePieces: Float32Array[] = [];
       let pieceFloats = 0;
       const BLOCK_FLOATS = 4_000_000;
       // Blocks are published as soon as they are ready so edges appear progressively on huge models
@@ -3848,12 +3860,19 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       const flushPieces = () => {
         if (pieceFloats === 0) return;
         const block = new Float32Array(pieceFloats);
+        const sizes = new Float32Array(pieceFloats / 3);
         let o = 0;
         for (const c of pieces) {
           block.set(c, o);
           o += c.length;
         }
+        o = 0;
+        for (const c of sizePieces) {
+          sizes.set(c, o);
+          o += c.length;
+        }
         pieces = [];
+        sizePieces = [];
         pieceFloats = 0;
         if (!published) {
           clearEdges();
@@ -3861,8 +3880,16 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         }
         const edgeGeom = new THREE.BufferGeometry();
         edgeGeom.setAttribute('position', new THREE.BufferAttribute(block, 3));
+        edgeGeom.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
         const edgeLines = new THREE.LineSegments(edgeGeom, ref.edgeMat);
         edgeLines.raycast = () => {};
+        // the threshold follows the view being drawn (main view or a split view, any pixel ratio)
+        const vp = new THREE.Vector4();
+        edgeLines.onBeforeRender = (renderer) => {
+          renderer.getCurrentViewport(vp);
+          ref.edgeLod.uEdgeViewH.value = vp.w;
+          ref.edgeLod.uEdgeMinPx.value = ref.edgeLodOff ? 0 : EDGE_LOD_MIN_PX * renderer.getPixelRatio();
+        };
         ref.edgeGroup.add(edgeLines);
         ref.requestRender();
       };
@@ -3911,6 +3938,22 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             if (localEdges.length === 0) continue;
             const worldEdges = new Float32Array(localEdges.length);
             const matArr = m.matrixWorld.elements;
+            let thick = ref.thicknessCache.get(m.geometry);
+            if (thick === undefined) {
+              let pts: ArrayLike<number> = [];
+              if (posAttr && 'isInterleavedBufferAttribute' in posAttr) {
+                const a = new Float32Array(posAttr.count * 3);
+                for (let i = 0; i < posAttr.count; i++) {
+                  a[i * 3] = posAttr.getX(i);
+                  a[i * 3 + 1] = posAttr.getY(i);
+                  a[i * 3 + 2] = posAttr.getZ(i);
+                }
+                pts = a;
+              } else if (posAttr) pts = (posAttr.array as ArrayLike<number>).length === posAttr.count * 3 ? (posAttr.array as ArrayLike<number>) : [];
+              thick = partThickness(pts);
+              ref.thicknessCache.set(m.geometry, thick);
+            }
+            sizePieces.push(new Float32Array(localEdges.length / 3).fill(thick * maxScale(matArr)));
             for (let i = 0; i < localEdges.length; i += 3) {
               const x = localEdges[i];
               const y = localEdges[i + 1];
@@ -3922,7 +3965,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             pieces.push(worldEdges);
             pieceFloats += worldEdges.length;
             if (pieceFloats >= (published ? BLOCK_FLOATS : 400_000)) flushPieces();
-            budget.addFloats(worldEdges.length);
+            budget.addFloats(worldEdges.length + worldEdges.length / 3);
           }
 
           if (performance.now() - sliceStart > 30) {
