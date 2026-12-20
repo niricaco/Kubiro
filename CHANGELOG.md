@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.84.0] - 2026-12-20
+
+### Added
+- Windows shortcuts in a dropped folder: a project folder that only holds shortcuts (`.lnk`, or `.url` with a `file:///` address) to models elsewhere on the computer now opens those models in the desktop app. Shortcuts in sub-folders and shortcuts to a whole folder are followed too; shortcuts whose target is missing or not a model are listed with the reason.
+- Browser: such shortcuts cannot be followed by a web page. Kubiro now says so, shows where each shortcut points (read from the shortcut file) and offers the file chooser or the desktop app, instead of reporting an empty folder.
+
 ## [1.83.0] - 2026-12-19
 
 ### Added

@@ -5,6 +5,8 @@ const { setupUpdates } = require('./updates.cjs');
 const { filesFromArgv, OPEN_EXTENSIONS } = require('./openFiles.cjs');
 const { loadState, saveState } = require('./windowState.cjs');
 const { isAppUrl } = require('./navigation.cjs');
+const { resolveDropPaths } = require('./shortcuts.cjs');
+const { parseLnk, parseUrlShortcut } = require('../src/utils/shortcuts.ts');
 
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
 
@@ -55,6 +57,39 @@ ipcMain.on('renderer-ready', () => {
   const paths = pendingFiles;
   pendingFiles = [];
   void deliverFiles(paths);
+});
+
+// Where a shortcut points: Windows asks the shell (it also knows shortcuts without a stored path); elsewhere, or when
+// that fails, the .lnk file is read directly.
+async function readShortcutTarget(p) {
+  if (/\.url$/i.test(p)) return parseUrlShortcut(await fs.promises.readFile(p, 'utf8'));
+  if (process.platform === 'win32') {
+    try {
+      const t = shell.readShortcutLink(p).target;
+      if (t) return t;
+    } catch {
+      // fall through to reading the file
+    }
+  }
+  const info = parseLnk(new Uint8Array(await fs.promises.readFile(p)));
+  return (info && (info.target || info.relativePath)) || null;
+}
+
+// Something was dropped on the window: it sends the paths of the dropped folders and shortcut files; the models the
+// shortcuts in them point to come back as { name, data }.
+ipcMain.handle('resolve-shortcuts', async (_event, paths) => {
+  const list = (Array.isArray(paths) ? paths : []).filter((p) => typeof p === 'string' && path.isAbsolute(p));
+  const { files, unresolved } = await resolveDropPaths(list, readShortcutTarget);
+  const out = [];
+  for (const p of files) {
+    try {
+      out.push({ name: path.basename(p), data: new Uint8Array(await fs.promises.readFile(p)) });
+    } catch (err) {
+      unresolved.push({ shortcut: '', target: p, reason: 'missing' });
+      console.warn('[shortcut] could not read', p, err && err.message);
+    }
+  }
+  return { files: out, unresolved };
 });
 
 function createWindow() {
