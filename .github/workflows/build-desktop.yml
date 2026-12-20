@@ -110,6 +110,13 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: false
         run: ${{ matrix.cmd }}
 
+      # Installs the new installer for real: silent install, then run by hand over it (Update asks nothing more and
+      # starts Kubiro; Uninstall opens the uninstaller). See tests/desktop/installer-win.ps1.
+      - name: Test the Windows installer
+        if: matrix.label == 'Windows'
+        shell: pwsh
+        run: ./tests/desktop/installer-win.ps1 -Setup (Get-ChildItem release/*-Setup.exe | Select-Object -First 1).FullName
+
       - name: Upload installer artifacts
         uses: actions/upload-artifact@v4
         with:

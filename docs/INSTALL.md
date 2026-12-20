@@ -57,6 +57,10 @@ The desktop builds are not code-signed yet, so Windows and macOS warn before the
 
 The desktop app checks GitHub Releases at start and every few hours.
 The Windows installer and the AppImage download the update in the background and install it when you restart Kubiro.
+The update message offers **Restart now** (installs without further questions and opens Kubiro again), **Later**
+(installs when you close Kubiro), **Remind me in a week** and **Skip this version** (quiet until a newer version).
+Running the Windows installer again over an installed Kubiro asks only one thing: update (keeps the install mode and
+folder, opens Kubiro when done) or uninstall.
 The Portable Windows build, the macOS `.dmg` files and the `.deb` package do not update themselves: Kubiro shows a message when a new version is out and opens the download page.
 
 ## For maintainers: making a release
