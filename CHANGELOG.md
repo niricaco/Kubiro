@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Changed
+- Tests: scenarios of different users (BIM coordinator, phone, keyboard only, offline, damaged files, misuse) in `tests/e2e/personas.spec.ts`. Reproduced bugs that are still open are marked `test.fail` with the reason; the fix removes the mark.
+
 ## [1.85.4] - 2026-12-22
 
 ### Changed
