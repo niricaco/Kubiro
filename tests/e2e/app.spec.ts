@@ -664,7 +664,7 @@ test("view state survives a reload: section planes and the saved camera", async 
   page,
 }) => {
   await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
-  await expect(page.getByText("red-box.glb").first()).toBeVisible({
+  await expect(page.getByTestId("file-name").filter({ hasText: "red-box.glb" }).first()).toBeVisible({
     timeout: 20_000,
   });
   const section = main(page).getByRole("button", {
@@ -680,7 +680,7 @@ test("view state survives a reload: section planes and the saved camera", async 
   expect(saved.sectionEnabled).toBe(true);
   expect(saved.camera).not.toBeNull();
   await page.reload();
-  await expect(page.getByText("red-box.glb").first()).toBeVisible({
+  await expect(page.getByTestId("file-name").filter({ hasText: "red-box.glb" }).first()).toBeVisible({
     timeout: 30_000,
   });
   await expect(

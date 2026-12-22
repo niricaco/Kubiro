@@ -16,7 +16,7 @@ import { pointLod } from '../engine/pointLod';
 import { patchAdaptiveFragment } from '../utils/adaptiveLine';
 import { declutterLabels, shouldShowLabel } from '../utils/labelDeclutter';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { autoFrameAllowed, markUserCamera } from '../utils/userCamera';
+import { autoFrameAllowed, markUserCamera, moveKeyHeld } from '../utils/userCamera';
 import { dialogOpen, isPressable, isTextEntry } from '../utils/keyTargets';
 import { focusSplitViews, type SplitSceneApi } from './SplitViews';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -1275,21 +1275,10 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       const s = stateRef.current;
       const ref = sceneRefs.current;
 
-      const hasMoveKey =
-        keys.has('KeyW') ||
-        keys.has('KeyS') ||
-        keys.has('KeyA') ||
-        keys.has('KeyD') ||
-        keys.has('KeyQ') ||
-        keys.has('KeyE') ||
-        keys.has('Space') ||
-        keys.has('KeyC') ||
-        keys.has('ArrowUp') ||
-        keys.has('ArrowDown') ||
-        keys.has('ArrowLeft') ||
-        keys.has('ArrowRight');
+      const hasMoveKey = moveKeyHeld(keys);
 
       if (hasMoveKey && ref) {
+        markUserCamera(); // walking is the user's own move: the framing after a load must not override it
         transition.active = false;
         transition.keepOrientation = false;
         needsMore = true;

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { autoFrameAllowed, markUserCamera } from '../../src/utils/userCamera';
+import { autoFrameAllowed, markUserCamera, moveKeyHeld } from '../../src/utils/userCamera';
 
 describe('framing after a file load', () => {
   it('still happens when the user has not touched the camera since the load began', () => {
@@ -18,5 +18,14 @@ describe('framing after a file load', () => {
     expect(autoFrameAllowed(200)).toBe(true);
     spy.mockRestore();
     vi.useRealTimers();
+  });
+});
+
+describe('keys that move the camera', () => {
+  it('count for W, A, S, D, Q, E, C, Space and the arrow keys, and for nothing else', () => {
+    for (const k of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyC', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'])
+      expect(moveKeyHeld(new Set([k]))).toBe(true);
+    expect(moveKeyHeld(new Set(['ShiftLeft', 'KeyZ', 'Escape']))).toBe(false);
+    expect(moveKeyHeld(new Set())).toBe(false);
   });
 });

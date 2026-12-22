@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [1.86.11] - 2026-12-22
+
+### Fixed
+- Walking with W, A, S, D, Q, E, C, Space or the arrow keys now counts as moving the view yourself, so the framing that follows opening a file no longer overrides a walk that began while the file was loading. Only the unit test covers the framing rule; the end-to-end test cannot reach that moment.
+
+### Changed
+- The test that checks the view survives a reload now waits for the file card's name, not for text that the loading card also shows.
+
 ## [1.86.10] - 2026-12-22
 
 ### Fixed
