@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { lnk } from "../helpers/lnk";
+import { writeFileSync } from "node:fs";
 
 // Requires a production build (`npm run build`); see playwright.config.ts.
 const main = (page: Page) => page.getByRole("main");
@@ -3152,4 +3153,17 @@ test("clashes export as BCF and come back as issues that jump to the clash", asy
   await first.getByRole("button", { name: /^Clash/ }).click();
   await expect(first.getByRole("textbox", { name: /escription/ })).toHaveValue(/ mm\. /); // the clash text travels with the issue
   await expect(page.getByText("Bounding Box").first()).toBeVisible({ timeout: 10_000 });
+});
+
+test("a file that fails stays named when another open follows right after it", async ({ page }, testInfo) => {
+  const bad = testInfo.outputPath("broken.ifc");
+  writeFileSync(bad, "ISO-10303-21;\nHEADER;" + "x".repeat(5000));
+  await page.waitForSelector("canvas", { timeout: 30_000 });
+  // the second open arrives while the first one is still loading, and waits for it
+  await page.setInputFiles("input[type=file] >> nth=0", ["tests/fixtures/two-boxes.obj", bad]);
+  await page.setInputFiles("input[type=file] >> nth=0", "tests/fixtures/storeys.ifc");
+  await expect(page.getByText("storeys.ifc").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("two-boxes.obj").first()).toBeVisible();
+  await expect(page.locator("div.fixed.inset-0.z-50.backdrop-blur-sm")).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.getByText(/broken\.ifc/).first(), "the failed file is still named").toBeVisible();
 });

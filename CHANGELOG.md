@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [1.86.3] - 2026-12-22
+
+### Fixed
+- Clash statuses kept between runs: an Approved (or Fix) clash whose overlap changed, for example in a new version of a file, now comes back as Open instead of staying Approved without a word. The same element id that names another element (other name or type) no longer inherits the status either. Statuses saved by 1.86.1 had no such check and are not reused.
+- The "file looks cut off" note no longer appears for whole IFC/STEP files that end with blank lines, NUL padding or a lower-case END-ISO-10303-21.
+- When a second open arrives while files are still loading, the message naming a file that failed stays on screen instead of being wiped by the next open.
+
 ## [1.86.2] - 2026-12-22
 
 ### Changed
