@@ -3017,7 +3017,10 @@ test("removing a model (even by a double click) never leaves a released batch in
   await expect(page.getByText(/red-box\.glb|storeys\.ifc/).first()).toBeVisible();
 });
 
-test("Escape closes the shortcuts dialog, and the modules and help dialogs", async ({ page }) => {
+test("Escape closes the shortcuts dialog", async ({ page }) => {
+  // the folder is written through OPFS createWritable, which not every engine has (WebKit)
+  const canWrite = await page.evaluate(() => typeof (window as unknown as { FileSystemFileHandle?: { prototype: { createWritable?: unknown } } }).FileSystemFileHandle?.prototype?.createWritable === "function");
+  test.skip(!canWrite, "this engine cannot write files to the origin-private file system");
   await page.waitForSelector("canvas", { timeout: 30_000 });
   const shortcut = Array.from(lnk({ local: "D:\\Projects\\Arch\\arch-model.ifc", unicode: true }));
   await page.evaluate(async (bytes) => {
@@ -3043,6 +3046,10 @@ test("Escape closes the shortcuts dialog, and the modules and help dialogs", asy
   await expect(dialog).toBeVisible({ timeout: 10_000 });
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
+});
+
+test("Escape closes the modules and help dialogs", async ({ page }) => {
+  await page.waitForSelector("canvas", { timeout: 30_000 });
   await page.getByTestId("nav-modules").click();
   await expect(page.getByTestId("installed-modules")).toBeVisible();
   await page.keyboard.press("Escape");

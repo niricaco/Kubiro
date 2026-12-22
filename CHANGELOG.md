@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.85.4] - 2026-12-22
+
+### Changed
+- Tests: the Escape test is split in two, so the modules and help dialogs are checked in every browser engine and the shortcuts dialog only where files can be written to the origin-private file system (not WebKit). The macOS desktop start-up check runs on macos-15-intel like the release build.
+
 ## [1.85.3] - 2026-12-22
 
 ### Fixed
