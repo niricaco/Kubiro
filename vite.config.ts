@@ -37,6 +37,9 @@ const ocrAssets = (base: string) => ({
   },
 });
 
+// the folder the build writes to (the copy plugin below follows --outDir)
+let outDirResolved = "";
+
 export default defineConfig(() => {
   const isElectron = process.env.ELECTRON === 'true';
   const basePath = isElectron ? './' : (process.env.VITE_BASE_PATH || '/');
@@ -188,11 +191,14 @@ export default defineConfig(() => {
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
+        configResolved(config): void {
+          outDirResolved = path.resolve(config.root, config.build.outDir);
+        },
         closeBundle(error?: Error): void {
           if (error) {
             return;
           }
-          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const distDir = outDirResolved || path.resolve(import.meta.dirname, 'dist');
           const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {

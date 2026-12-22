@@ -70,11 +70,14 @@ export async function ocrScales(
   const abs = (p: string) => new URL(`${import.meta.env.BASE_URL}${p}`, location.href).href;
   // The reader is optional: without a network (and without a cached copy) its worker script cannot load, and the browser
   // reports that as an uncaught error. Look first, and read no scale instead.
-  try {
-    const probe = await fetch(abs('ocr/worker.min.js'), { method: 'HEAD' });
-    if (!probe.ok) return [];
-  } catch {
-    return [];
+  // (not in the desktop app, which loads from file: addresses that fetch cannot read)
+  if (/^https?:$/.test(location.protocol)) {
+    try {
+      const probe = await fetch(abs('ocr/worker.min.js'), { method: 'HEAD' });
+      if (!probe.ok) return [];
+    } catch {
+      return [];
+    }
   }
   const { createWorker, PSM } = await import('tesseract.js');
   const worker = await createWorker('eng', 1, {

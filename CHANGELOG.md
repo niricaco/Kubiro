@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.86.6] - 2026-12-22
+
+### Fixed
+- The command line tool could not open STEP files ("Failed to fetch the STEP engine"), which stopped the website deploy: the check for the STEP engine's download now runs only in a browser on http(s), not in the command line tool and not in the desktop app (which loads from file: addresses). The same holds for the scale reader's check.
+- The build step that copies the unbundled assets follows `--outDir` instead of a fixed `dist` folder.
+
 ## [1.86.5] - 2026-12-22
 
 ### Changed
