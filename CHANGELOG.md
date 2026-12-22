@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.85.1] - 2026-12-22
+
+### Fixed
+- Removing a model released its GPU buffers inside the state update. If React ran that update more than once (two quick taps), the second release threw and the error screen came up; "Try again" then restarted the 3D view with already released batches and every frame failed (`Cannot read properties of null (reading 'image')`). Buffers are now released once, after the screen no longer shows the model.
+- Escape closes dialogs (shortcuts, modules, help, install, cloud link, bug report), the topmost first.
+
 ## [1.85.0] - 2026-12-20
 
 ### Added

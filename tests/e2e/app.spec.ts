@@ -2991,3 +2991,64 @@ test("viewport.focus also frames the extra split views, each in its own directio
   expect(Math.abs(ray.origin[0] - 205), "the Top view is centred on the box (x)").toBeLessThan(3);
   expect(Math.abs(ray.origin[2] + 295), "the Top view is centred on the box (z)").toBeLessThan(3);
 });
+
+test("removing a model (even by a double click) never leaves a released batch in the scene", async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1100 });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
+  await page.goto("/");
+  await page.setInputFiles("input[type=file] >> nth=0", ["tests/fixtures/red-box.glb", "tests/fixtures/storeys.ifc"]);
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("storeys.ifc").first()).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(1500);
+  // two clicks inside one task, as a fast double tap can arrive: both updates are queued together
+  await page.evaluate(() => {
+    const b = document.querySelector<HTMLButtonElement>('button[aria-label="Remove model"]')!;
+    b.click();
+    b.click();
+  });
+  await page.waitForTimeout(1500);
+  expect(errors.filter((e) => /image|null|undefined/i.test(e)), "no render errors after removing").toEqual([]);
+  await expect(page.getByText("Application Startup Error")).toHaveCount(0);
+  // the other model is still drawn
+  await expect(page.getByText(/red-box\.glb|storeys\.ifc/).first()).toBeVisible();
+});
+
+test("Escape closes the shortcuts dialog, and the modules and help dialogs", async ({ page }) => {
+  await page.waitForSelector("canvas", { timeout: 30_000 });
+  const shortcut = Array.from(lnk({ local: "D:\\Projects\\Arch\\arch-model.ifc", unicode: true }));
+  await page.evaluate(async (bytes) => {
+    const root = await navigator.storage.getDirectory();
+    const pkg = await root.getDirectoryHandle("pkg", { create: true });
+    for (const [name, data] of [["Arch.lnk", bytes], ["website.url", Array.from(new TextEncoder().encode("[InternetShortcut]\nURL=https://example.com/"))]] as const) {
+      const w = await (await pkg.getFileHandle(name, { create: true })).createWritable();
+      await w.write(new Uint8Array(data));
+      await w.close();
+    }
+    (window as unknown as { __picks: number }).__picks = 0;
+    (window as unknown as { showOpenFilePicker: () => Promise<never> }).showOpenFilePicker = async () => {
+      (window as unknown as { __picks: number }).__picks++;
+      throw new DOMException("cancelled", "AbortError");
+    };
+    const dir = await root.getDirectoryHandle("pkg");
+    const item = { kind: "file", webkitGetAsEntry: () => ({ isFile: false, isDirectory: true, name: "pkg" }), getAsFileSystemHandle: async () => dir };
+    const ev = new DragEvent("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, "dataTransfer", { value: { files: [], items: [item] } });
+    document.querySelector("canvas")!.dispatchEvent(ev);
+  }, shortcut);
+  const dialog = page.getByTestId("shortcut-dialog");
+  await expect(dialog).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await page.getByTestId("nav-modules").click();
+  await expect(page.getByTestId("installed-modules")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("installed-modules")).toHaveCount(0);
+  await page.getByTestId("nav-help").click();
+  await expect(page.locator("div.fixed.inset-0.z-50.bg-black\\/65")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("div.fixed.inset-0.z-50.bg-black\\/65")).toHaveCount(0);
+});

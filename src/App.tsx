@@ -791,27 +791,7 @@ export default function App() {
       }
 
       setModels((prev) => {
-        if (resetExisting) {
-          for (const oldModel of prev) {
-            for (const b of oldModel.batches) {
-              b.mesh.dispose();
-              if (Array.isArray(b.mesh.material)) {
-                b.mesh.material.forEach((m) => m.dispose());
-              } else {
-                b.mesh.material.dispose();
-              }
-            }
-            const disposedGeoms = new Set<THREE.BufferGeometry>();
-            for (const el of oldModel.elements.values()) {
-              for (const mesh of el.meshes) {
-                if (!disposedGeoms.has(mesh.geometry)) {
-                  disposedGeoms.add(mesh.geometry);
-                  mesh.geometry.dispose();
-                }
-              }
-            }
-          }
-        }
+        // the models this one replaces are released by the effect on `models` once they are off the screen
 
         const next = resetExisting ? newlyLoaded : [...prev, ...newlyLoaded];
         if (next.length >= 3) {
@@ -1455,37 +1435,46 @@ export default function App() {
     setModels((prev) => prev.map((m) => (m.id === modelId ? { ...m, tintColor, useTintColor: true } : m)));
   };
 
-  const removeModel = (modelId: string) => {
-    setModels((prev) => {
-      const target = prev.find((m) => m.id === modelId);
-      if (target) {
-        if (target.storageId) {
-          void removeSavedWorkspaceModel(target.storageId);
+  const shownModelsRef = useRef<LoadedIfcModel[]>([]);
+  useEffect(() => {
+    // a model is the same model while it keeps its group (a visibility toggle makes a new object around it)
+    const now = new Set(models.map((m) => m.group));
+    for (const gone of shownModelsRef.current) {
+      if (now.has(gone.group)) continue;
+      gone.group.removeFromParent();
+      gone.group.traverse((o) => {
+        if (o.userData.cadLayer !== undefined) {
+          const ls = o as THREE.LineSegments;
+          ls.geometry.dispose();
+          const mat = ls.material as THREE.Material & { map?: THREE.Texture | null };
+          mat.map?.dispose(); // the picture tiles of a PDF page
+          mat.dispose();
         }
-        target.group.traverse((o) => {
-          if (o.userData.cadLayer !== undefined) {
-            const ls = o as THREE.LineSegments;
-            ls.geometry.dispose();
-            const mat = ls.material as THREE.Material & { map?: THREE.Texture | null };
-            mat.map?.dispose(); // the picture tiles of a PDF page
-            mat.dispose();
-          }
-        });
-        for (const b of target.batches) {
-          b.mesh.dispose();
-          if (Array.isArray(b.mesh.material)) b.mesh.material.forEach((m) => m.dispose());
-          else b.mesh.material.dispose();
-        }
-        const disposedGeoms = new Set<THREE.BufferGeometry>();
-        for (const el of target.elements.values()) {
-          for (const mesh of el.meshes) {
-            if (!disposedGeoms.has(mesh.geometry)) {
-              disposedGeoms.add(mesh.geometry);
-              mesh.geometry.dispose();
-            }
+      });
+      for (const b of gone.batches) {
+        b.mesh.dispose();
+        if (Array.isArray(b.mesh.material)) b.mesh.material.forEach((m) => m.dispose());
+        else b.mesh.material.dispose();
+      }
+      const disposedGeoms = new Set<THREE.BufferGeometry>();
+      for (const el of gone.elements.values()) {
+        for (const mesh of el.meshes) {
+          if (!disposedGeoms.has(mesh.geometry)) {
+            disposedGeoms.add(mesh.geometry);
+            mesh.geometry.dispose();
           }
         }
       }
+    }
+    shownModelsRef.current = models;
+  }, [models]);
+
+  // The GPU resources of a removed model are released AFTER the screen no longer shows it (see the effect below): disposing
+  // inside the state update left a disposed batch in the scene for a frame, and every frame after threw.
+  const removeModel = (modelId: string) => {
+    const saved = models.find((m) => m.id === modelId)?.storageId;
+    if (saved) void removeSavedWorkspaceModel(saved);
+    setModels((prev) => {
       const next = prev.filter((m) => m.id !== modelId);
       if (next.length === 0) {
         sharedOffsetRef.current = null;
