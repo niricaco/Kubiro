@@ -3128,3 +3128,28 @@ test("Escape closes the dialog that opened last, also when help opens over anoth
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("installed-modules")).toHaveCount(0);
 });
+
+// K-02: clashes of the sample project -> BCF file -> imported again as issues, each one still looks at its clash.
+test("clashes export as BCF and come back as issues that jump to the clash", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.getByRole("button", { name: "Load Sample Project" }).click();
+  await expect(page.getByText(/IFC2X3|IFC4/).first()).toBeVisible({ timeout: 60_000 });
+  const side = page.getByRole("complementary");
+  await side.getByRole("button", { name: /^Clash/ }).click();
+  await page.getByRole("button", { name: /Run clash detection|Run/i }).first().click();
+  await expect(page.getByTestId("clash-export-bcf")).toBeVisible({ timeout: 60_000 });
+  const count = Number((await side.getByRole("button", { name: /^Clash \d+/ }).first().innerText()).match(/\d+/)![0]);
+  expect(count).toBeGreaterThan(0);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("clash-export-bcf").click()]);
+  const file = testInfo.outputPath("clashes.bcfzip");
+  await download.saveAs(file);
+  await side.getByRole("button", { name: /^Issues/ }).click();
+  await expect(page.getByTestId("issue-item")).toHaveCount(0);
+  await page.getByTestId("bcf-file-input").setInputFiles(file);
+  await expect(page.getByTestId("issue-item")).toHaveCount(count);
+  const first = page.getByTestId("issue-item").first();
+  await expect(first).toContainText(/Clash \d+: .+ × /);
+  await first.getByRole("button", { name: /^Clash/ }).click();
+  await expect(first.getByRole("textbox", { name: /escription/ })).toHaveValue(/ mm\. /); // the clash text travels with the issue
+  await expect(page.getByText("Bounding Box").first()).toBeVisible({ timeout: 10_000 });
+});

@@ -347,6 +347,8 @@ export const en = {
     cancelClash: 'Cancel',
     runClash: 'Run Clash Detection',
     clearClashes: 'Clear',
+    exportBcf: 'Export BCF',
+    exportClashesBcfTitle: 'Every clash as a BCF issue with a view on it (opens in other BCF tools, or import it under Issues)',
     exportCsv: 'Export CSV',
     clashResults: 'Clash Results',
     noClashesRun: "Click 'Run Clash Detection' to find geometric intersections.",

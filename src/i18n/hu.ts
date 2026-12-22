@@ -347,6 +347,8 @@ export const hu = {
     cancelClash: 'Mégse',
     runClash: 'Ütközésvizsgálat futtatása',
     clearClashes: 'Törlés',
+    exportBcf: 'BCF export',
+    exportClashesBcfTitle: 'Minden ütközés egy BCF-hibajegy, rajta a nézettel (más BCF-eszközben megnyílik, vagy a Hibajegyek alatt visszaimportálható)',
     exportCsv: 'CSV Export',
     clashResults: 'Talált ütközések',
     noClashesRun: "Kattints az 'Ütközésvizsgálat futtatása' gombra az átfedések kereséséhez.",

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.86.0] - 2026-12-22
+
+### Added
+- Clash tab: "Export BCF" writes every clash as its own BCF 2.1 issue (a view on the clash, both elements selected, clash text in the description). Imported under Issues, each one jumps back to its clash; the same files open in other BCF tools. Round trip covered by an e2e test.
+
 ## [1.85.4] - 2026-12-22
 
 ### Changed

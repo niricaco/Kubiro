@@ -48,6 +48,7 @@ import { deliverFile } from './utils/exportFile';
 import { fileAccept } from './utils/platform';
 import { AnnotationLayer, type MarkupBcf } from './components/AnnotationLayer';
 import type { AnnotationApi } from './utils/annotations';
+import { clashTopics } from './cli/queries';
 import { buildBcfZip, newGuid, parseBcfZip, type BcfComponent, type BcfTopic, type BcfVersion, type BcfViewpointData, type V3 } from './engine/bcf';
 import { loadAuthor, loadIssues, saveAuthor, saveIssues } from './utils/issueStorage';
 import { DocPanel, DocItem, DOC_DEFAULT_WIDTH, clampDocWidth } from './components/DocPanel';
@@ -2233,6 +2234,13 @@ export default function App() {
     URL.revokeObjectURL(url);
   };
 
+  // every clash as one BCF topic (camera on the clash, both elements selected): opens in other BCF tools and, imported
+  // here, in the Issues list
+  const handleExportClashesBcf = () => {
+    const bytes = buildBcfZip(clashTopics(models, clashes, 'Kubiro', lang), '2.1');
+    void deliverFile(new Blob([bytes.buffer as ArrayBuffer], { type: 'application/zip' }), `kubiro-clashes-${new Date().toISOString().slice(0, 10)}.bcfzip`);
+  };
+
   const handleExportClashesCsv = () => {
     const header = [
       'Index',
@@ -2960,6 +2968,7 @@ export default function App() {
           onSelectClash={handleSelectClash}
           onChangeClashStatus={handleChangeClashStatus}
           onExportClashesCsv={handleExportClashesCsv}
+          onExportClashesBcf={handleExportClashesBcf}
           measurements={measurements}
           measureLabelSize={measureLabelSize}
           onChangeMeasureLabelSize={changeMeasureLabelSize}
