@@ -99,9 +99,16 @@ describe('BCF', () => {
 
 describe('BCF import limits', () => {
   it('refuses a file that unpacks to far more than an issue list needs, before unpacking it', () => {
-    const big = new Uint8Array(40 * 1024 * 1024);
-    const zip = zipSync({ 'bcf.version': new Uint8Array(1), ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`t${i}/markup.bcf`, big])) });
-    expect(zip.length).toBeLessThan(1024 * 1024);
+    const zip = zipSync({ 'bcf.version': new Uint8Array(1), 'a/markup.bcf': new Uint8Array(9), 'b/markup.bcf': new Uint8Array(9) }, { level: 0 });
+    // The zip only says that each file is 200 MB (size field of the central directory): really packing that much takes seconds.
+    const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+    let entries = 0;
+    for (let at = 0; at + 28 <= zip.length; at++) {
+      if (view.getUint32(at, true) !== 0x02014b50) continue;
+      view.setUint32(at + 24, 200 * 1024 * 1024, true);
+      entries++;
+    }
+    expect(entries).toBe(3);
     expect(() => parseBcfZip(zip)).toThrow(/too large/i);
   });
 });

@@ -25,6 +25,8 @@ Keep this file short: add a rule only when a mistake has happened (or nearly hap
 2. Commit as the owner: `Peter Kubis <64769591+niricaco@users.noreply.github.com>`. No `Co-Authored-By` or
    `Claude-Session` trailers.
 3. Run the checks for what you changed (table below). Never skip, disable or loosen a test to get green.
+4. **Security review before release** when a change touches sign-in, access rights, new API addresses, file import,
+   secrets or packages: write "Security review needed" in the PR and wait for the review. Everything else goes out without it.
 
 ## Which checks to run
 
