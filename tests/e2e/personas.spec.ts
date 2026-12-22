@@ -308,7 +308,8 @@ test.describe("everything it was not made for", () => {
     for (const q of ["?open=notaurl", "?open=javascript:alert(1)", "?open=%E0%A4%A&lang=%00", "#v=garbage"]) {
       await page.goto("about:blank");
       await page.goto("/" + q);
-      await expect(page.getByTestId("header-actions"), q).toBeVisible();
+      // the first start of the app on a busy machine can take longer than the default 5 s; an error screen would still fail here
+      await expect(page.getByTestId("header-actions"), q).toBeVisible({ timeout: 40_000 });
       await expect(page.getByTestId("error-retry"), q).toHaveCount(0);
     }
   });

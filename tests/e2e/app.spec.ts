@@ -1085,7 +1085,7 @@ test("unit switch next to the language switch, remembered", async ({
   page,
 }) => {
   const sw = page.getByTestId("unit-switch");
-  await expect(sw).toHaveText("m");
+  await expect(sw).toHaveText("m", { timeout: 40_000 }); // start-up on a busy machine
   await sw.click();
   await expect(sw).toHaveText("ft·in");
   expect(

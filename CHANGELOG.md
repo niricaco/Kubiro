@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [1.86.12] - 2026-12-22
+
+### Fixed
+- Three end-to-end tests (broken links, phone header buttons, unit switch) failed in the release gate on a slow machine: they gave the app only 5 s to show its header after loading the page. They now wait up to 40 s, as the other start-up waits do; the checks themselves are unchanged, and an error screen would still fail them.
+
+### Changed
+- The desktop start-up test on macOS tries another software-drawing setting, and that job no longer turns the whole run red while the macOS virtual machine cannot create a WebGL context (Windows and Linux stay strict).
+
 ## [1.86.11] - 2026-12-22
 
 ### Fixed
