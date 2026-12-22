@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.86.5] - 2026-12-22
+
+### Changed
+- Tests: Google Drive links are tested in the browser against a mocked Google API (a folder with a sub-folder, a refused key, a file that is not shared). The test builds its own copy of the site with a dummy key.
+
 ## [1.86.4] - 2026-12-22
 
 ### Changed
