@@ -23,8 +23,9 @@ on:
         default: false
         type: boolean
 
+# only the job that publishes ("release") may write to the repository
 permissions:
-  contents: write
+  contents: read
 
 # a running release always finishes (with pushes every few minutes, cancelling meant no release at all for hours);
 # of the bumps that arrive meanwhile only the newest waits and runs next
@@ -135,6 +136,8 @@ jobs:
     needs: [test, build]
     if: github.ref_type == 'tag' || github.event_name == 'push' || inputs.publish
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -191,7 +194,7 @@ jobs:
         run: node scripts/check-update-manifest.mjs artifacts "${{ steps.tag.outputs.version }}" "${{ steps.tag.outputs.previous }}"
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: ${{ steps.tag.outputs.name }}
           target_commitish: ${{ github.sha }}
