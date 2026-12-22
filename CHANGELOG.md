@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.86.4] - 2026-12-22
+
+### Changed
+- Tests: the BCF size limit is checked with a small prepared file, so the test no longer runs into its time limit on slower machines. No change in the program.
+
 ## [1.86.3] - 2026-12-22
 
 ### Fixed
