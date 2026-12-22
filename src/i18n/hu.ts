@@ -240,6 +240,7 @@ export const hu = {
     captureHint: 'Elmenti a kamerát, a metszősíkokat, a kijelölt objektumot és egy pillanatképet.',
     create: 'Probléma létrehozása',
     cancel: 'Mégse',
+    storageFull: 'A böngészőben nincs több hely a hibajegyeknek: újratöltés után elvesznek. Exportáld őket most BCF-ben, és töröld a lezártakat.',
     exportBcf: 'BCF export',
     importBcf: 'BCF import',
     bcfVersion: 'BCF verzió',
@@ -521,6 +522,10 @@ export const hu = {
     },
   },
   error: {
+    unreadableFile: 'A fájl nem olvasható. Lehet, hogy sérült, levágott, vagy nem az, aminek a neve mondja.',
+    needsNetwork: 'Ehhez a formátumhoz először le kell tölteni a motorját, és nincs internetkapcsolat. Csatlakozz egyszer, utána offline is működik.',
+    notOpened: '{names}: nem nyílt meg, ez a formátum nem támogatott.',
+    ifcCutOff: '"{name}" levágottnak tűnik: a fájl vége hiányzik, ezért a modellnek csak egy része látszik ({n} elem). Töltsd le újra.',
     folderEmpty: 'A mappában nincs olyan fájl, amit a Kubiro meg tud nyitni.',
     folderMany: 'A behúzott mappában {n} megnyitható fájl van ({size} MB). Mindet megnyitod?',
     folderCapped: 'A mappából csak az első {n} fájlt olvastuk be.',

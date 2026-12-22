@@ -23,9 +23,40 @@ export function useBackdropDismiss(onDismiss: () => void, open = true) {
     if (!open) return;
     const entry = { dismiss: () => latest.current() };
     openDialogs.push(entry);
+    // the keyboard goes into the dialog (not on the page behind), Tab stays inside it, and the focus goes back when it closes
+    const before = document.activeElement as HTMLElement | null;
+    const dialogs = Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"]'));
+    const mine = dialogs[dialogs.length - 1];
+    if (mine) {
+      if (!mine.contains(document.activeElement)) {
+        if (!mine.hasAttribute('tabindex')) mine.setAttribute('tabindex', '-1');
+        mine.focus({ preventScroll: true });
+      }
+    }
+    const onTab = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || !mine || openDialogs[openDialogs.length - 1] !== entry) return;
+      const items = Array.from(mine.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')).filter((x) => x.offsetParent !== null);
+      if (items.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || active === mine || !mine.contains(active))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (active === last || !mine.contains(active))) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener('keydown', onTab);
     return () => {
+      window.removeEventListener('keydown', onTab);
       const i = openDialogs.indexOf(entry);
       if (i >= 0) openDialogs.splice(i, 1);
+      if (before && before.isConnected && typeof before.focus === 'function') before.focus({ preventScroll: true });
     };
   }, [open]);
   return {

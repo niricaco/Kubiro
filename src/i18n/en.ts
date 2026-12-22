@@ -240,6 +240,7 @@ export const en = {
     captureHint: 'Saves the camera, section planes, the selected object and a snapshot.',
     create: 'Create issue',
     cancel: 'Cancel',
+    storageFull: 'The browser has no room left to keep the issues: they will be gone after a reload. Export them as BCF now, and delete the ones that are done.',
     exportBcf: 'Export BCF',
     importBcf: 'Import BCF',
     bcfVersion: 'BCF version',
@@ -521,6 +522,10 @@ export const en = {
     },
   },
   error: {
+    unreadableFile: 'This file could not be read. It may be damaged, cut off, or not what its name says.',
+    needsNetwork: 'This format needs a first download of its engine, and there is no internet connection. Connect once, then it also works offline.',
+    notOpened: '{names}: not opened, this format is not supported.',
+    ifcCutOff: '"{name}" looks cut off: the end of the file is missing, so only part of the model is shown ({n} elements). Download it again.',
     folderEmpty: 'The folder holds no file that Kubiro can open.',
     folderMany: 'The dropped folder has {n} files that Kubiro can open ({size} MB). Open all of them?',
     folderCapped: 'Only the first {n} files of the folder were read.',

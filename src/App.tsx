@@ -48,6 +48,7 @@ import { deliverFile } from './utils/exportFile';
 import { fileAccept } from './utils/platform';
 import { AnnotationLayer, type MarkupBcf } from './components/AnnotationLayer';
 import type { AnnotationApi } from './utils/annotations';
+import { dialogOpen, isTextEntry } from './utils/keyTargets';
 import { clashTopics } from './cli/queries';
 import { buildBcfZip, newGuid, parseBcfZip, type BcfComponent, type BcfTopic, type BcfVersion, type BcfViewpointData, type V3 } from './engine/bcf';
 import { loadAuthor, loadIssues, saveAuthor, saveIssues } from './utils/issueStorage';
@@ -117,6 +118,41 @@ interface LoadingProgressState {
 }
 
 const waitForPaint = yieldForPaint;
+
+/** A message a person can act on, with the file name: engine errors ("reading 'arguments'", "not valid JSON") say nothing to them. */
+function describeLoadFailure(err: unknown, fileName: string, e: { unreadableFile: string; needsNetwork: string; parseFailed: string }): string {
+  const raw = err instanceof Error ? err.message : String(err ?? '');
+  let text = raw;
+  if (!raw.trim()) text = `${e.parseFailed} ${fileName}`;
+  else if (/NetworkError|failed to fetch|fake worker|load failed|Aborted\(/i.test(raw)) text = e.needsNetwork;
+  else if (/undefined|null|typed array|JSON|DataView|outside the bounds|is not a function|Unexpected|Invalid (array|string)|RangeError|out of range/i.test(raw)) text = e.unreadableFile;
+  return raw.includes(fileName) ? text : `${fileName}: ${text}`;
+}
+
+// Clash statuses outlive a run and a reload: the same two elements of the same two files keep their status.
+const CLASH_STATUS_KEY = 'kubiro_clash_status';
+const clashKey = (c: ClashRecord) => [`${c.modelAName}#${c.elementAExpressID}`, `${c.modelBName}#${c.elementBExpressID}`].sort().join('~');
+function readClashStatuses(): Record<string, ClashStatus> {
+  try {
+    return JSON.parse(localStorage.getItem(CLASH_STATUS_KEY) || '{}') as Record<string, ClashStatus>;
+  } catch {
+    return {};
+  }
+}
+function rememberClashStatus(c: ClashRecord, status: ClashStatus) {
+  try {
+    const all = readClashStatuses();
+    if (status === 'open') delete all[clashKey(c)];
+    else all[clashKey(c)] = status;
+    const keys = Object.keys(all);
+    // the newest 5000 only: the list must not grow for ever
+    for (const k of keys.slice(0, Math.max(0, keys.length - 5000))) delete all[k];
+    localStorage.setItem(CLASH_STATUS_KEY, JSON.stringify(all));
+  } catch {
+    // not remembered
+  }
+}
+const recalledClashStatus = (c: ClashRecord): ClashStatus | undefined => readClashStatuses()[clashKey(c)];
 /** The browser cache is optional: a storage call that never answers must not keep the loading screen up. */
 const STORAGE_PATIENCE_MS = 12000;
 const withinPatience = <T,>(work: Promise<T>, fallback: T): Promise<T> =>
@@ -453,11 +489,15 @@ export default function App() {
       const gen = loadGenRef.current;
       setLoadCancelling(false);
       setErrorMsg(null);
-      if (resetExisting) {
-        sharedOffsetRef.current = null;
-      }
+      // This call works with its own copy of the shared origin shift: a start-up load that the user's files replaced must not
+      // write the sample project's shift into the workspace of the files that came after it (the models ended up far apart).
+      let localShared: THREE.Vector3 | null = resetExisting ? null : sharedOffsetRef.current;
+      const stillCurrent = () => loadGenRef.current === gen && (epoch === undefined || epoch === loadEpochRef.current);
+      if (resetExisting && stillCurrent()) sharedOffsetRef.current = null;
 
       const newlyLoaded: LoadedIfcModel[] = [];
+      const loadNotes: string[] = [];
+      const loadFailures: string[] = [];
       const baseIndex = resetExisting ? 0 : models.length;
       let anyPersisted = false;
 
@@ -501,7 +541,7 @@ export default function App() {
               buf,
               entry.fileName,
               baseIndex + i,
-              sharedOffsetRef.current,
+              localShared,
               alignToSharedOrigin,
               (p: ParseProgressInfo) => {
                 setLoadingState({
@@ -515,6 +555,10 @@ export default function App() {
             );
             model = res.model;
             modelOffset = res.modelOffset;
+            // a STEP/IFC file ends with END-ISO-10303-21; a download that stopped half way does not, and its parts look whole
+            if (!/END-ISO-10303-21/.test(new TextDecoder('latin1').decode(buf.subarray(Math.max(0, buf.length - 2048))))) {
+              loadNotes.push(t.error.ifcCutOff.replace('{name}', entry.fileName).replace('{n}', String(model.elements.size)));
+            }
           } else if (lowerName.endsWith('.rvt')) {
             setLoadingState({ title, stage: t.loading.rvtDecoding, percent: 15 });
             await waitForPaint();
@@ -540,7 +584,7 @@ export default function App() {
               converted.ifc,
               entry.fileName,
               baseIndex + i,
-              sharedOffsetRef.current,
+              localShared,
               alignToSharedOrigin,
               (p: ParseProgressInfo) => {
                 setLoadingState({ title, stage: p.stage, detail: p.detail, percent: p.percent });
@@ -562,7 +606,7 @@ export default function App() {
               buf,
               entry.fileName,
               baseIndex + i,
-              sharedOffsetRef.current,
+              localShared,
               alignToSharedOrigin,
               lang,
             );
@@ -580,7 +624,7 @@ export default function App() {
               buf,
               entry.fileName,
               baseIndex + i,
-              sharedOffsetRef.current,
+              localShared,
               alignToSharedOrigin,
               lang,
               (p) =>
@@ -605,7 +649,7 @@ export default function App() {
               new Uint8Array(0),
               entry.fileName,
               baseIndex + i,
-              sharedOffsetRef.current,
+              localShared,
               alignToSharedOrigin,
               lang,
               { object: solids },
@@ -641,7 +685,7 @@ export default function App() {
               buf,
               pdfName,
               baseIndex + i,
-              sharedOffsetRef.current,
+              localShared,
               alignToSharedOrigin,
               lang,
               (percent) =>
@@ -657,7 +701,7 @@ export default function App() {
             modelOffset = pages[0].modelOffset;
             model.rawBuffer = buf.byteLength <= 64 * 1024 * 1024 ? buf : undefined;
             // further pages are separate models, hidden until switched on in the Files tab
-            if (!sharedOffsetRef.current) sharedOffsetRef.current = modelOffset.clone();
+            if (!localShared) localShared = modelOffset.clone();
             for (const extra of pages.slice(1)) {
               extra.model.originOffset = [extra.modelOffset.x, extra.modelOffset.y, extra.modelOffset.z];
               newlyLoaded.push(extra.model);
@@ -674,7 +718,7 @@ export default function App() {
               glb,
               entry.fileName,
               baseIndex + i,
-              sharedOffsetRef.current,
+              localShared,
               alignToSharedOrigin,
               lang,
               {
@@ -696,7 +740,7 @@ export default function App() {
               buf,
               entry.fileName,
               baseIndex + i,
-              sharedOffsetRef.current,
+              localShared,
               alignToSharedOrigin,
               lang,
             );
@@ -736,15 +780,16 @@ export default function App() {
             if (ok) anyPersisted = true;
           }
 
-          if (!sharedOffsetRef.current) {
-            sharedOffsetRef.current = modelOffset.clone();
-          }
+          if (!localShared) localShared = modelOffset.clone();
+          if (stillCurrent()) sharedOffsetRef.current = localShared;
           model.originOffset = [modelOffset.x, modelOffset.y, modelOffset.z];
           newlyLoaded.push(model);
         } catch (err) {
-          setErrorMsg(err instanceof Error ? err.message : `${t.error.parseFailed} ${entry.fileName}`);
+          loadFailures.push(describeLoadFailure(err, entry.fileName, t.error));
         }
       }
+      // every file that failed is named, not only the last one
+      if (loadFailures.length > 0) setErrorMsg(loadFailures.join(' · '));
 
       if (persistAction === 'replace' && loadGenRef.current === gen && newlyLoaded.length > 0 && (epoch === undefined || epoch === loadEpochRef.current)) {
         // the old saved set is removed only now that the new files are in: a cancel or a failure keeps it
@@ -780,6 +825,7 @@ export default function App() {
       }
       setLoadingState(null);
       setLoadCancelling(false);
+      if (loadNotes.length > 0) setInfoMsg(loadNotes.join(' '));
       if (newlyLoaded.length === 0) return;
 
       if (persistAction !== 'none') {
@@ -1195,10 +1241,24 @@ export default function App() {
   }, []);
 
   const handleFilesSelectedRef = useRef<(f: FileList | File[] | null) => Promise<void>>(async () => undefined);
+  // Files handed over one after the other (the desktop app, quick opens) are loaded one after the other: the second one must
+  // see the workspace the first one made, not the demo it is replacing (that dropped all but one file).
+  const openQueueRef = useRef<Promise<void>>(Promise.resolve());
   const handleFilesSelected = useCallback(
-    async (fileList: FileList | File[] | null) => {
-      if (!fileList || fileList.length === 0) return;
-      const filesArray = Array.from(fileList);
+    (fileList: FileList | File[] | null): Promise<void> => {
+      if (!fileList || fileList.length === 0) return Promise.resolve();
+      const files = Array.from(fileList);
+      const run = openQueueRef.current.then(() => openFilesNow(files));
+      openQueueRef.current = run.catch(() => undefined);
+      return run;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const openFilesNowRef = useRef<(f: File[]) => Promise<void>>(async () => undefined);
+  const openFilesNow = (files: File[]) => openFilesNowRef.current(files);
+  openFilesNowRef.current = useCallback(
+    async (filesArray: File[]) => {
 
       const proprietaryExts = ['.nwd', '.nwc'];
       const hasProprietary = filesArray.some((f) => proprietaryExts.some((ext) => f.name.toLowerCase().endsWith(ext)));
@@ -1239,9 +1299,12 @@ export default function App() {
         replacingDemo,
         replacingDemo ? 'replace' : 'append',
       );
-      if (hasProprietary) {
-        setErrorMsg(t.error.proprietaryFormat);
-      }
+      const notOpened = filesArray.filter((f) => !supportedFiles.includes(f) && !proprietaryExts.some((x) => f.name.toLowerCase().endsWith(x)));
+      const extra = [
+        hasProprietary ? t.error.proprietaryFormat : '',
+        notOpened.length > 0 ? t.error.notOpened.replace('{names}', notOpened.map((f) => f.name).join(', ')) : '',
+      ].filter(Boolean);
+      if (extra.length > 0) setErrorMsg((prev) => [prev, ...extra].filter(Boolean).join(' · '));
       setActiveTab('models');
       // on a phone the panel covers the whole screen: show the model that was just opened, not the panel
       setInspectorOpen(window.innerWidth >= 640);
@@ -1382,8 +1445,8 @@ export default function App() {
         return;
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const tag = (document.activeElement?.tagName || '').toLowerCase();
-      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (isTextEntry(document.activeElement)) return;
+      if (dialogOpen()) return; // the keys belong to the dialog in front
 
       if (e.code === 'KeyH') {
         setDockCollapsed((prev) => !prev);
@@ -1480,7 +1543,10 @@ export default function App() {
             ),
       );
     }
-    setClashes((prev) => prev.filter((c) => c.modelAId !== modelId && c.modelBId !== modelId));
+    const leftClashes = clashes.filter((c) => c.modelAId !== modelId && c.modelBId !== modelId);
+    setClashes(leftClashes);
+    // nothing is left to show, and nothing was checked without that model: say "not run", not "no clashes found"
+    if (leftClashes.length === 0) setClashHasRun(false);
   };
 
   const FOLDER_CONFIRM_FILES = 20;
@@ -1775,7 +1841,8 @@ export default function App() {
   const [issues, setIssues] = useState<BcfTopic[]>(() => loadIssues());
   const [issueAuthor, setIssueAuthorState] = useState<string>(() => loadAuthor());
   useEffect(() => {
-    saveIssues(issues);
+    if (!saveIssues(issues)) setErrorMsg(t.issues.storageFull);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [issues]);
   const setIssueAuthor = (a: string) => {
     setIssueAuthorState(a);
@@ -1871,6 +1938,7 @@ export default function App() {
     setIssues((prev) => prev.map((t0) => (t0.guid === guid ? { ...fn(t0), modifiedAt: new Date().toISOString() } : t0)));
 
   const jumpToIssueViewpoint = (vp: BcfViewpointData) => {
+    if (window.innerWidth < 640) setInspectorOpen(false);
     const axes = ['x', 'y', 'z'] as const;
     const o = sharedOffsetRef.current;
     const off: V3 = o ? [o.x, o.y, o.z] : [0, 0, 0];
@@ -2050,6 +2118,7 @@ export default function App() {
   };
 
   const restoreViewpoint = (id: string) => {
+    closePanelOnPhone();
     const vp = viewpoints.find((v) => v.id === id);
     if (!vp) return;
     setSectionEnabled(vp.section.enabled);
@@ -2196,7 +2265,8 @@ export default function App() {
         { onProgress: (f) => setClashProgress(Math.round(f * 100)), signal },
       );
       if (!res) return; // cancelled
-      setClashes(res.clashes);
+      // a clash keeps the status the user gave it (Approved, Resolved ...) when the check runs again, also after a reload
+      setClashes(res.clashes.map((c) => ({ ...c, status: recalledClashStatus(c) ?? c.status })));
       setClashHasRun(true);
       setActiveClashId(res.clashes[0]?.id ?? null);
       if (res.truncated) setErrorMsg(t.error.clashTruncated.replace('{n}', String(MAX_CLASH_RESULTS)));
@@ -2208,8 +2278,14 @@ export default function App() {
     }
   };
 
+  // on a phone the panel covers the whole screen: when the camera is sent somewhere, show where it went
+  const closePanelOnPhone = () => {
+    if (window.innerWidth < 640) setInspectorOpen(false);
+  };
+
   const handleSelectClash = (clash: ClashRecord) => {
     setActiveClashId(clash.id);
+    closePanelOnPhone();
     issueCameraCommand({
       type: 'focus-point',
       point: clash.intersectionCenter,
@@ -2217,6 +2293,8 @@ export default function App() {
   };
 
   const handleChangeClashStatus = (clashId: string, status: ClashStatus) => {
+    const changed = clashes.find((c) => c.id === clashId);
+    if (changed) rememberClashStatus(changed, status);
     setClashes((prev) => prev.map((c) => (c.id === clashId ? { ...c, status } : c)));
   };
 
@@ -3563,6 +3641,9 @@ export default function App() {
           {...helpBackdrop}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t.nav.help}
             className="w-full max-w-lg rounded-xl bg-[#141922] border border-white/10 p-6 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >

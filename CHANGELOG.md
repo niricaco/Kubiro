@@ -4,6 +4,22 @@
 
 ## [1.86.1] - 2026-12-22
 
+### Fixed
+- An IFC file cut off during download is no longer shown as if it were complete: a notice names the file and the number of elements that arrived.
+- Files opened one after the other while the demo building is shown (the desktop app's "Open with", quick opens) are loaded one after the other, so all of them arrive, not only one.
+- Removing a model after a clash run no longer reports "No clashes found" for models that were not checked again; the Clash tab goes back to "not run".
+- A clash keeps its status (Approved, To fix) when the check runs again and after a reload (same two elements of the same two files).
+- Files opened right after the start no longer end up apart: a start-up load that the user's files replaced could write the sample project's origin shift into their workspace (the second model landed 100 m away, or a real 0.5 m offset vanished). Each load now keeps its own shared origin and only the current one publishes it.
+- Wrong files get a message a person can act on, with the file name, instead of engine errors ("reading 'arguments'", "not valid JSON"); when several files fail every one is named; files of an unsupported type in a mixed selection are listed as not opened.
+- Without a network, the first STEP/IGES file or PDF says that its engine needs a connection once (it no longer hangs or raises an uncaught error); the PDF worker is now part of the offline cache and the scale reader stays quiet when it cannot load.
+- Shortcuts keep working after a checkbox or slider was used (only text fields take the keys); Space on a focused button no longer also flies the camera; W/A/S/D and the other shortcuts do nothing behind an open dialog.
+- Dialogs take the keyboard focus when they open, keep Tab inside, give the focus back when they close, and the help and cloud-link dialogs are announced as dialogs.
+- On a phone, tapping a clash, an issue or a saved view closes the full-screen panel so the camera move can be seen.
+- A half-written issue comment no longer moves to the next issue that is opened.
+- BCF export of clashes: the topic ids are made from the two elements, so exporting again updates the topics in other tools instead of duplicating them.
+- When the browser has no room left for the issues, a message says so (they would be gone after a reload).
+- Desktop start-up test: on failure it prints the renderer log, the window state and WebGL support.
+
 ### Changed
 - Tests: scenarios of different users (BIM coordinator, phone, keyboard only, offline, damaged files, misuse) in `tests/e2e/personas.spec.ts`. Reproduced bugs that are still open are marked `test.fail` with the reason; the fix removes the mark.
 

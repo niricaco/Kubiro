@@ -7,7 +7,7 @@ import { groupsPerModel, parseGroupConfig, type ClashGroupConfig } from '../util
 import { buildQuantityRows, quantityCsv, CSV_FORMAT_EN, CSV_FORMAT_HU, type QuantityRow } from '../utils/quantityExport';
 import { searchElements } from '../utils/elementSearch';
 import { getIfcCategoryLabel } from '../utils/ifcCategories';
-import { buildBcfZip, newGuid, toBcf, type BcfComponent, type BcfTopic, type V3 } from '../engine/bcf';
+import { buildBcfZip, toBcf, type BcfComponent, type BcfTopic, type V3 } from '../engine/bcf';
 import { en } from '../i18n/en';
 import { hu } from '../i18n/hu';
 import type { Language } from '../i18n/LanguageContext';
@@ -274,6 +274,25 @@ function componentOf(model: LoadedIfcModel | undefined, expressID: number): BcfC
   return { authoringToolId: `${model?.fileName ?? ''}|${expressID}`, originatingSystem: 'Kubiro' };
 }
 
+/** A UUID made from text: the same clash gets the same topic id on every export, so another BCF tool updates it, not duplicates it. */
+function uuidFrom(text: string): string {
+  // four 32-bit hashes (cyrb128) laid out as a version-4 style UUID
+  let h1 = 1779033703, h2 = 3144134277, h3 = 1013904242, h4 = 2773480762;
+  for (let i = 0; i < text.length; i++) {
+    const k = text.charCodeAt(i);
+    h1 = h2 ^ Math.imul(h1 ^ k, 597399067);
+    h2 = h3 ^ Math.imul(h2 ^ k, 2869860233);
+    h3 = h4 ^ Math.imul(h3 ^ k, 951274213);
+    h4 = h1 ^ Math.imul(h4 ^ k, 2716044179);
+  }
+  h1 = Math.imul(h3 ^ (h1 >>> 18), 597399067);
+  h2 = Math.imul(h4 ^ (h2 >>> 22), 2869860233);
+  h3 = Math.imul(h1 ^ (h3 >>> 17), 951274213);
+  h4 = Math.imul(h2 ^ (h4 >>> 19), 2716044179);
+  const hex = [h1, h2, h3, h4].map((n) => (n >>> 0).toString(16).padStart(8, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
 /** One BCF topic per clash: a viewpoint looking at the clash, with both elements selected (opens in Kubiro, Revit, Navisworks ...). */
 export function clashTopics(models: LoadedIfcModel[], clashes: ClashRecord[], author = 'Kubiro CLI', lang: Language = 'en'): BcfTopic[] {
   const t = lang === 'hu' ? hu : en;
@@ -287,8 +306,9 @@ export function clashTopics(models: LoadedIfcModel[], clashes: ClashRecord[], au
     const size = Math.max(1, ...c.intersectionMax.map((v, i) => v - c.intersectionMin[i]));
     const d = Math.min(30, 3 + size * 2);
     const sev = c.severity === 'hard' ? t.clashSeverity.hard : t.clashSeverity.clearance;
+    const id = [`${c.modelAName}#${c.elementAExpressID}`, `${c.modelBName}#${c.elementBExpressID}`].sort().join('~');
     return {
-      guid: newGuid(),
+      guid: uuidFrom(`clash:${id}`),
       title: `Clash ${c.index}: ${c.elementAName} × ${c.elementBName}`,
       description: `${sev}, ${round(c.penetrationMm, 1)} mm. ${c.modelAName} / ${c.elementAType} × ${c.modelBName} / ${c.elementBType}${c.storeyName ? ` (${c.storeyName})` : ''}`,
       status: 'Open',
@@ -299,7 +319,7 @@ export function clashTopics(models: LoadedIfcModel[], clashes: ClashRecord[], au
       comments: [],
       viewpoints: [
         {
-          guid: newGuid(),
+          guid: uuidFrom(`clash-view:${id}`),
           camera: { position: [centre[0] + d, centre[1] + d * 0.8, centre[2] + d], target: centre },
           fov: 50,
           clips: [],

@@ -48,6 +48,7 @@ export const IssuesPanel: React.FC<Props> = ({
   const [form, setForm] = useState<IssueForm>({ title: '', description: '', status: 'Open', priority: 'Normal' });
   const [openId, setOpenId] = useState<string | null>(null);
   const [comment, setComment] = useState('');
+  // a half-written comment belongs to the issue it was written on: opening another issue starts with an empty box
   const [version, setVersion] = useState<BcfVersion>('2.1');
   const field = 'w-full px-2 py-1.5 rounded bg-[#0E1116] border border-white/10 text-xs text-slate-100';
   const btn = 'px-2.5 py-1.5 rounded-md text-xs font-medium';
@@ -177,6 +178,7 @@ export const IssuesPanel: React.FC<Props> = ({
                       disabled={!vp}
                       onClick={() => {
                         if (vp) onJump(vp);
+                        if (!open) setComment(''); // an unsent comment stays with the issue it was written on
                         setOpenId(open ? null : it.guid);
                       }}
                     >

@@ -11,6 +11,9 @@ const fail = (m) => {
   process.exitCode = 1;
 };
 
+// Everything the window says is kept and printed when the test fails: a slow machine and a blank app look the same otherwise.
+const log = [];
+const note = (kind, text) => log.push(`${new Date().toISOString().slice(11, 23)} ${kind} ${text}`);
 const app = await electron.launch({
   args: [root, ...(process.platform === 'linux' ? ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader'] : [])],
   cwd: root,
@@ -20,6 +23,13 @@ try {
   const win = await app.firstWindow({ timeout: 90_000 });
   const errors = [];
   win.on('pageerror', (e) => errors.push(e.message));
+  win.on('console', (m) => note(`console.${m.type()}`, m.text().slice(0, 300)));
+  win.on('pageerror', (e) => note('pageerror', e.message));
+  win.on('requestfailed', (r) => note('requestfailed', `${r.url().slice(0, 160)} ${r.failure()?.errorText ?? ''}`));
+  win.on('crash', () => note('crash', 'renderer process crashed'));
+  app.process().stdout?.on('data', (d) => note('main.stdout', String(d).trim().slice(0, 300)));
+  app.process().stderr?.on('data', (d) => note('main.stderr', String(d).trim().slice(0, 300)));
+  note('window', `url ${win.url()}`);
   await win.waitForSelector('input[type=file]', { state: 'attached', timeout: 60_000 });
   console.log('ok   window opened:', await win.title());
   await win.setInputFiles('input[type=file] >> nth=0', path.join(root, 'tests/fixtures/red-box.glb'));
@@ -33,6 +43,29 @@ try {
   if (errors.length) fail(`page errors: ${errors.join(' | ')}`);
 } catch (e) {
   fail(e instanceof Error ? e.message : String(e));
+  try {
+    const win = app.windows()[0];
+    if (win) {
+      const info = await win.evaluate(() => ({
+        url: location.href,
+        ready: document.readyState,
+        text: document.body?.innerText?.slice(0, 300) ?? '',
+        children: document.getElementById('root')?.childElementCount ?? -1,
+        webgl: (() => {
+          try {
+            const gl = document.createElement('canvas').getContext('webgl2');
+            return gl ? String(gl.getParameter(gl.VERSION)) : 'none';
+          } catch (err) {
+            return 'error ' + err;
+          }
+        })(),
+      }));
+      console.error('window state:', JSON.stringify(info));
+    } else console.error('window state: no window');
+  } catch (err) {
+    console.error('window state unavailable:', err instanceof Error ? err.message : err);
+  }
+  console.error(`--- window log (${log.length} lines) ---\n${log.slice(-80).join('\n')}`);
 } finally {
   await app.close().catch(() => undefined);
 }

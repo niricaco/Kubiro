@@ -45,7 +45,6 @@ test.describe("damaged and wrong files", () => {
   });
 
   test("an IFC file cut off half way is not shown as if it were complete", async ({ page }) => {
-    test.fail(true, "open bug: the part that arrived is shown without a word");
     // a real coordination file: the structure model of the sample project, with its last 20 % missing
     const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("model-download").nth(1).click()]);
     const whole = readFileSync(await download.path());
@@ -55,7 +54,6 @@ test.describe("damaged and wrong files", () => {
   });
 
   test("every file that failed is named when several are opened together", async ({ page }) => {
-    test.fail(true, "open bug: only the last error is shown, often without a file name");
     await page.setInputFiles(fileInput, [
       file("good.glb", readFileSync(fixture("red-box.glb"))),
       file("first.glb", readFileSync(fixture("red-box.glb")).subarray(0, 700)),
@@ -66,7 +64,6 @@ test.describe("damaged and wrong files", () => {
   });
 
   test("a file type that is left out of a mixed selection is mentioned", async ({ page }) => {
-    test.fail(true, "open bug: unsupported files are dropped silently when another file is supported");
     await page.setInputFiles(fileInput, [file("storeys.ifc", readFileSync(fixture("storeys.ifc"))), file("photo.jpg", Buffer.from("x"))]);
     await expect(names(page)).toHaveCount(1, { timeout: 20_000 });
     await expect.poll(() => errorText(page), { timeout: 3000 }).toContain("photo.jpg");
@@ -77,7 +74,6 @@ test.describe("damaged and wrong files", () => {
     ["not-a-model.glb", "this is not a model, only some text"],
   ]) {
     test(`a wrong file gets a message a person can act on: ${name}`, async ({ page }) => {
-      test.fail(true, "open bug: the raw JavaScript error is shown");
       await page.setInputFiles(fileInput, file(name, Buffer.from(content)));
       await expect.poll(() => errorText(page)).not.toBe("");
       expect(await errorText(page)).toContain(name);
@@ -110,7 +106,6 @@ test.describe("BIM coordinator", () => {
   });
 
   test("a comment being written stays with its own issue", async ({ page }) => {
-    test.fail(true, "open bug: the unsent comment moves to the next issue that is opened");
     await tab(page, "Issues");
     for (const title of ["First", "Second"]) {
       await page.getByTestId("issue-new").click();
@@ -125,7 +120,6 @@ test.describe("BIM coordinator", () => {
   });
 
   test("a clash marked as approved is still approved after running the check again", async ({ page }) => {
-    test.fail(true, "open bug: every run sets all clashes back to Open");
     await runClash(page);
     const status = page.getByTestId("clash-status").first();
     await status.click();
@@ -151,7 +145,6 @@ test.describe("BIM coordinator", () => {
   });
 
   test("removing a checked model does not turn the result into 'no clashes found'", async ({ page }) => {
-    test.fail(true, "open bug: the remaining models are reported as free of clashes although no check has run on them");
     await runClash(page);
     await tab(page, "Files");
     await page.getByRole("button", { name: "Remove model" }).last().click();
@@ -166,6 +159,14 @@ test.describe("keyboard only", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
     await sampleReady(page);
+    // the camera still settles on the new models for a moment: a test that asks "did a key move it?" waits until it rests
+    await expect
+      .poll(async () => {
+        const a = await camera(page);
+        await page.waitForTimeout(400);
+        return a === (await camera(page));
+      }, { timeout: 15_000 })
+      .toBe(true);
   });
 
   const moves = async (page: Page, key: string) => {
@@ -178,14 +179,12 @@ test.describe("keyboard only", () => {
   };
 
   test("W moves the camera, also after a checkbox was used", async ({ page }) => {
-    test.fail(true, "open bug: a focused checkbox or slider switches off every shortcut");
     expect(await moves(page, "w"), "right after the start").toBe(true);
     await page.getByRole("complementary").getByRole("checkbox").first().focus();
     expect(await moves(page, "w"), "with a checkbox focused").toBe(true);
   });
 
   test("Space on a focused button presses it without flying the camera", async ({ page }) => {
-    test.fail(true, "open bug: Space presses the button and moves the camera up");
     const edges = page.getByRole("main").getByRole("button", { name: "Edges", exact: true });
     await edges.focus();
     expect(await moves(page, "Space")).toBe(false);
@@ -193,14 +192,12 @@ test.describe("keyboard only", () => {
   });
 
   test("the model behind an open dialog does not move", async ({ page }) => {
-    test.fail(true, "open bug: shortcuts keep working on the model under the dialog");
     await page.getByTestId("nav-modules").click();
     await expect(page.getByTestId("modules-dialog")).toBeVisible();
     expect(await moves(page, "w")).toBe(false);
   });
 
   test("a dialog takes the keyboard focus when it opens", async ({ page }) => {
-    test.fail(true, "open bug: focus stays on the page behind, Tab never reaches the dialog");
     await page.getByTestId("nav-modules").focus();
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("modules-dialog")).toBeVisible();
@@ -212,7 +209,6 @@ test.describe("keyboard only", () => {
 test.describe("no network", () => {
   for (const name of ["layers.dxf", "box.step", "plan.pdf"]) {
     test(`offline after one visit, a first ${name} either opens or says that the network is needed`, async ({ page, context }) => {
-      test.fail(true, "open bug: a raw 'failed to fetch' error is shown");
       await page.goto("/");
       await sampleReady(page);
       await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
@@ -234,7 +230,6 @@ test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
   test("tapping a clash shows the clash, not the list that covers it", async ({ page }) => {
-    test.fail(true, "open bug: the camera flies to the clash behind the full-screen panel");
     await page.goto("/");
     await page.getByTestId("sidebar-reopen").tap({ timeout: 40_000 });
     await runClash(page);
@@ -257,7 +252,6 @@ test.describe("phone", () => {
 
 test.describe("everything it was not made for", () => {
   test("files handed over one after the other on the start screen all arrive", async ({ page }) => {
-    test.fail(true, "open bug: while the sample is shown every open replaces the workspace, so only one file is left");
     // the desktop app passes on files like this when several are opened from the file manager
     type Bridge = { kubiroDesktop: unknown; __open: (f: { name: string; data: Uint8Array }[]) => void };
     await page.addInitScript(() => {
@@ -318,4 +312,28 @@ test.describe("everything it was not made for", () => {
       await expect(page.getByTestId("error-retry"), q).toHaveCount(0);
     }
   });
+});
+
+test("two files opened right after the start share one origin, whatever the sample project did", async ({ page }) => {
+  // b is a copy of a, shifted by 0.5 m: they overlap and stay 0.5 m apart only if both got the same origin shift
+  const box = (dx: number) => {
+    const c = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]];
+    const q = [[1, 2, 3, 4], [5, 8, 7, 6], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 8, 4], [4, 8, 5, 1]];
+    return Buffer.from(c.map((p) => `v ${p[0] + 40000 + dx} ${p[1] + 50000} ${p[2] + 20}`).join("\n") + "\n" + q.map((f) => `f ${f.join(" ")}`).join("\n"));
+  };
+  await page.goto("/");
+  await page.setInputFiles(fileInput, [file("a.obj", box(0)), file("b.obj", box(0.5))]);
+  await expect(names(page).filter({ hasText: "a.obj" })).toBeVisible({ timeout: 40_000 });
+  await expect(names(page).filter({ hasText: "b.obj" })).toBeVisible({ timeout: 40_000 });
+  // let the start-up load of the sample project run to its end
+  await page.waitForTimeout(4000);
+  const boxes = await page.evaluate(async () => {
+    const k = (window as unknown as { kubiro: { run: (n: string) => Promise<unknown> } }).kubiro;
+    return (await k.run("kubiro.models")) as { fileName: string; box: { min: number[]; max: number[] } }[];
+  });
+  const a = boxes.find((m) => m.fileName === "a.obj")!.box;
+  const b = boxes.find((m) => m.fileName === "b.obj")!.box;
+  expect(Math.abs(b.min[0] - a.min[0] - 0.5), "b sits 0.5 m beside a").toBeLessThan(0.01);
+  expect(Math.abs(b.min[1] - a.min[1])).toBeLessThan(0.01);
+  expect(Math.abs(b.min[2] - a.min[2])).toBeLessThan(0.01);
 });

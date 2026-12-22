@@ -13,17 +13,20 @@ export function loadIssues(): BcfTopic[] {
   }
 }
 
-export function saveIssues(issues: BcfTopic[]): void {
+/** Returns false when the browser would not keep the issues (storage full): the caller tells the user. */
+export function saveIssues(issues: BcfTopic[]): boolean {
   try {
     localStorage.setItem(KEY, JSON.stringify(issues));
+    return true;
   } catch {
     try {
       localStorage.setItem(
         KEY,
         JSON.stringify(issues.map((i) => ({ ...i, viewpoints: i.viewpoints.map((v) => ({ ...v, snapshot: undefined })) })))
       );
+      return true;
     } catch {
-      // not stored
+      return false;
     }
   }
 }

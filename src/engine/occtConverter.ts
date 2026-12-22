@@ -27,7 +27,15 @@ interface OcctModule {
 let occtPromise: Promise<OcctModule> | null = null;
 function loadOcct(): Promise<OcctModule> {
   if (!occtPromise) {
-    occtPromise = import('occt-import-js').then((m) => {
+    // the engine is a separate download on first use: without a network the browser's own wasm start-up never answers
+    occtPromise = fetch(occtWasmUrl, { method: 'HEAD' })
+      .then((r) => {
+        if (!r.ok) throw new Error('Failed to fetch the STEP engine');
+      })
+      .catch(() => {
+        throw new Error('Failed to fetch the STEP engine (NetworkError)');
+      })
+      .then(() => import('occt-import-js')).then((m) => {
       const factory = (m as unknown as { default: (o?: unknown) => Promise<OcctModule> }).default;
       return factory({ locateFile: () => occtWasmUrl });
     });

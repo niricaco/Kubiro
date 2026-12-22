@@ -16,6 +16,7 @@ import { pointLod } from '../engine/pointLod';
 import { patchAdaptiveFragment } from '../utils/adaptiveLine';
 import { declutterLabels, shouldShowLabel } from '../utils/labelDeclutter';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { dialogOpen, isPressable, isTextEntry } from '../utils/keyTargets';
 import { focusSplitViews, type SplitSceneApi } from './SplitViews';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { useTranslation } from '../i18n/useTranslation';
@@ -1705,16 +1706,15 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       requestRender();
     });
 
-    const isTextInputFocused = () => {
-      const el = document.activeElement;
-      if (!el) return false;
-      const tag = el.tagName.toLowerCase();
-      return tag === 'input' || tag === 'textarea' || tag === 'select';
-    };
+    const isTextInputFocused = () => isTextEntry(document.activeElement);
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Alt') altDown = true;
       if (isTextInputFocused()) return;
+      // a dialog is in front: the keys are for it (Escape is handled by the dialog)
+      if (dialogOpen() && e.code !== 'Escape') return;
+      // Space presses the focused button; it must not also fly the camera up
+      if (e.code === 'Space' && isPressable(document.activeElement)) return;
       if ((e.code === 'Enter' || e.code === 'NumpadEnter') && stateRef.current.activeTool === 'measure' && s_kind() === 'area' && (sceneRefs.current?.multiPts.length ?? 0) >= 3) {
         e.preventDefault();
         finishMulti();

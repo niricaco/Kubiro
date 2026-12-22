@@ -103,7 +103,7 @@ export default defineConfig(() => {
         },
         workbox: {
           maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,wasm,woff,woff2}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,wasm,mjs,woff,woff2}'],
           // The 8 MB LibreDWG WASM (DWG/DXF import) is cached on first use instead of at install time.
           globIgnores: ['**/libredwg-web-*.wasm', '**/occt-import-js-*.wasm', '**/rvt_wasm_bg-*.wasm', '**/ocr/**'],
           // New builds take over at once and old caches are removed, so a reload always gets the latest version.

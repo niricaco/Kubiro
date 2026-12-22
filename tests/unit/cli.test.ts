@@ -71,6 +71,15 @@ describe('CLI model queries', () => {
     const s = bcfSummary(topics, models);
     expect(s.every((t) => t.components.length === 2 && t.components.every((c) => c.ref))).toBe(true);
   });
+
+  it('clash BCF topics keep their ids from one export to the next (other BCF tools update, not duplicate)', async () => {
+    const r = await runClash(models);
+    const a = parseBcfZip(clashBcf(models, r.clashes));
+    const b = parseBcfZip(clashBcf(models, r.clashes));
+    expect(a.map((t) => t.guid).sort()).toEqual(b.map((t) => t.guid).sort());
+    expect(new Set(a.map((t) => t.guid)).size, 'every clash its own id').toBe(a.length);
+    expect(a.every((t) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/.test(t.guid))).toBe(true);
+  });
 });
 
 describe('MCP server', () => {
