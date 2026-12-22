@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.86.2] - 2026-12-22
+
+### Changed
+- BCF import: a file that would unpack to more than 256 MB is refused with a message before it is unpacked.
+- Release workflow: only the job that publishes the release may write to the repository, and the release action is pinned to an exact commit. A unit test keeps both that way.
+
 ## [1.86.1] - 2026-12-22
 
 ### Fixed

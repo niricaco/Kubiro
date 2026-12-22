@@ -13,6 +13,9 @@ on:
       - 'tests/desktop/**'
       - '.github/workflows/desktop-smoke.yml'
 
+permissions:
+  contents: read
+
 concurrency:
   group: desktop-smoke-${{ github.ref }}
   cancel-in-progress: true
