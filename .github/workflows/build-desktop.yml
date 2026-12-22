@@ -53,6 +53,13 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run build
       - run: npm run test:e2e -- --trace off
+      # The command line tools are part of every release, so they are tested before it too
+      - run: npm run test:cli
+      # And the real desktop app (Linux build): it starts and opens a 3D model, a STEP file and a PDF
+      - name: Install Electron for the start-up test
+        run: npm install --no-save electron@${{ env.ELECTRON_VERSION }} $(node scripts/native-bindings.mjs)
+      - run: npm run build:desktop
+      - run: xvfb-run -a node tests/desktop/smoke.mjs
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

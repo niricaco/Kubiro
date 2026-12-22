@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [1.86.7] - 2026-12-22
+
+### Fixed
+- Four end-to-end tests failed when the machine was busy (the drawing-line snap, the property links, the zoomed-in line pick, and the per-format select-and-measure test for STEP): they aimed at the model (or pressed "zoom to extents") while the automatic framing after a load was still on its way, which then moved the view away from where the test aimed. The tests now wait for that framing to finish first and then for the camera to be at rest. (In the app the same order is possible only within the first second after opening a file; the later framing is the same kind of view, so nothing is lost for a user.)
+
+### Changed
+- The release gate now also runs the command line tool tests, and starts the real desktop app (Linux) which opens a 3D model, a STEP file and a PDF before anything is published.
+
 ## [1.86.6] - 2026-12-22
 
 ### Fixed

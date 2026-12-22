@@ -38,6 +38,16 @@ try {
   const canvases = await win.locator('main canvas').count();
   if (canvases < 1) fail('no 3D canvas on screen');
   else console.log('ok   3D canvas present');
+  // The same window also opens a STEP file (needs the bundled engine) and a PDF (needs the bundled PDF reader): both
+  // work from the app's own files, so they must not depend on a network.
+  for (const [file, label] of [
+    ['box.step', 'STEP'],
+    ['plan.pdf', 'PDF'],
+  ]) {
+    await win.setInputFiles('input[type=file] >> nth=0', path.join(root, 'tests/fixtures', file));
+    await win.getByText(file).first().waitFor({ timeout: 90_000 });
+    console.log(`ok   ${label} file listed`);
+  }
   const version = await app.evaluate(({ app: a }) => a.getVersion());
   console.log('ok   app version', version);
   if (errors.length) fail(`page errors: ${errors.join(' | ')}`);
