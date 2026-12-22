@@ -45,8 +45,9 @@ try {
     ['plan.pdf', 'PDF'],
   ]) {
     await win.setInputFiles('input[type=file] >> nth=0', path.join(root, 'tests/fixtures', file));
-    await win.getByText(file).first().waitFor({ timeout: 90_000 });
-    console.log(`ok   ${label} file listed`);
+    // the model card, not just the name: a failure message names the file too ("box.step: This file could not be read")
+    await win.getByTestId('file-name').filter({ hasText: file }).first().waitFor({ timeout: 90_000 });
+    console.log(`ok   ${label} file opened`);
   }
   const version = await app.evaluate(({ app: a }) => a.getVersion());
   console.log('ok   app version', version);
