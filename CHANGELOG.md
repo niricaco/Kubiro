@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.85.2] - 2026-12-22
+
+### Fixed
+- Releasing a model's GPU buffers is now safe to run twice (three's BatchedMesh throws on a second release), so a state update or effect that React runs again can no longer bring up the error screen. The release lives in one place (`src/utils/releaseModels.ts`) with unit tests on real three.js objects; an e2e test checks that replacing and removing models gives every WebGL buffer, texture and vertex array back.
+
 ## [1.85.1] - 2026-12-22
 
 ### Fixed

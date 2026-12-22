@@ -3052,3 +3052,58 @@ test("Escape closes the shortcuts dialog, and the modules and help dialogs", asy
   await page.keyboard.press("Escape");
   await expect(page.locator("div.fixed.inset-0.z-50.bg-black\\/65")).toHaveCount(0);
 });
+
+test("replacing and removing models gives every GPU buffer back", async ({ page }) => {
+  test.setTimeout(180_000);
+  // count the WebGL buffers, textures and vertex arrays that are alive
+  await page.addInitScript(() => {
+    const live: Record<string, number> = { buffers: 0, textures: 0, vertexArrays: 0 };
+    (window as unknown as { __gpuLive: typeof live }).__gpuLive = live;
+    const proto = WebGL2RenderingContext.prototype as unknown as Record<string, (...a: unknown[]) => unknown>;
+    for (const [make, free, key] of [
+      ["createBuffer", "deleteBuffer", "buffers"],
+      ["createTexture", "deleteTexture", "textures"],
+      ["createVertexArray", "deleteVertexArray", "vertexArrays"],
+    ] as const) {
+      const m = proto[make];
+      const f = proto[free];
+      proto[make] = function (this: unknown, ...a: unknown[]) {
+        const r = m.apply(this, a);
+        if (r) live[key]++;
+        return r;
+      };
+      proto[free] = function (this: unknown, o: unknown, ...a: unknown[]) {
+        if (o) live[key]--;
+        return f.call(this, o, ...a);
+      };
+    }
+  });
+  await page.goto("/");
+  await page.waitForSelector("canvas", { timeout: 30_000 });
+  const live = async () => {
+    await page.waitForTimeout(2500);
+    return page.evaluate(() => ({ ...(window as unknown as { __gpuLive: Record<string, number> }).__gpuLive }));
+  };
+  const loadSample = async () => {
+    await page.getByRole("button", { name: "Load Sample Project" }).first().click();
+    await expect(page.locator('button[aria-label="Remove model"]').first()).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator("div.fixed.inset-0.z-50.backdrop-blur-sm")).toHaveCount(0, { timeout: 60_000 });
+  };
+  const removeAll = async () => {
+    const remove = page.locator('button[aria-label="Remove model"]');
+    while ((await remove.count()) > 0) {
+      await remove.first().click();
+      await page.waitForTimeout(300);
+    }
+  };
+  await loadSample();
+  const loaded = await live();
+  await loadSample(); // the new set replaces the old one
+  expect(await live(), "a replaced set is released").toEqual(loaded);
+  await removeAll();
+  const empty = await live();
+  await loadSample();
+  await removeAll();
+  expect(await live(), "removed models are released").toEqual(empty);
+  expect(empty.buffers, "removing frees the models' buffers").toBeLessThan(loaded.buffers);
+});
