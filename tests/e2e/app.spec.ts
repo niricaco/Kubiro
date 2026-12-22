@@ -3107,3 +3107,17 @@ test("replacing and removing models gives every GPU buffer back", async ({ page 
   expect(await live(), "removed models are released").toEqual(empty);
   expect(empty.buffers, "removing frees the models' buffers").toBeLessThan(loaded.buffers);
 });
+
+test("Escape closes the dialog that opened last, also when help opens over another dialog", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("nav-modules").click();
+  await expect(page.getByTestId("installed-modules")).toBeVisible();
+  await page.evaluate(() => document.querySelector<HTMLButtonElement>('[data-testid="nav-help"]')!.click()); // behind the overlay: a script click
+  const help = page.getByText("Navigation & Keyboard");
+  await expect(help).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(help).toHaveCount(0);
+  await expect(page.getByTestId("installed-modules")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("installed-modules")).toHaveCount(0);
+});

@@ -14,18 +14,20 @@ if (typeof window !== 'undefined') {
   });
 }
 
-export function useBackdropDismiss(onDismiss: () => void) {
+/** `open` is for a dialog whose hook lives in an always-mounted component: only while it is open does it take part in Escape. */
+export function useBackdropDismiss(onDismiss: () => void, open = true) {
   const pressedOnBackdrop = useRef(false);
   const latest = useRef(onDismiss);
   latest.current = onDismiss;
   useEffect(() => {
+    if (!open) return;
     const entry = { dismiss: () => latest.current() };
     openDialogs.push(entry);
     return () => {
       const i = openDialogs.indexOf(entry);
       if (i >= 0) openDialogs.splice(i, 1);
     };
-  }, []);
+  }, [open]);
   return {
     onMouseDown: (e: MouseEvent<HTMLElement>) => {
       pressedOnBackdrop.current = e.target === e.currentTarget;

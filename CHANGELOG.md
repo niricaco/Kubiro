@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.85.3] - 2026-12-22
+
+### Fixed
+- Escape: the help dialog only takes part while it is open, so a dialog that was already open no longer sits under it in the Escape order.
+
 ## [1.85.2] - 2026-12-22
 
 ### Fixed

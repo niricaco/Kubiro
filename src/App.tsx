@@ -146,7 +146,6 @@ export default function App() {
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
   // Windows shortcuts in a dropped folder: the browser cannot follow them; the desktop app lists the ones it could not open
   const [shortcutNotice, setShortcutNotice] = useState<{ mode: 'browser' | 'desktop'; entries: ShortcutEntry[] } | null>(null);
-  const helpBackdrop = useBackdropDismiss(() => setHelpOpen(false));
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const dragIdleTimer = useRef(0);
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
@@ -184,6 +183,7 @@ export default function App() {
   const [treeOpen, setTreeOpen] = useState<Set<string>>(() => new Set());
   const [dockCollapsed, setDockCollapsed] = useState(initialStateRef.current?.dockCollapsed ?? false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const helpBackdrop = useBackdropDismiss(() => setHelpOpen(false), helpOpen);
   const [modulesOpen, setModulesOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [perfOverlay, setPerfOverlay] = useState(() => {
