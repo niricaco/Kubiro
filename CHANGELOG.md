@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.86.8] - 2026-12-22
+
+### Fixed
+- Release gate: the desktop start-up test now waits for the STEP and PDF model cards, not just the file name. A failure message names the file too, so a STEP file that did not open passed the check before.
+
 ## [1.86.7] - 2026-12-22
 
 ### Fixed
