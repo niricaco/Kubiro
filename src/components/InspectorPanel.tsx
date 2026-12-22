@@ -146,6 +146,7 @@ interface InspectorPanelProps {
   onSelectClash: (clash: ClashRecord) => void;
   onChangeClashStatus: (clashId: string, status: ClashStatus) => void;
   onExportClashesCsv: () => void;
+  onExportClashesBcf: () => void;
 
   // Measurements
   measurements: MeasurementRecord[];
@@ -425,6 +426,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     onSelectClash,
     onChangeClashStatus,
     onExportClashesCsv,
+    onExportClashesBcf,
     measurements,
     showMeasureLabels,
     onToggleMeasureLabels,
@@ -1553,13 +1555,24 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                   />
                   <span>{t.inspector.isolateClashes}</span>
                 </label>
-                <button
-                  onClick={onExportClashesCsv}
-                  className="text-xs text-sky-400 hover:text-sky-300 flex items-center gap-1 font-medium whitespace-nowrap"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>{t.inspector.exportCsv}</span>
-                </button>
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={onExportClashesBcf}
+                    data-testid="clash-export-bcf"
+                    title={t.inspector.exportClashesBcfTitle}
+                    className="text-xs text-sky-400 hover:text-sky-300 flex items-center gap-1 font-medium whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>{t.inspector.exportBcf}</span>
+                  </button>
+                  <button
+                    onClick={onExportClashesCsv}
+                    className="text-xs text-sky-400 hover:text-sky-300 flex items-center gap-1 font-medium whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>{t.inspector.exportCsv}</span>
+                  </button>
+                </div>
               </div>
             )}
 
