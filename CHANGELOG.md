@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.86.13] - 2026-12-22
+
+### Changed
+- The desktop start-up test on macOS now tries `--in-process-gpu` too. Where the machine cannot create a WebGL context at all (the macOS test VM), the test checks that the packaged app starts and opens its window, says that drawing is not tested there, and is strict again; Windows and Linux still open a model, a STEP file and a PDF. Test setup only; the app is unchanged.
+
 ## [1.86.12] - 2026-12-22
 
 ### Fixed

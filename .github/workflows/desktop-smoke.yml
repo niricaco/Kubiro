@@ -28,9 +28,6 @@ jobs:
     name: Start-up (${{ matrix.label }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
-    # The macOS virtual machine has no GPU and its software GL fails to start ("Error creating WebGL context"), so that
-    # job reports but does not turn the run red. Windows and Linux stay strict.
-    continue-on-error: ${{ matrix.os == 'macos-15-intel' }}
     strategy:
       fail-fast: false
       matrix:
@@ -52,4 +49,8 @@ jobs:
         run: xvfb-run -a node tests/desktop/smoke.mjs
       - if: runner.os != 'Linux'
         shell: bash
+        # The macOS virtual machine has no GPU and cannot create a WebGL context even in software, so there the test
+        # only checks that the packaged app starts and opens its window: drawing is NOT tested on macOS.
+        env:
+          SMOKE_ALLOW_NO_WEBGL: ${{ runner.os == 'macOS' && '1' || '0' }}
         run: node tests/desktop/smoke.mjs

@@ -19,7 +19,7 @@ const app = await electron.launch({
     root,
     ...(process.platform === 'linux' ? ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader'] : []),
     // The macOS runner has no GPU (Metal/Vulkan fail to start): draw in software, as the Linux run does
-    ...(process.platform === 'darwin' ? ['--use-gl=angle', '--use-angle=swiftshader-webgl', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : []),
+    ...(process.platform === 'darwin' ? ['--use-gl=angle', '--use-angle=swiftshader-webgl', '--in-process-gpu', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : []),
   ],
   cwd: root,
   timeout: 90_000,
@@ -35,6 +35,27 @@ try {
   app.process().stdout?.on('data', (d) => note('main.stdout', String(d).trim().slice(0, 300)));
   app.process().stderr?.on('data', (d) => note('main.stderr', String(d).trim().slice(0, 300)));
   note('window', `url ${win.url()}`);
+  // A machine with no way to create a WebGL context (the macOS test VM) cannot draw anything: there the test checks only
+  // what it can, that the packaged app starts and its window opens, and says that drawing was not tested.
+  if (process.env.SMOKE_ALLOW_NO_WEBGL === '1') {
+    await win.waitForLoadState('domcontentloaded', { timeout: 60_000 });
+    const gl = await win.evaluate(() => {
+      try {
+        return !!document.createElement('canvas').getContext('webgl2');
+      } catch {
+        return false;
+      }
+    });
+    if (!gl) {
+      const title = await win.title();
+      const rendered = await win.evaluate(() => (document.getElementById('root')?.childElementCount ?? 0) > 0);
+      if (!title || !rendered) throw new Error(`window opened without the app (title "${title}")`);
+      console.log('ok   window opened without WebGL:', title);
+      console.log('skip drawing is not tested on this machine (no WebGL context)');
+      await app.close().catch(() => undefined);
+      process.exit(0);
+    }
+  }
   await win.waitForSelector('input[type=file]', { state: 'attached', timeout: 60_000 });
   console.log('ok   window opened:', await win.title());
   await win.setInputFiles('input[type=file] >> nth=0', path.join(root, 'tests/fixtures/red-box.glb'));
