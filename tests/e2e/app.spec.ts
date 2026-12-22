@@ -1328,6 +1328,27 @@ test("cloud link dialog builds a Kubiro link and warns when Drive has no key", a
   await expect(page.getByText("This is not a valid http(s) link.").first()).toBeVisible();
 });
 
+test("the automatic framing after a load does not override a view the user has set meanwhile", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  const read = () => page.locator("main canvas").first().evaluate((c) => c.dataset.camDist ?? "");
+  await page.setInputFiles("input[type=file]", "tests/fixtures/layers.dxf");
+  const box = await canvasBox(page);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  // zoom in the moment the canvas takes the wheel: from then on the view is the user's
+  const before = await read();
+  await expect
+    .poll(async () => {
+      await page.mouse.wheel(0, -400);
+      await page.waitForTimeout(50);
+      return (await read()) !== before;
+    }, { timeout: 30_000 })
+    .toBe(true);
+  await cameraAtRest(page);
+  const dist = Number(await read());
+  await page.waitForTimeout(3000);
+  expect(Number(await read())).toBeCloseTo(dist, 3);
+});
+
 test("measuring still finds drawing lines after zooming in a lot (pick radius follows the drawing depth)", async ({
   page,
 }) => {

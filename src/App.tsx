@@ -475,6 +475,7 @@ export default function App() {
       const stillCurrent = () => loadGenRef.current === gen && (epoch === undefined || epoch === loadEpochRef.current);
       if (resetExisting && stillCurrent()) sharedOffsetRef.current = null;
 
+      const loadStartedAt = performance.now();
       const newlyLoaded: LoadedIfcModel[] = [];
       const loadNotes: string[] = [];
       const loadFailures: string[] = [];
@@ -884,7 +885,7 @@ export default function App() {
       if (!pendingRestoreRef.current?.camera) {
         setTimeout(() => {
           // A flat 2D drawing is framed from above, everything else in the isometric view
-          issueCameraCommand({ type: flatDrawingRef.current ? 'top' : 'iso', refit: true });
+          issueCameraCommand({ type: flatDrawingRef.current ? 'top' : 'iso', refit: true, autoSince: loadStartedAt });
         }, 60);
       }
     },

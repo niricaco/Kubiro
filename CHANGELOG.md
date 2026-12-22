@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.86.8] - 2026-12-22
+
+### Fixed
+- The automatic framing that follows opening a file no longer overrides the view you set meanwhile: if you dragged, zoomed or pressed a view button after the file was opened, the view stays as you left it. On a slow computer with a large model the framing can come more than a second late, and the view used to jump while you were working.
+
 ## [1.86.7] - 2026-12-22
 
 ### Fixed

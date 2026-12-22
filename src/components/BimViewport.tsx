@@ -16,6 +16,7 @@ import { pointLod } from '../engine/pointLod';
 import { patchAdaptiveFragment } from '../utils/adaptiveLine';
 import { declutterLabels, shouldShowLabel } from '../utils/labelDeclutter';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { autoFrameAllowed, markUserCamera } from '../utils/userCamera';
 import { dialogOpen, isPressable, isTextEntry } from '../utils/keyTargets';
 import { focusSplitViews, type SplitSceneApi } from './SplitViews';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -53,6 +54,8 @@ export interface CameraCommand {
   keepView?: boolean;
   /** top only: frame the whole scene (a fresh load) instead of keeping the current target and distance. */
   refit?: boolean;
+  /** The framing after a file load: skipped when the user moved the camera since this time (performance.now()). */
+  autoSince?: number;
   seq: number;
 }
 
@@ -1398,6 +1401,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     };
 
     const applyCameraCommand = (cmd: Omit<CameraCommand, 'seq'>) => {
+      if (cmd.autoSince !== undefined) {
+        if (!autoFrameAllowed(cmd.autoSince)) return;
+      } else markUserCamera();
       syncSceneScale();
       const center = new THREE.Vector3();
       const size = new THREE.Vector3();
@@ -1696,6 +1702,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       requestRender();
     });
     controls.addEventListener('start', () => {
+      markUserCamera();
       transition.active = false;
       transition.keepOrientation = false;
       pointLod.moving = true;
