@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildBcfZip, parseBcfZip, cameraBasis, toBcf, fromBcf, type BcfTopic } from '../../src/engine/bcf';
 import { parseXml } from '../../src/engine/xmlLite';
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8, unzipSync, zipSync } from 'fflate';
 
 const topic = (): BcfTopic => ({
   guid: '11111111-1111-4111-8111-111111111111',
@@ -94,5 +94,14 @@ describe('BCF', () => {
     const back = parseBcfZip(buildBcfZip([t], '2.1'))[0].viewpoints[0];
     expect(back.hidden?.map((c) => c.ifcGuid ?? c.authoringToolId)).toEqual(['3ABC', 'a.step|7']);
     expect(parseBcfZip(buildBcfZip([topic()], '2.1'))[0].viewpoints[0].hidden).toBeUndefined();
+  });
+});
+
+describe('BCF import limits', () => {
+  it('refuses a file that unpacks to far more than an issue list needs, before unpacking it', () => {
+    const big = new Uint8Array(40 * 1024 * 1024);
+    const zip = zipSync({ 'bcf.version': new Uint8Array(1), ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`t${i}/markup.bcf`, big])) });
+    expect(zip.length).toBeLessThan(1024 * 1024);
+    expect(() => parseBcfZip(zip)).toThrow(/too large/i);
   });
 });

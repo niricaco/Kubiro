@@ -284,9 +284,20 @@ function parseViewpoint(xml: string, guid: string, fallbackDist: number, snapsho
   };
 }
 
+/** The most a BCF file may unpack to: far above any real issue list with snapshots, far below what stops the app. */
+const MAX_UNPACKED_BYTES = 256 * 1024 * 1024;
+
+/** Unpacks a zip, or throws before unpacking when its contents would be larger than the limit. */
+function unzipLimited(data: Uint8Array): Record<string, Uint8Array> {
+  let total = 0;
+  unzipSync(data, { filter: (f) => ((total += f.originalSize), false) });
+  if (total > MAX_UNPACKED_BYTES) throw new Error('This BCF file is too large to open.');
+  return unzipSync(data);
+}
+
 /** Reads a .bcfzip (any 2.x / 3.0 layout). Viewpoints without a usable camera are skipped. */
 export function parseBcfZip(data: Uint8Array, fallbackDist = 10): BcfTopic[] {
-  const files = unzipSync(data);
+  const files = unzipLimited(data);
   const topics: BcfTopic[] = [];
   for (const path of Object.keys(files)) {
     if (!/(^|\/)markup\.bcf$/i.test(path)) continue;
