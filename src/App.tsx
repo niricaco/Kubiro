@@ -1,6 +1,8 @@
 import { readMeasureLabelSize, writeMeasureLabelSize } from './utils/measureLabelSetting';
 import { setModelFlat } from './utils/flatten';
 import { releaseGoneModels } from './utils/releaseModels';
+import { recalledClashStatus, rememberClashStatus } from './utils/clashStatusMemory';
+import { looksCutOff } from './utils/stepComplete';
 import { CategoryColorMap, loadCategoryColors, saveCategoryColors } from './utils/categoryColors';
 import { SearchPanel } from './components/SearchPanel';
 import { TreePanel } from './components/TreePanel';
@@ -129,30 +131,6 @@ function describeLoadFailure(err: unknown, fileName: string, e: { unreadableFile
   return raw.includes(fileName) ? text : `${fileName}: ${text}`;
 }
 
-// Clash statuses outlive a run and a reload: the same two elements of the same two files keep their status.
-const CLASH_STATUS_KEY = 'kubiro_clash_status';
-const clashKey = (c: ClashRecord) => [`${c.modelAName}#${c.elementAExpressID}`, `${c.modelBName}#${c.elementBExpressID}`].sort().join('~');
-function readClashStatuses(): Record<string, ClashStatus> {
-  try {
-    return JSON.parse(localStorage.getItem(CLASH_STATUS_KEY) || '{}') as Record<string, ClashStatus>;
-  } catch {
-    return {};
-  }
-}
-function rememberClashStatus(c: ClashRecord, status: ClashStatus) {
-  try {
-    const all = readClashStatuses();
-    if (status === 'open') delete all[clashKey(c)];
-    else all[clashKey(c)] = status;
-    const keys = Object.keys(all);
-    // the newest 5000 only: the list must not grow for ever
-    for (const k of keys.slice(0, Math.max(0, keys.length - 5000))) delete all[k];
-    localStorage.setItem(CLASH_STATUS_KEY, JSON.stringify(all));
-  } catch {
-    // not remembered
-  }
-}
-const recalledClashStatus = (c: ClashRecord): ClashStatus | undefined => readClashStatuses()[clashKey(c)];
 /** The browser cache is optional: a storage call that never answers must not keep the loading screen up. */
 const STORAGE_PATIENCE_MS = 12000;
 const withinPatience = <T,>(work: Promise<T>, fallback: T): Promise<T> =>
@@ -484,11 +462,13 @@ export default function App() {
       persistAction: 'none' | 'replace' | 'append' = 'none',
       /** Start-up loads pass the epoch they began in; a later user load makes them stale and they are dropped. */
       epoch?: number,
+      /** An open queued behind another one keeps the messages of the earlier one (which file failed) on the screen. */
+      keepErrors = false,
     ) => {
       if (epoch === undefined) loadEpochRef.current++;
       const gen = loadGenRef.current;
       setLoadCancelling(false);
-      setErrorMsg(null);
+      if (!keepErrors) setErrorMsg(null);
       // This call works with its own copy of the shared origin shift: a start-up load that the user's files replaced must not
       // write the sample project's shift into the workspace of the files that came after it (the models ended up far apart).
       let localShared: THREE.Vector3 | null = resetExisting ? null : sharedOffsetRef.current;
@@ -556,7 +536,7 @@ export default function App() {
             model = res.model;
             modelOffset = res.modelOffset;
             // a STEP/IFC file ends with END-ISO-10303-21; a download that stopped half way does not, and its parts look whole
-            if (!/END-ISO-10303-21/.test(new TextDecoder('latin1').decode(buf.subarray(Math.max(0, buf.length - 2048))))) {
+            if (looksCutOff(buf)) {
               loadNotes.push(t.error.ifcCutOff.replace('{name}', entry.fileName).replace('{n}', String(model.elements.size)));
             }
           } else if (lowerName.endsWith('.rvt')) {
@@ -789,7 +769,7 @@ export default function App() {
         }
       }
       // every file that failed is named, not only the last one
-      if (loadFailures.length > 0) setErrorMsg(loadFailures.join(' · '));
+      if (loadFailures.length > 0) setErrorMsg((prev) => [prev, ...loadFailures].filter(Boolean).join(' · '));
 
       if (persistAction === 'replace' && loadGenRef.current === gen && newlyLoaded.length > 0 && (epoch === undefined || epoch === loadEpochRef.current)) {
         // the old saved set is removed only now that the new files are in: a cancel or a failure keeps it
@@ -1244,21 +1224,29 @@ export default function App() {
   // Files handed over one after the other (the desktop app, quick opens) are loaded one after the other: the second one must
   // see the workspace the first one made, not the demo it is replacing (that dropped all but one file).
   const openQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const opensInFlightRef = useRef(0);
   const handleFilesSelected = useCallback(
     (fileList: FileList | File[] | null): Promise<void> => {
       if (!fileList || fileList.length === 0) return Promise.resolve();
       const files = Array.from(fileList);
-      const run = openQueueRef.current.then(() => openFilesNow(files));
+      // an open that waits for another one must not wipe that one's error (the user would never see which file failed)
+      const follows = opensInFlightRef.current > 0;
+      opensInFlightRef.current++;
+      const run = openQueueRef.current
+        .then(() => openFilesNow(files, follows))
+        .finally(() => {
+          opensInFlightRef.current--;
+        });
       openQueueRef.current = run.catch(() => undefined);
       return run;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
-  const openFilesNowRef = useRef<(f: File[]) => Promise<void>>(async () => undefined);
-  const openFilesNow = (files: File[]) => openFilesNowRef.current(files);
+  const openFilesNowRef = useRef<(f: File[], keepErrors?: boolean) => Promise<void>>(async () => undefined);
+  const openFilesNow = (files: File[], keepErrors = false) => openFilesNowRef.current(files, keepErrors);
   openFilesNowRef.current = useCallback(
-    async (filesArray: File[]) => {
+    async (filesArray: File[], keepErrors = false) => {
 
       const proprietaryExts = ['.nwd', '.nwc'];
       const hasProprietary = filesArray.some((f) => proprietaryExts.some((ext) => f.name.toLowerCase().endsWith(ext)));
@@ -1298,6 +1286,8 @@ export default function App() {
         supportedFiles.map((f) => ({ fileName: f.name, file: f })),
         replacingDemo,
         replacingDemo ? 'replace' : 'append',
+        undefined,
+        keepErrors,
       );
       const notOpened = filesArray.filter((f) => !supportedFiles.includes(f) && !proprietaryExts.some((x) => f.name.toLowerCase().endsWith(x)));
       const extra = [
