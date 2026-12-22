@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.86.10] - 2026-12-22
+
+### Fixed
+- The desktop start-up test on macOS could not start 3D drawing (the test machine has no graphics hardware, so no WebGL context was created). It now asks for software drawing there, as the Linux run does. Test setup only; the app is unchanged.
+
 ## [1.86.9] - 2026-12-22
 
 ### Fixed

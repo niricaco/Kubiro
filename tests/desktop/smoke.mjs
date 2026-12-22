@@ -15,7 +15,12 @@ const fail = (m) => {
 const log = [];
 const note = (kind, text) => log.push(`${new Date().toISOString().slice(11, 23)} ${kind} ${text}`);
 const app = await electron.launch({
-  args: [root, ...(process.platform === 'linux' ? ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader'] : [])],
+  args: [
+    root,
+    ...(process.platform === 'linux' ? ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader'] : []),
+    // The macOS runner has no GPU (Metal/Vulkan fail to start): draw in software, as the Linux run does
+    ...(process.platform === 'darwin' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : []),
+  ],
   cwd: root,
   timeout: 90_000,
 });
