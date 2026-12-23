@@ -11,6 +11,11 @@
   - `models.geometry(id, { maxTriangles })` gives the triangles of one element in viewer space, as a copy, for every format; null for elements without surfaces or above the limit.
   - `host.clash` (`results()`, `truncated()`, `onChange`) and the script command `kubiro.clashes` give the results of the viewer's last clash run, with element ids in the form `models.element` takes.
 
+## [1.88.1] - 2026-12-23
+
+### Fixed
+- Release and web deploy of 1.88.0 stopped before publishing: the new BCF schema test needs `xmllint`, which the GitHub runners do not have. The test workflows now install it (libxml2-utils) before the unit tests. Build setup only; the app is unchanged.
+
 ## [1.88.0] - 2026-12-23
 
 ### Added
