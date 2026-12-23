@@ -251,6 +251,8 @@ export const en = {
     recapture: 'Replace saved view with the current one',
     delete: 'Delete',
     imported: 'issue(s) imported',
+    deleted: 'Issue deleted.',
+    undoDelete: 'Undo',
     importFailed: 'This file is not a readable BCF file.',
     notFound: 'The selected object of this issue is not in the loaded models.',
     status: { Open: 'Open', 'In Progress': 'In progress', Resolved: 'Resolved', Closed: 'Closed' },

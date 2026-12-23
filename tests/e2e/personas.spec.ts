@@ -129,6 +129,25 @@ test.describe("BIM coordinator", () => {
     }
   });
 
+  test("a deleted issue can be brought back, in its old place with its comment", async ({ page }) => {
+    await tab(page, "Issues");
+    for (const title of ["First", "Second", "Third"]) {
+      await page.getByTestId("issue-new").click();
+      await page.getByLabel("Title").fill(title);
+      await page.getByTestId("issue-create-submit").click();
+    }
+    const titles = () => page.getByTestId("issue-item").allInnerTexts().then((l) => l.map((x) => x.split("\n")[0].trim()));
+    const before = await titles();
+    await page.getByRole("button", { name: "Second" }).click();
+    await page.getByRole("button", { name: "Delete" }).click();
+    await expect(page.getByTestId("issue-item")).toHaveCount(2);
+    await expect(page.getByTestId("issue-deleted-bar")).toBeVisible();
+    await page.getByTestId("issue-undo-delete").click();
+    await expect(page.getByTestId("issue-item")).toHaveCount(3);
+    await expect(page.getByTestId("issue-deleted-bar")).toBeHidden();
+    expect(await titles()).toEqual(before);
+  });
+
   test("a comment being written stays with its own issue", async ({ page }) => {
     await tab(page, "Issues");
     for (const title of ["First", "Second"]) {

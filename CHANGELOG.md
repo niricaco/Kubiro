@@ -6,6 +6,7 @@
 
 ### Added
 - A BCF file (`.bcfzip` / `.bcf`) given to Open Models, dropped on the window or opened with the app now imports its issues and shows the Issues tab, instead of being refused as an unknown format. Mixed with models, the models open as usual.
+- Deleting an issue shows a bar with Undo for ten seconds; the issue returns to its old place with its comments and views. Before, one wrong click lost it for good.
 
 ## [1.86.21] - 2026-12-23
 
