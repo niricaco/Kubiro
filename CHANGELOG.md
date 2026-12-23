@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.86.19] - 2026-12-23
+
+### Fixed
+- The command-line / assistant (MCP) tools `find_clashes` and `convert_models` silently replaced an existing file at the output path although they are marked as not destructive. They now refuse and say so, unless `overwrite: true` is passed.
+
 ## [1.86.18] - 2026-12-23
 
 ### Fixed

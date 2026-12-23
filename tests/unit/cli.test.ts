@@ -122,6 +122,34 @@ describe('MCP server', () => {
     expect(unknown.error.code).toBe(-32601);
   });
 
+  it('never replaces a file that exists unless told to (the tools are marked as not destructive)', async () => {
+    const fs = await import('node:fs');
+    const os = await import('node:os');
+    const dir = fs.mkdtempSync(`${os.tmpdir()}/kubiro-mcp-`);
+    try {
+      await call(30, 'open_models', { paths: [fx('storeys.ifc')] });
+      const out = `${dir}/out.stl`;
+      const first = (await call(31, 'convert_models', { out_path: out })) as { result: { isError: boolean } };
+      expect(first.result.isError, JSON.stringify(first)).toBe(false);
+      const marker = fs.readFileSync(out);
+      fs.writeFileSync(out, 'my own file');
+      const second = (await call(32, 'convert_models', { out_path: out })) as { result: { isError: boolean; content: { text: string }[] } };
+      expect(second.result.isError).toBe(true);
+      expect(second.result.content[0].text).toMatch(/already exists/);
+      expect(fs.readFileSync(out, 'utf8')).toBe('my own file');
+      const third = (await call(33, 'convert_models', { out_path: out, overwrite: true })) as { result: { isError: boolean } };
+      expect(third.result.isError).toBe(false);
+      expect(fs.readFileSync(out).byteLength).toBe(marker.byteLength);
+      const csv = `${dir}/c.csv`;
+      fs.writeFileSync(csv, 'keep');
+      const clash = (await call(34, 'find_clashes', { csv_path: csv })) as { result: { isError: boolean } };
+      expect(clash.result.isError).toBe(true);
+      expect(fs.readFileSync(csv, 'utf8')).toBe('keep');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('answers every tool call with a well-formed result, even with empty or wrong arguments (K-15)', async () => {
     await call(20, 'open_models', { paths: [fx('storeys.ifc')] });
     const list = (await handleMcpMessage({ jsonrpc: '2.0', id: 21, method: 'tools/list' }, tools, { version: 't' })) as {
