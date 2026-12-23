@@ -131,7 +131,7 @@ function viewpointXml(vp: BcfViewpointData, version: BcfVersion): string {
   const root = version === '3.0' ? `<VisualizationInfo Guid="${vp.guid}">` : `<VisualizationInfo Guid="${vp.guid}">`;
   return (
     `<?xml version="1.0" encoding="UTF-8"?>\n${root}` +
-    `<Components><Selection>${comps}</Selection>${hiddenXml ? `<Visibility DefaultVisibility="true"><Exceptions>${hiddenXml}</Exceptions></Visibility>` : '<Visibility DefaultVisibility="true"/>'}</Components>` +
+    `<Components>${comps ? `<Selection>${comps}</Selection>` : ''}${hiddenXml ? `<Visibility DefaultVisibility="true"><Exceptions>${hiddenXml}</Exceptions></Visibility>` : '<Visibility DefaultVisibility="true"/>'}</Components>` +
     `<PerspectiveCamera>${vec('CameraViewPoint', toBcf(vp.camera.position))}${vec('CameraDirection', dir)}${vec('CameraUpVector', up)}<FieldOfView>${num(vp.fov)}</FieldOfView>${version === '3.0' ? `<AspectRatio>${num(vp.aspect && Number.isFinite(vp.aspect) && vp.aspect > 0 ? vp.aspect : 16 / 9)}</AspectRatio>` : ''}</PerspectiveCamera>` +
     (clips ? `<ClippingPlanes>${clips}</ClippingPlanes>` : '') +
     `</VisualizationInfo>`
@@ -141,11 +141,13 @@ function viewpointXml(vp: BcfViewpointData, version: BcfVersion): string {
 function markupXml(t: BcfTopic, version: BcfVersion, files: Map<string, { vp: string; snap?: string }>): string {
   const e = escapeXml;
   const v3 = version === '3.0';
-  const topicAttrs = `Guid="${t.guid}" TopicType="Issue" TopicStatus="${e(t.status)}"`;
+  // required texts may not be empty in the schema (a topic read from a file can have none): a stand-in is written
+  const req = (v: string, standIn: string) => (v.trim() ? v : standIn);
+  const topicAttrs = `Guid="${t.guid}" TopicType="Issue" TopicStatus="${e(req(t.status, 'Open'))}"`;
   const comments = t.comments
     .map(
       (c) =>
-        `<Comment Guid="${c.guid}"><Date>${e(c.date)}</Date><Author>${e(c.author)}</Author><Comment>${e(c.text)}</Comment>` +
+        `<Comment Guid="${c.guid}"><Date>${e(c.date)}</Date><Author>${e(req(c.author, 'unknown'))}</Author><Comment>${e(req(c.text, '-'))}</Comment>` +
         (c.viewpointGuid ? `<Viewpoint Guid="${c.viewpointGuid}"/>` : '') +
         `</Comment>`
     )
@@ -158,11 +160,12 @@ function markupXml(t: BcfTopic, version: BcfVersion, files: Map<string, { vp: st
         : `<Viewpoints Guid="${v.guid}"><Viewpoint>${f.vp}</Viewpoint>${f.snap ? `<Snapshot>${f.snap}</Snapshot>` : ''}</Viewpoints>`;
     })
     .join('');
+  // the schemas allow no empty Priority / Description (BCF 3.0): a value that was never given is left out
   const head =
-    `<Title>${e(t.title)}</Title><Priority>${e(t.priority)}</Priority><CreationDate>${e(t.createdAt)}</CreationDate>` +
-    `<CreationAuthor>${e(t.author)}</CreationAuthor><ModifiedDate>${e(t.modifiedAt)}</ModifiedDate>` +
+    `<Title>${e(req(t.title, '(untitled)'))}</Title>${t.priority ? `<Priority>${e(t.priority)}</Priority>` : ''}<CreationDate>${e(t.createdAt)}</CreationDate>` +
+    `<CreationAuthor>${e(req(t.author, 'unknown'))}</CreationAuthor><ModifiedDate>${e(t.modifiedAt)}</ModifiedDate>` +
     (t.assignedTo ? `<AssignedTo>${e(t.assignedTo)}</AssignedTo>` : '') +
-    `<Description>${e(t.description)}</Description>`;
+    (t.description ? `<Description>${e(t.description)}</Description>` : '');
   const body = v3
     ? `<Topic ${topicAttrs}>${head}<Comments>${comments}</Comments><Viewpoints>${vps}</Viewpoints></Topic>`
     : `<Topic ${topicAttrs}>${head}</Topic>${comments}${vps}`;
@@ -195,8 +198,8 @@ export function buildBcfZip(topics: BcfTopic[], version: BcfVersion = '2.1'): Ui
   if (version === '3.0') {
     // BCF 3.0 lists the allowed values in extensions.xml
     const list = (tag: string, item: string, vals: string[]) => `<${tag}>${vals.map((v) => `<${item}>${escapeXml(v)}</${item}>`).join('')}</${tag}>`;
-    const statuses = [...new Set([...BCF_STATUSES, ...topics.map((t) => t.status)])];
-    const priorities = [...new Set([...BCF_PRIORITIES, ...topics.map((t) => t.priority)])];
+    const statuses = [...new Set([...BCF_STATUSES, ...topics.map((t) => t.status)])].filter(Boolean);
+    const priorities = [...new Set([...BCF_PRIORITIES, ...topics.map((t) => t.priority)])].filter(Boolean);
     files['extensions.xml'] = strToU8(
       `<?xml version="1.0" encoding="UTF-8"?>\n<Extensions>${list('TopicTypes', 'TopicType', ['Issue'])}${list('TopicStatuses', 'TopicStatus', statuses)}${list('Priorities', 'Priority', priorities)}</Extensions>`
     );

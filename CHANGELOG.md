@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.87.1] - 2026-12-23
+
+### Fixed
+- BCF files written by Kubiro are now valid against the official buildingSMART schemas (2.1 and 3.0), checked with `xmllint` in a new unit test. Found and fixed: an empty `<Selection/>` when nothing was selected (both versions), an empty `<Description/>` or `<Priority/>` and an empty priority in the BCF 3.0 extensions list, and, for topics read from other programs that had none, an empty title, status, author or comment text (a stand-in is written: "(untitled)", "Open", "unknown", "-"). Other programs that validate strictly no longer reject the file.
+- Element ids of mesh files (STEP, OBJ, STL ...) were random at every opening; they are now numbered in file order (`mesh_<n>`), so the same file gives the same ids. Modules (`guid`) and anything that names elements get a stable id for the same file.
+
 ## [1.87.0] - 2026-12-23
 
 ### Added
