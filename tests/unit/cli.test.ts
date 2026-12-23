@@ -145,6 +145,24 @@ describe('MCP server', () => {
       const clash = (await call(34, 'find_clashes', { csv_path: csv })) as { result: { isError: boolean } };
       expect(clash.result.isError).toBe(true);
       expect(fs.readFileSync(csv, 'utf8')).toBe('keep');
+      // overwrite: true is honoured for the clash CSV too
+      const replaced = (await call(35, 'find_clashes', { csv_path: csv, overwrite: true })) as { result: { isError: boolean } };
+      expect(replaced.result.isError, JSON.stringify(replaced)).toBe(false);
+      expect(fs.readFileSync(csv, 'utf8')).not.toBe('keep');
+      // a refused BCF leaves no new CSV behind
+      const bcf = `${dir}/c.bcfzip`;
+      fs.writeFileSync(bcf, 'mine');
+      const fresh = `${dir}/new.csv`;
+      const refused = (await call(36, 'find_clashes', { csv_path: fresh, bcf_path: bcf })) as { result: { isError: boolean } };
+      expect(refused.result.isError).toBe(true);
+      expect(fs.existsSync(fresh)).toBe(false);
+      expect(fs.readFileSync(bcf, 'utf8')).toBe('mine');
+      // the quantities tool offers the same switch
+      const list = (await handleMcpMessage({ jsonrpc: '2.0', id: 37, method: 'tools/list' }, tools, { version: 't' })) as {
+        result: { tools: { name: string; inputSchema: { properties: Record<string, unknown> } }[] };
+      };
+      for (const name of ['quantities', 'find_clashes', 'convert_models'])
+        expect(list.result.tools.find((x) => x.name === name)!.inputSchema.properties, name).toHaveProperty('overwrite');
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

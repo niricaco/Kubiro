@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.86.20] - 2026-12-23
+
+### Fixed
+- MCP `find_clashes`: `overwrite: true` now also replaces an existing clash CSV (1.86.19 refused it even when asked), and both output paths are checked before anything is written, so a refused BCF file no longer leaves a new CSV behind. The `quantities` tool lists the `overwrite` switch in its description too, so an assistant can find it.
+
 ## [1.86.19] - 2026-12-23
 
 ### Fixed

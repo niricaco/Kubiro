@@ -155,6 +155,7 @@ export function createKubiroTools(state: { models: LoadedIfcModel[]; files: stri
           totals_by: { type: 'string', enum: ['category', 'level'], description: 'Grouping of the totals (default category)' },
           limit: { type: 'number', description: 'Max element rows returned (default 50; totals always cover all)' },
           csv_path: { type: 'string', description: 'Optional: absolute path of a .csv file to write with all rows' },
+          overwrite: { type: 'boolean', description: 'Replace the CSV file when it already exists (default: refuse)' },
         },
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
@@ -190,6 +191,9 @@ export function createKubiroTools(state: { models: LoadedIfcModel[]; files: stri
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       run: async (a) => {
         const models = need();
+        // both output paths are checked before anything is written: a refused BCF must not leave a new CSV behind
+        const csv = outPath(a.csv_path, ['.csv'], a.overwrite);
+        const bcf = outPath(a.bcf_path, ['.bcfzip', '.bcf'], a.overwrite);
         const rulesPath = str(a.rules_path);
         const r = await runClash(models, {
           toleranceMm: nonNeg(a.tolerance_mm, 0),
@@ -197,9 +201,7 @@ export function createKubiroTools(state: { models: LoadedIfcModel[]; files: stri
           rules: rulesPath ? fs.readFileSync(rulesPath, 'utf8') : undefined,
           withinModel: a.within_model === true,
         });
-        const csv = outPath(a.csv_path, ['.csv']);
         if (csv) fs.writeFileSync(csv, clashCsv(r.clashes, lang));
-        const bcf = outPath(a.bcf_path, ['.bcfzip', '.bcf'], a.overwrite);
         if (bcf) fs.writeFileSync(bcf, clashBcf(models, r.clashes, '2.1', 'Kubiro MCP', lang));
         const byPair = new Map<string, number>();
         for (const c of r.clashes) {
