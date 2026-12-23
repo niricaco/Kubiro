@@ -6,6 +6,7 @@ import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { ThreeMFLoader } from 'three/addons/loaders/3MFLoader.js';
 import { ColladaLoader } from 'three/addons/loaders/ColladaLoader.js';
 import {
+  ElementMesh,
   IfcElementRecord,
   IfcPropertyItem,
   LoadedIfcModel,
@@ -18,7 +19,6 @@ import { en } from '../i18n/en';
 import { hu } from '../i18n/hu';
 import { buildBatchesForPlacements, PendingPlacement } from './ifcParser';
 
-const _clashDummyMaterial = new THREE.MeshBasicMaterial();
 
 // Average colour (linear) of a texture, cached per texture. Null if unreadable.
 const _texAvgCache = new Map<string, THREE.Color | null>();
@@ -520,18 +520,7 @@ export async function parseMeshFile(
     const elemName = m.name || `${sourceExt.toUpperCase()} Mesh #${expressID}`;
     const globalId = `mesh_${Math.random().toString(36).slice(2, 10)}`;
 
-    const clashMesh = new THREE.Mesh(cleanGeom, _clashDummyMaterial);
-    clashMesh.matrixAutoUpdate = false;
-    clashMesh.matrix.copy(finalMatrix);
-    clashMesh.matrixWorld.copy(finalMatrix);
-    clashMesh.userData = {
-      modelId,
-      expressID,
-      ifcType: typeName,
-      name: elemName,
-      globalId,
-      storeyName,
-    };
+    const clashMesh: ElementMesh = { geometry: cleanGeom, matrixWorld: finalMatrix };
 
     const props: IfcPropertyItem[] = [
       { name: lang === 'hu' ? 'Fájlnév' : 'File Name', value: fileName },
@@ -578,6 +567,7 @@ export async function parseMeshFile(
       a,
       hasColor: hasMatColor,
       isTransparent,
+      mesh: clashMesh,
     };
 
     if (isTransparent) {

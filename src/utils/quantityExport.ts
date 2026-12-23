@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { IfcElementRecord, LoadedIfcModel } from '../types/bim';
+import type { ElementMesh, IfcElementRecord, LoadedIfcModel } from '../types/bim';
 
 export interface QuantityRow {
   file: string;
@@ -24,7 +24,7 @@ const _ab = new THREE.Vector3();
 const _ac = new THREE.Vector3();
 
 /** Surface area and volume (m², m³) from the element's meshes. Volume is exact only for closed meshes. */
-export function meshQuantities(meshes: THREE.Mesh[]): { area: number; volume: number } | null {
+export function meshQuantities(meshes: ElementMesh[]): { area: number; volume: number } | null {
   let area = 0;
   let vol = 0;
   let any = false;

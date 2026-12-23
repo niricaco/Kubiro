@@ -2,6 +2,7 @@ import { northFromRatios, northFromRotation } from '../utils/north';
 import * as THREE from 'three';
 import * as WebIFC from 'web-ifc';
 import {
+  ElementMesh,
   GeoReference,
   IfcElementRecord,
   IfcPropertyItem,
@@ -15,12 +16,12 @@ import { en } from '../i18n/en';
 import { hu } from '../i18n/hu';
 import { Language } from '../i18n/LanguageContext';
 import { yieldNow } from '../utils/yieldNow';
+import { BatchGeometryView } from './batchGeometry';
 import { createStepIndexer, type StepIndex } from './stepText';
 import { readElementHeader, readPropertySetsFromText } from './ifcText';
 
 let ifcApiInstance: WebIFC.IfcAPI | null = null;
 let initPromise: Promise<WebIFC.IfcAPI> | null = null;
-const _clashDummyMaterial = new THREE.MeshBasicMaterial();
 
 export interface ParseProgressInfo {
   percent: number;
@@ -376,6 +377,8 @@ export interface PendingPlacement {
   a: number;
   hasColor: boolean;
   isTransparent: boolean;
+  /** The element piece this placement draws: once the batch holds the shape, the piece reads it from there. */
+  mesh?: ElementMesh;
 }
 
 interface PendingRawElement {
@@ -463,9 +466,11 @@ export async function buildBatchesForPlacements(
     batch.userData = { modelId, isTransparent };
 
     const geomIdMap = new Map<THREE.BufferGeometry, number>();
+    const views = new Map<THREE.BufferGeometry, BatchGeometryView>();
     for (const geom of uniqueGeoms.keys()) {
       const batchGeomId = batch.addGeometry(geom);
       geomIdMap.set(geom, batchGeomId);
+      views.set(geom, new BatchGeometryView(batch, batchGeomId));
     }
 
     const instanceToExpressId = new Map<number, number>();
@@ -478,6 +483,7 @@ export async function buildBatchesForPlacements(
       color.setRGB(p.r, p.g, p.b);
       batch.setColorAt(instanceId, color);
       instanceToExpressId.set(instanceId, p.expressID);
+      if (p.mesh) p.mesh.geometry = views.get(p.geometry)!;
 
       const rec = elements.get(p.expressID);
       if (rec) {
@@ -922,7 +928,7 @@ export async function parseIfcFile(
     }
 
     const fallbackColor = new THREE.Color(getIfcCategoryMeta(ifcType).defaultHex);
-    const elementMeshes: THREE.Mesh[] = [];
+    const elementMeshes: ElementMesh[] = [];
 
     for (const placement of item.placements) {
       if (!placement.hasColor) {
@@ -937,10 +943,9 @@ export async function parseIfcFile(
       if (placement.isTransparent) transparentPlacements.push(placement);
       else opaquePlacements.push(placement);
 
-      const mesh = new THREE.Mesh(placement.geometry, _clashDummyMaterial);
-      mesh.matrixAutoUpdate = false;
-      mesh.matrix.copy(placement.matrix);
-      mesh.matrixWorld.copy(placement.matrix);
+      // the placement's own matrix is the piece's place in the world (the origin shift below moves both at once)
+      const mesh: ElementMesh = { geometry: placement.geometry, matrixWorld: placement.matrix };
+      placement.mesh = mesh;
       elementMeshes.push(mesh);
     }
 
@@ -1016,8 +1021,6 @@ export async function parseIfcFile(
   for (const record of elements.values()) {
     record.worldBox.makeEmpty();
     for (const mesh of record.meshes) {
-      applyOffsetToMatrix(mesh.matrix);
-      mesh.matrixWorld.copy(mesh.matrix);
       if (mesh.geometry.boundingBox) {
         _tempBox.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
         record.worldBox.union(_tempBox);

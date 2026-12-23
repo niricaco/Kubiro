@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { LoadedIfcModel } from '../types/bim';
+import type { ElementGeometry, LoadedIfcModel } from '../types/bim';
 
 type Releasable = Pick<LoadedIfcModel, 'group' | 'batches' | 'elements'>;
 
@@ -25,7 +25,7 @@ export function releaseModelGpu(model: Releasable): void {
     if (Array.isArray(b.mesh.material)) b.mesh.material.forEach((m) => m.dispose());
     else b.mesh.material.dispose();
   }
-  const disposedGeoms = new Set<THREE.BufferGeometry>();
+  const disposedGeoms = new Set<ElementGeometry>();
   for (const el of model.elements.values()) {
     for (const mesh of el.meshes) {
       if (!disposedGeoms.has(mesh.geometry)) {

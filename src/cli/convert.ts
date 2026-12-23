@@ -6,6 +6,7 @@ import { OBJExporter } from 'three/addons/exporters/OBJExporter.js';
 import { STLExporter } from 'three/addons/exporters/STLExporter.js';
 import { PLYExporter } from 'three/addons/exporters/PLYExporter.js';
 import type { LoadedIfcModel } from '../types/bim';
+import { toBufferGeometry } from '../engine/batchGeometry';
 
 export const CONVERT_TARGETS = ['glb', 'gltf', 'obj', 'stl', 'ply'] as const;
 export type ConvertTarget = (typeof CONVERT_TARGETS)[number];
@@ -40,8 +41,8 @@ export function buildExportScene(models: LoadedIfcModel[]): { scene: THREE.Scene
       node.name = el.name || `${el.ifcType} ${el.expressID}`;
       node.userData = { id: el.expressID, category: el.ifcType, ...(el.globalId ? { globalId: el.globalId } : {}), ...(el.storeyName ? { level: el.storeyName } : {}) };
       el.meshes.forEach((src, i) => {
-        src.updateWorldMatrix(true, false);
-        const geom = src.geometry.clone();
+        (src as Partial<THREE.Object3D>).updateWorldMatrix?.(true, false);
+        const geom = toBufferGeometry(src.geometry);
         geom.applyMatrix4(new THREE.Matrix4().multiplyMatrices(unshift, src.matrixWorld));
         const hex = el.renderInstances[i]?.baseColorHex ?? el.renderInstances[0]?.baseColorHex ?? 0x9ca3af;
         node.add(new THREE.Mesh(geom, materialFor(hex)));

@@ -28,6 +28,7 @@ import {
   ActiveTool,
   CameraPreset,
   ClashRecord,
+  ElementGeometry,
   IfcElementRecord,
   LoadedIfcModel,
   MeasurementRecord,
@@ -526,12 +527,12 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     walkYaw: number;
     walkPitch: number;
     edgeMat: THREE.LineBasicMaterial;
-    edgeGeomCache: WeakMap<THREE.BufferGeometry, Float32Array>;
+    edgeGeomCache: WeakMap<ElementGeometry, Float32Array>;
     /** Edges only where they help: per-part size on every edge, hidden by the GPU when the part is tiny on screen. */
     edgeLod: EdgeLodUniforms;
     /** "edges only" display mode shows every edge (surfaces are hidden there, so nothing else shows the part). */
     edgeLodOff: boolean;
-    thicknessCache: WeakMap<THREE.BufferGeometry, number>;
+    thicknessCache: WeakMap<ElementGeometry, number>;
     requestRender: () => void;
     renderNow: () => void;
     applyCameraCommand: (cmd: Omit<CameraCommand, 'seq'>) => void;
@@ -3735,7 +3736,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         clippingPlanes: ref.activeClipPlanes,
       });
       for (const m of selectedRecord.meshes) {
-        const edges = new THREE.EdgesGeometry(m.geometry, 24);
+        const edges = new THREE.EdgesGeometry(m.geometry as THREE.BufferGeometry, 24);
         const line = new THREE.LineSegments(edges, selMat.clone());
         line.matrixAutoUpdate = false;
         line.matrix.copy(m.matrixWorld);
@@ -3958,7 +3959,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
 
             let localEdges = ref.edgeGeomCache.get(m.geometry);
             if (!localEdges) {
-              const eg = new THREE.EdgesGeometry(m.geometry, 18);
+              const eg = new THREE.EdgesGeometry(m.geometry as THREE.BufferGeometry, 18);
               const ePos = eg.getAttribute('position') as THREE.BufferAttribute;
               localEdges = new Float32Array(ePos.array);
               ref.edgeGeomCache.set(m.geometry, localEdges);

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SweepAndPrune } from '../utils/broadPhase';
 import { ClashGroupConfig, compileGroupRules, groupIdsOf, groupLabel, shouldTestPairCompiled } from '../utils/clashGroups';
-import { ClashRecord, IfcElementRecord, LoadedIfcModel } from '../types/bim';
+import { ClashRecord, ElementMesh, IfcElementRecord, LoadedIfcModel } from '../types/bim';
 import { yieldNow } from '../utils/yieldNow';
 
 export type ClashTargetFilter =
@@ -126,7 +126,7 @@ interface WorldTri {
 }
 
 function extractTrianglesInBox(
-  meshes: THREE.Mesh[],
+  meshes: ElementMesh[],
   clipBox: THREE.Box3,
   maxTriangles = 6000
 ): WorldTri[] {
@@ -217,7 +217,7 @@ const _tv1 = new THREE.Vector3();
 const _tv2 = new THREE.Vector3();
 
 /** Ray parity: is the point inside the closed surface made of these meshes? (skipped for very dense meshes) */
-function pointInsideMeshes(point: THREE.Vector3, meshes: THREE.Mesh[]): boolean {
+function pointInsideMeshes(point: THREE.Vector3, meshes: ElementMesh[]): boolean {
   _ray.set(point, _rayDir);
   let hits = 0;
   for (const mesh of meshes) {
@@ -237,7 +237,7 @@ function pointInsideMeshes(point: THREE.Vector3, meshes: THREE.Mesh[]): boolean 
 }
 
 /** Does a vertex of `inner` lie inside the solid made of `outer`? A few vertices are sampled. */
-function anySampleInside(inner: THREE.Mesh[], outer: THREE.Mesh[]): boolean {
+function anySampleInside(inner: ElementMesh[], outer: ElementMesh[]): boolean {
   const p = new THREE.Vector3();
   for (const mesh of inner) {
     const pos = mesh.geometry.getAttribute('position');
@@ -255,7 +255,7 @@ function anySampleInside(inner: THREE.Mesh[], outer: THREE.Mesh[]): boolean {
  * only one face of the other element is crossed (a pipe or beam that ends inside a wall); the vertices inside give
  * the real depth. Vertices on the other's box surface (flush contacts) are left out; at most `max` are tested.
  */
-function growByInsideVertices(tris: WorldTri[], outer: THREE.Mesh[], outerBox: THREE.Box3, region: THREE.Box3, max = 24): void {
+function growByInsideVertices(tris: WorldTri[], outer: ElementMesh[], outerBox: THREE.Box3, region: THREE.Box3, max = 24): void {
   const inner = outerBox.clone().expandByScalar(-0.001);
   if (inner.isEmpty()) return;
   const seen = new Set<string>();
@@ -308,7 +308,7 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
       // Refresh worldBox to reflect any transform
       el.worldBox.makeEmpty();
       for (const m of el.meshes) {
-        m.updateWorldMatrix(true, false);
+        (m as Partial<THREE.Object3D>).updateWorldMatrix?.(true, false);
         if (m.geometry.boundingBox) {
           el.worldBox.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld));
         }
