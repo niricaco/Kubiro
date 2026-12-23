@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.88.0] - 2026-12-23
+
+### Added
+- FreeCAD documents (`.FCStd`) open like every other format: selection, properties, layers, measuring, section planes, clash detection, BCF, and the command line / assistant tools. Each object that FreeCAD shows becomes one element, named by its label, listed under its kind (`Pad`, `Wall` for Arch objects ...) and the group it sits in; hidden objects, sketches without a shape and the features inside a PartDesign Body (the Body draws its Tip) are left out. Read with Open CASCADE (the reader that already opens STEP and BREP); nothing new is added to the app. Not read: colours and materials, `App::Link` instances, and objects whose shape FreeCAD does not store.
+
 ## [1.87.1] - 2026-12-23
 
 ### Fixed

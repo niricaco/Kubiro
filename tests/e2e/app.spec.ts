@@ -962,6 +962,7 @@ for (const fixture of [
   "two-boxes.dae",
   "two-boxes.3mf",
   "box.step",
+  "two-parts.FCStd",
   "box.ply",
   "box.wrl",
   "plan.svg",

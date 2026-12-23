@@ -6,7 +6,7 @@ const path = require('path');
 // PDF is left out on purpose: Kubiro should not become the default PDF reader.
 const OPEN_EXTENSIONS = [
   'ifc', 'gltf', 'glb', 'obj', 'stl', 'fbx', '3mf', 'dae', 'ply', '3ds', 'wrl', 'vrml', 'svg',
-  'las', 'laz', 'xyz', 'pts', 'pcd', 'skp', 'stp', 'step', 'igs', 'iges', 'brep', 'brp', 'dwg', 'dxf', 'rvt',
+  'las', 'laz', 'xyz', 'pts', 'pcd', 'skp', 'stp', 'step', 'igs', 'iges', 'brep', 'brp', 'fcstd', 'dwg', 'dxf', 'rvt',
 ];
 
 /** Paths of existing, supported files among the command-line arguments (options and the app path are skipped). */

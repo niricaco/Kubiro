@@ -6,7 +6,7 @@ import { unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { buildBcfZip, type BcfTopic, type BcfVersion } from '../../src/engine/bcf';
 
-// The BCF files Kubiro writes are checked against the official buildingSMART schemas (tests/fixtures/bcf-schemas) with xmllint.
+// The BCF files Kubiro writes are checked against the official buildingSMART schemas (tests/bcf-schemas) with xmllint.
 const hasXmllint = spawnSync('xmllint', ['--version']).status === 0;
 if (!hasXmllint && process.env.CI) throw new Error('xmllint is needed for the BCF schema check (apt install libxml2-utils)');
 
@@ -48,7 +48,7 @@ const cases: [string, BcfTopic[]][] = [
   ]],
 ];
 
-const schemaOf = (version: BcfVersion, name: string) => path.resolve('tests/fixtures/bcf-schemas', version, name);
+const schemaOf = (version: BcfVersion, name: string) => path.resolve('tests/bcf-schemas', version, name);
 
 function check(version: BcfVersion, topics: BcfTopic[]): string[] {
   const dir = mkdtempSync(path.join(tmpdir(), 'bcfschema-'));

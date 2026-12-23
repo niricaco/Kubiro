@@ -11,6 +11,7 @@ import { parseCadFile } from '../engine/cadParser';
 import { convertCad, type CadWorkerResponse } from '../engine/cadWorker';
 import { parsePointCloudFile, plyHasFaces } from '../engine/pointCloudParser';
 import { cadSolidsToObject } from '../engine/occtConverter';
+import { fcstdToObject } from '../engine/fcstdParser';
 import { skpToGlb } from '../engine/skpConverter';
 import { convertRvt } from '../engine/rvtWorker';
 import type { Language } from '../i18n/LanguageContext';
@@ -20,7 +21,7 @@ import { assetPath } from './runtime';
 export const CLI_EXTENSIONS = [
   'ifc', 'rvt',
   'gltf', 'glb', 'obj', 'stl', 'fbx', '3mf', 'dae', 'ply', '3ds', 'wrl', 'vrml', 'svg',
-  'skp', 'stp', 'step', 'igs', 'iges', 'brep', 'brp',
+  'skp', 'stp', 'step', 'igs', 'iges', 'brep', 'brp', 'fcstd',
   'dwg', 'dxf',
   'las', 'laz', 'xyz', 'pts', 'pcd',
 ];
@@ -106,8 +107,8 @@ export async function loadModelFile(
   } else if (ext === 'dwg' || ext === 'dxf') {
     const prebuilt = await cadPrebuilt(buf, ext === 'dxf');
     res = await parseCadFile(buf, fileName, i, ctx.sharedOffset, true, lang, undefined, { prebuilt });
-  } else if (/^(stp|step|igs|iges|brep|brp)$/.test(ext)) {
-    const solids = await cadSolidsToObject(buf, ext);
+  } else if (/^(stp|step|igs|iges|brep|brp|fcstd)$/.test(ext)) {
+    const solids = ext === 'fcstd' ? await fcstdToObject(buf) : await cadSolidsToObject(buf, ext);
     res = await parseMeshFile(new Uint8Array(0), fileName, i, ctx.sharedOffset, true, lang, { object: solids });
     res.model.fileSize = buf.byteLength;
   } else if (ext === 'skp') {
