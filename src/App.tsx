@@ -121,6 +121,7 @@ interface LoadingProgressState {
 }
 
 const waitForPaint = yieldForPaint;
+const BCF_NAME_RE = /\.bcf(zip)?$/i;
 
 /** A message a person can act on, with the file name: engine errors ("reading 'arguments'", "not valid JSON") say nothing to them. */
 function describeLoadFailure(err: unknown, fileName: string, e: { unreadableFile: string; needsNetwork: string; parseFailed: string }): string {
@@ -1249,12 +1250,23 @@ export default function App() {
     [],
   );
   const openFilesNowRef = useRef<(f: File[], keepErrors?: boolean) => Promise<void>>(async () => undefined);
+  const importIssuesRef = useRef<(f: File) => Promise<void>>(async () => undefined);
   const openFilesNow = (files: File[], keepErrors = false) => openFilesNowRef.current(files, keepErrors);
   openFilesNowRef.current = useCallback(
     async (filesArray: File[], keepErrors = false) => {
 
       const proprietaryExts = ['.nwd', '.nwc'];
       const hasProprietary = filesArray.some((f) => proprietaryExts.some((ext) => f.name.toLowerCase().endsWith(ext)));
+
+      // issue files (BCF) dropped or chosen with the models go to the Issues tab instead of being refused
+      const bcfFiles = filesArray.filter((f) => BCF_NAME_RE.test(f.name));
+      if (bcfFiles.length > 0) {
+        for (const f of bcfFiles) await importIssuesRef.current(f);
+        setActiveTab('issues');
+        setInspectorOpen(true);
+        filesArray = filesArray.filter((f) => !bcfFiles.includes(f));
+        if (filesArray.length === 0) return;
+      }
 
       const supportedFiles = filesArray.filter((f) => OPENABLE_NAME_RE.test(f.name));
 
@@ -1979,6 +1991,8 @@ export default function App() {
       setErrorMsg(t.issues.importFailed);
     }
   };
+
+  importIssuesRef.current = importIssues;
 
   // Shared view link (#v=...): camera, section and visibility travel in the URL, the files stay on each computer.
   const pendingSharedViewRef = useRef<SharedView | null>(

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.86.22] - 2026-12-23
+
+### Added
+- A BCF file (`.bcfzip` / `.bcf`) given to Open Models, dropped on the window or opened with the app now imports its issues and shows the Issues tab, instead of being refused as an unknown format. Mixed with models, the models open as usual.
+
 ## [1.86.21] - 2026-12-23
 
 ### Fixed
