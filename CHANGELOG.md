@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.86.15] - 2026-12-23
+
+### Fixed
+- A model far from the origin (georeferenced coordinates) with one invalid point: the corner of the left-out triangle was moved to 0,0,0, so the model's bounds stretched to the origin and the view framed a box hundreds of kilometres wide around a dot. The left-out corner now sits on one of the model's own points (1.86.14 only).
+
 ## [1.86.14] - 2026-12-23
 
 Found in a review of the whole viewer (odd files and odd saved data).
