@@ -37,7 +37,17 @@ type StoredColors = Record<string, CategoryColorMap>; // keyed by model file nam
 function readAll(): StoredColors {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as StoredColors) : {};
+    const v = raw ? (JSON.parse(raw) as unknown) : null;
+    // valid JSON of another shape ("null", a list, a number) must not stop the app from starting
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+    const out: StoredColors = Object.create(null);
+    for (const [file, map] of Object.entries(v)) {
+      if (!map || typeof map !== 'object' || Array.isArray(map)) continue;
+      const colors: CategoryColorMap = {};
+      for (const [type, hex] of Object.entries(map)) if (typeof hex === 'string') colors[type] = hex;
+      out[file] = colors;
+    }
+    return out;
   } catch {
     return {};
   }

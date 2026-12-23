@@ -112,3 +112,36 @@ describe('BCF import limits', () => {
     expect(() => parseBcfZip(zip)).toThrow(/too large/i);
   });
 });
+
+describe('files that are odd but readable', () => {
+  it('a numeric character reference outside Unicode becomes a replacement character, not an error', () => {
+    const n = parseXml('<a x="&#99999999;">&#x110000;&#1;&#65;</a>');
+    expect(n.attrs.x).toBe('\uFFFD');
+    expect(n.text).toBe('\uFFFD\uFFFDA');
+  });
+
+  it('GUIDs read from a file cannot break the XML or the zip paths of what is exported again', () => {
+    const t = topic();
+    t.guid = 'g"><x/../y';
+    t.comments[0].guid = '<c>';
+    t.viewpoints[0].guid = '..';
+    t.comments[0].viewpointGuid = '..';
+    const zip = buildBcfZip([t]);
+    // what Kubiro itself wrote before the fix could contain such values: write them out as a foreign tool might have
+    const back = parseBcfZip(zip);
+    for (const b of back) {
+      expect(b.guid).toMatch(/^[A-Za-z0-9_${}.-]+$/);
+      for (const c of b.comments) expect(c.guid).toMatch(/^[A-Za-z0-9_${}.-]+$/);
+      for (const v of b.viewpoints) expect(v.guid).toMatch(/^[A-Za-z0-9_${}.-]+$/);
+    }
+    const again = unzipSync(buildBcfZip(back));
+    expect(Object.keys(again).every((k) => !k.includes('..') && !k.includes('"') && !k.includes('<'))).toBe(true);
+  });
+
+  it('keeps ordinary UUIDs as they are', () => {
+    const back = parseBcfZip(buildBcfZip([topic()]));
+    expect(back[0].guid).toBe('11111111-1111-4111-8111-111111111111');
+    expect(back[0].viewpoints[0].guid).toBe('33333333-3333-4333-8333-333333333333');
+    expect(back[0].comments[0].viewpointGuid).toBe('33333333-3333-4333-8333-333333333333');
+  });
+});

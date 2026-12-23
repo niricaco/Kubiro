@@ -304,6 +304,39 @@ test.describe("everything it was not made for", () => {
     await sampleReady(page);
   });
 
+  test("saved data that is valid JSON of the wrong shape does not stop the start", async ({ page }) => {
+    await page.goto("/");
+    await sampleReady(page);
+    for (const value of ["null", "[]", "123", '{"a":null}', "[null,{},5]"]) {
+      await page.evaluate((v) => {
+        for (const k of ["kubiro_category_colors", "kubiro_bcf_issues_v1", "kubiro_clash_rules", "kubiro_drive_meta", "kubiro_annotations", "kubiro_pdf_scales", "kubiro_share_message", "kubiro_clash_status", "kubiro_measure_labels", "kubiro_markup_flags"]) localStorage.setItem(k, v);
+      }, value);
+      await page.reload();
+      await expect(page.getByTestId("header-actions"), value).toBeVisible({ timeout: 40_000 });
+      await sampleReady(page);
+      await expect(page.getByTestId("error-retry"), value).toHaveCount(0);
+    }
+  });
+
+  test("a model or a scan with invalid coordinates opens with a finite view", async ({ page }) => {
+    await page.goto("/");
+    await sampleReady(page);
+    const pcdRows = Array.from({ length: 120 }, (_, i) => `${i % 10} ${Math.floor(i / 10)} ${i % 3}`);
+    const files = [
+      file("nan.obj", Buffer.from("v 0 0 0\nv 1 0 0\nv 0 1 0\nv nan 1 1\nf 1 2 3\nf 1 2 4\n")),
+      file("nan.pcd", Buffer.from(`# .PCD v0.7\nVERSION 0.7\nFIELDS x y z\nSIZE 4 4 4\nTYPE F F F\nCOUNT 1 1 1\nWIDTH 122\nHEIGHT 1\nVIEWPOINT 0 0 0 1 0 0 0\nPOINTS 122\nDATA ascii\n${[...pcdRows, "nan nan nan", "nan nan nan"].join("\n")}\n`)),
+    ];
+    for (const f of files) {
+      await page.setInputFiles(fileInput, [f]);
+      await expect(names(page).filter({ hasText: f.name })).toBeVisible({ timeout: 40_000 });
+      await page.waitForTimeout(1500);
+      const cam = await page.locator("main canvas").first().evaluate((c) => [c.dataset.camPos, c.dataset.camDist].join(","));
+      expect(cam, f.name).not.toMatch(/NaN|Infinity/);
+      // the notice tells that points were left out
+      await expect(page.getByText(/invalid coordinates|érvénytelen koordinátájú/).first(), f.name).toBeVisible();
+    }
+  });
+
   test("broken links open the app, not an error screen", async ({ page }) => {
     for (const q of ["?open=notaurl", "?open=javascript:alert(1)", "?open=%E0%A4%A&lang=%00", "#v=garbage"]) {
       await page.goto("about:blank");

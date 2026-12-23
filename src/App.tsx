@@ -636,6 +636,7 @@ export default function App() {
               { object: solids },
             );
             model = res.model;
+            if (res.notice) setInfoMsg(res.notice);
             model.fileSize = buf.byteLength; // the converter got an empty buffer
             model.rawBuffer = buf.byteLength <= 64 * 1024 * 1024 ? buf : undefined;
             modelOffset = res.modelOffset;
@@ -707,6 +708,7 @@ export default function App() {
               },
             );
             model = res.model;
+            if (res.notice) setInfoMsg(res.notice);
             model.fileSize = buf.byteLength;
             model.rawBuffer = buf.byteLength <= 64 * 1024 * 1024 ? buf : undefined;
             modelOffset = res.modelOffset;
@@ -727,6 +729,7 @@ export default function App() {
             );
             model = res.model;
             modelOffset = res.modelOffset;
+            if (res.notice) setInfoMsg(res.notice);
           }
 
           const storageId =

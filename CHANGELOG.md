@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## [1.86.14] - 2026-12-23
+
+Found in a review of the whole viewer (odd files and odd saved data).
+
+### Fixed
+- A model or scan with a point that has no valid coordinates (NaN or infinite, as depth scanners write for a failed measurement) turned the camera into NaN: the view stayed blank until the page was reloaded. Such points and triangles are now left out (point clouds, OBJ, STL, PLY, 3MF and the other mesh formats, STEP included) and a notice tells how many.
+- A BCF file with a character reference outside Unicode (for example `&#99999999;`) stopped the whole import with a raw error; it now reads as a replacement character.
+- GUIDs read from a BCF file are checked: one with quotes, `<` or `..` could break the XML or the zip paths when the issues were exported again. Such a value gets a new GUID; ordinary ones stay as they are.
+- Saved data of the right JSON but the wrong shape no longer stops the app: a colour setting of `null` showed the error screen at every start, and stored issues that are not issues (or lack parts) are cleaned instead of breaking the Issues tab; the same for the Drive settings.
+
 ## [1.86.13] - 2026-12-22
 
 ### Changed

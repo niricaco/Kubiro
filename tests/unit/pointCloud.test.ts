@@ -73,3 +73,34 @@ describe('LAS length units', () => {
     expect((await parseLas(withGeoKey(9003))).unitNote).toBe('US ft');
   });
 });
+
+describe('points that failed to measure (NaN, infinity)', () => {
+  it('are left out, with their colour, intensity and class, and the rest keeps its order', async () => {
+    const { withoutInvalidPoints } = await import('../../src/engine/pointCloudParser');
+    const nan = Number.NaN;
+    const raw = {
+      pos: new Float32Array([0, 0, 0, nan, 1, 1, 2, 2, 2, 3, Infinity, 3, 4, 4, 4]),
+      rgb: new Uint8Array([1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5]),
+      intensity: new Uint16Array([10, 20, 30, 40, 50]),
+      cls: new Uint8Array([1, 2, 3, 4, 5]),
+      count: 5,
+      total: 5,
+      base: [0, 0, 0] as [number, number, number],
+    };
+    const { raw: out, dropped } = withoutInvalidPoints(raw);
+    expect(dropped).toBe(2);
+    expect(out.count).toBe(3);
+    expect(Array.from(out.pos)).toEqual([0, 0, 0, 2, 2, 2, 4, 4, 4]);
+    expect(Array.from(out.rgb!)).toEqual([1, 1, 1, 3, 3, 3, 5, 5, 5]);
+    expect(Array.from(out.intensity!)).toEqual([10, 30, 50]);
+    expect(Array.from(out.cls!)).toEqual([1, 3, 5]);
+  });
+
+  it('a clean cloud is returned as it is', async () => {
+    const { withoutInvalidPoints } = await import('../../src/engine/pointCloudParser');
+    const raw = { pos: new Float32Array([0, 0, 0, 1, 1, 1]), count: 2, total: 2, base: [0, 0, 0] as [number, number, number] };
+    const r = withoutInvalidPoints(raw);
+    expect(r.raw).toBe(raw);
+    expect(r.dropped).toBe(0);
+  });
+});

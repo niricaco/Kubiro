@@ -75,6 +75,10 @@ export const newGuid = (): string => {
 export const toBcf = (v: V3): V3 => [v[0], -v[2], v[1]];
 export const fromBcf = (v: V3): V3 => [v[0], v[2], -v[1]];
 
+/** A GUID read from a file: only plain identifier characters are kept as they are, anything else gets a new GUID. */
+const cleanGuid = (g: string | undefined): string | undefined => (g && /^[A-Za-z0-9_${}.-]{1,64}$/.test(g) && !/^\.+$/.test(g) ? g : undefined);
+export const safeGuid = (g: string | undefined): string => cleanGuid(g) ?? newGuid();
+
 const num = (n: number) => String(Math.round(n * 1e6) / 1e6);
 const vec = (tag: string, v: V3) => `<${tag}><X>${num(v[0])}</X><Y>${num(v[1])}</Y><Z>${num(v[2])}</Z></${tag}>`;
 const normalise = (v: V3): V3 => {
@@ -313,19 +317,19 @@ export function parseBcfZip(data: Uint8Array, fallbackDist = 10): BcfTopic[] {
       if (!bytes) continue;
       const snapFile = textOf(v, 'Snapshot');
       const sb = snapFile ? files[dir + snapFile] : undefined;
-      const parsed = parseViewpoint(strFromU8(bytes), v.attrs.Guid || newGuid(), fallbackDist, sb ? bytesToDataUrl(sb, /\.png$/i.test(snapFile) ? 'png' : 'jpg') : undefined);
+      const parsed = parseViewpoint(strFromU8(bytes), safeGuid(v.attrs.Guid), fallbackDist, sb ? bytesToDataUrl(sb, /\.png$/i.test(snapFile) ? 'png' : 'jpg') : undefined);
       if (parsed) viewpoints.push(parsed);
     }
     const commentNodes = [...childrenOf(root, 'Comment'), ...childrenOf(child(tn, 'Comments'), 'Comment')];
     const comments: BcfComment[] = commentNodes.map((c) => ({
-      guid: c.attrs.Guid || newGuid(),
+      guid: safeGuid(c.attrs.Guid),
       author: textOf(c, 'Author'),
       date: textOf(c, 'Date'),
       text: child(c, 'Comment')?.text.trim() ?? '',
-      viewpointGuid: child(c, 'Viewpoint')?.attrs.Guid,
+      viewpointGuid: cleanGuid(child(c, 'Viewpoint')?.attrs.Guid),
     }));
     topics.push({
-      guid: tn.attrs.Guid || newGuid(),
+      guid: safeGuid(tn.attrs.Guid),
       title: textOf(tn, 'Title') || '(untitled)',
       description: textOf(tn, 'Description'),
       status: tn.attrs.TopicStatus || tn.attrs.Status || 'Open', // 'Status' was written by Kubiro 1.19.0
