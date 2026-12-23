@@ -3230,6 +3230,15 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           }
           requestRender();
         },
+        setCamera: (view) => {
+          const num3 = (a: unknown): a is [number, number, number] => Array.isArray(a) && a.length === 3 && a.every((n) => typeof n === 'number' && Number.isFinite(n));
+          if (!view || !num3(view.position) || !num3(view.target)) throw new Error('setCamera expects { position: [x, y, z], target: [x, y, z] } with finite numbers');
+          if (Math.hypot(view.position[0] - view.target[0], view.position[1] - view.target[1], view.position[2] - view.target[2]) < 1e-9) {
+            throw new Error('setCamera needs a position that differs from the target');
+          }
+          applyCameraCommand({ type: 'viewpoint', position: view.position, target: view.target });
+          requestRender();
+        },
         raycast: (origin, direction, maxDistance) => {
           const dir = new THREE.Vector3(direction[0], direction[1], direction[2]);
           if (dir.lengthSq() < 1e-18) return null;

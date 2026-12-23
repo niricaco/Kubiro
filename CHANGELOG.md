@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## [1.89.0] - 2026-12-23
+
+### Added
+- Module API, four optional additions (API version stays 1; old modules are not affected, new ones check that a member exists):
+  - `models.list()` entries carry `lengthUnit`, the metres per length unit of the file, when the format states one: IFC project units, a drawing's `$INSUNITS`, glTF. Property values come as the file has them, so a module needs this to read stated lengths.
+  - `viewport.setCamera({ position, target })` (and the script command `kubiro.setCamera`) puts the camera where a module asks, with the usual smooth move; bad values throw and move nothing. The automatic framing after a load leaves it alone, like any camera move by the user.
+  - `models.geometry(id, { maxTriangles })` gives the triangles of one element in viewer space, as a copy, for every format; null for elements without surfaces or above the limit.
+  - `host.clash` (`results()`, `truncated()`, `onChange`) and the script command `kubiro.clashes` give the results of the viewer's last clash run, with element ids in the form `models.element` takes.
+
 ## [1.88.0] - 2026-12-23
 
 ### Added

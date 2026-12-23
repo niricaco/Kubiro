@@ -1727,6 +1727,9 @@ export default function App() {
   const extensionViewportRef = useRef<HostViewport | null>(null);
   const modelsRef = useRef<LoadedIfcModel[]>([]);
   modelsRef.current = models;
+  const clashesRef = useRef<ClashRecord[]>([]);
+  clashesRef.current = clashes;
+  const clashTruncatedRef = useRef(false);
   const langRef = useRef<string>(lang);
   langRef.current = lang;
   const setWsViewRef = useRef<((v: { projection?: 'ortho' | 'perspective'; direction?: 'top' | 'free'; cutAbove?: number | null; split?: SplitMode }) => void) | null>(null);
@@ -1737,6 +1740,7 @@ export default function App() {
       new ExtensionManager({
         viewport: () => extensionViewportRef.current,
         models: () => modelsRef.current,
+        clashes: () => ({ list: clashesRef.current, truncated: clashTruncatedRef.current }),
         language: () => langRef.current,
         auth: { user: authUser, onChange: onAuthChange },
         setView: (v) => setWsViewRef.current?.(v),
@@ -1767,6 +1771,9 @@ export default function App() {
     extensions.modelsChanged();
     if (debugRecorder.active) debugRecorder.setModels(models);
   }, [models, extensions]);
+  useEffect(() => {
+    extensions.clashesChanged(); // a finished run, a changed status, a cleared list
+  }, [clashes, extensions]);
   useEffect(() => {
     debugRecorder.setCapture({ screenshot: () => snapshotGetterRef.current?.() ?? null });
     return () => debugRecorder.setCapture(null);
@@ -2279,6 +2286,7 @@ export default function App() {
       setClashes(res.clashes.map((c) => ({ ...c, status: recalledClashStatus(c) ?? c.status })));
       setClashHasRun(true);
       setActiveClashId(res.clashes[0]?.id ?? null);
+      clashTruncatedRef.current = !!res.truncated;
       if (res.truncated) setErrorMsg(t.error.clashTruncated.replace('{n}', String(MAX_CLASH_RESULTS)));
       // the camera stays where the user put it (e.g. to see whether a clash disappears at a higher tolerance);
       // it only flies to a clash when that clash is clicked in the list

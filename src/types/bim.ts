@@ -128,6 +128,8 @@ export interface LoadedIfcModel {
   spatial?: SpatialStructure;
   /** Translation the viewer applied to the file coordinates (so file = viewer - originOffset). */
   originOffset?: [number, number, number];
+  /** Metres per length unit of the file, when the format states one (IFC project units, a drawing's $INSUNITS, glTF = 1). */
+  lengthUnit?: number;
   georef?: GeoReference;
   /** Direction of true / map north in the file's XY plane (x east, y north of the local frame); set when the file says so. */
   north?: [number, number];
