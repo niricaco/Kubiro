@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## [1.87.0] - 2026-12-23
+## [1.88.0] - 2026-12-23
 
 Huge models (measured on two generated IFC files of 100,000 elements each, 235 MB together; every format benefits from the parts that are not about reading IFC).
 
@@ -13,6 +13,9 @@ Huge models (measured on two generated IFC files of 100,000 elements each, 235 M
 - Drawing: pieces that are neighbours in the building share a batch, and a batch that is completely in view is no longer tested piece by piece on every frame (13.6 ms a frame became 0.1 ms for 200,000 pieces). Picking and snapping skip the batches the ray misses (30 ms became 12 ms a pick).
 - Clash detection between two big models: 10 s became 2.4 s. The first step asks a tree of boxes which elements can touch at all, instead of sweeping along one axis, where every storey and every long beam or pipe run overlaps most of the building. The pairs found and their order are unchanged.
 - Property values that are lists, enumerations, logicals or times are shown as their content where the old reader gave an empty or raw value.
+
+## [1.87.0] - 2026-12-23
+
 ### Added
 - Module API: elements carry an optional `guid`, the element's own id in its file (IFC GlobalId, a drawing entity's handle; made up per session for meshes and point clouds), in `models.element(id)` and in `models.elements`. Modules can recognise an element in another version of a file and name it to other programs. The API version stays 1; old modules are not affected.
 
