@@ -32,6 +32,45 @@ test("opens a GLB file and lists it", async ({ page }) => {
   await expect(page.getByText(/1\selem/).first()).toBeVisible();
 });
 
+// A GLB whose texture is kept outside the file: the model opens, nothing is requested for the texture, and a notice says so.
+test("a model with a texture outside the file opens without it and says so", async ({ page }) => {
+  const tri = Buffer.from(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]).buffer);
+  const gltf = {
+    asset: { version: "2.0" },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ name: "Plate", mesh: 0 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, material: 0 }] }],
+    materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }],
+    textures: [{ source: 0 }],
+    images: [{ uri: "outside-texture.png" }, { uri: "http://localhost:4173/outside-texture-2.png" }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: "VEC3", min: [0, 0, 0], max: [1, 1, 0] }],
+    bufferViews: [{ buffer: 0, byteLength: tri.length }],
+    buffers: [{ byteLength: tri.length }],
+  };
+  (gltf.textures as { source: number }[]).push({ source: 1 });
+  (gltf.materials[0] as Record<string, unknown>).emissiveTexture = { index: 1 };
+  let json = JSON.stringify(gltf);
+  while (json.length % 4) json += " ";
+  const head = Buffer.alloc(20);
+  head.writeUInt32LE(0x46546c67, 0);
+  head.writeUInt32LE(2, 4);
+  head.writeUInt32LE(28 + json.length + tri.length, 8);
+  head.writeUInt32LE(json.length, 12);
+  head.writeUInt32LE(0x4e4f534a, 16);
+  const binHead = Buffer.alloc(8);
+  binHead.writeUInt32LE(tri.length, 0);
+  binHead.writeUInt32LE(0x004e4942, 4);
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("outside-texture")) asked.push(r.url());
+  });
+  await page.setInputFiles("input[type=file]", { name: "plate.glb", mimeType: "model/gltf-binary", buffer: Buffer.concat([head, Buffer.from(json), binHead, tri]) });
+  await expect(page.getByText("plate.glb").first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("info-toast")).toContainText('"plate.glb": 2 texture(s) or other resource(s) stored outside the file were not loaded');
+  expect(asked).toEqual([]);
+});
+
 test("opens a DXF file and shows its layers", async ({ page }) => {
   await page.setInputFiles("input[type=file]", "tests/fixtures/layers.dxf");
   await expect(page.getByText("layers.dxf").first()).toBeVisible({
