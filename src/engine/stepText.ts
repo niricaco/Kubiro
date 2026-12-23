@@ -300,6 +300,11 @@ export function decodeStepString(s: string): string {
         else out += v > 0x10ffff || (v >= 0xd800 && v <= 0xdfff) ? '\ufffd' : String.fromCodePoint(v);
         j += width;
       }
+      if (j === i + 4) {
+        // not one valid code after the directive: the text is kept as it is written
+        out += ch;
+        continue;
+      }
       // closing \X0\
       if (s[j] === '\\' && s[j + 1] === 'X' && s[j + 2] === '0' && s[j + 3] === '\\') j += 4;
       i = j - 1;

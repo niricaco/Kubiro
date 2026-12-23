@@ -56,6 +56,7 @@ import { buildBcfZip, newGuid, parseBcfZip, type BcfComponent, type BcfTopic, ty
 import { loadAuthor, loadIssues, saveAuthor, saveIssues } from './utils/issueStorage';
 import { DocPanel, DocItem, DOC_DEFAULT_WIDTH, clampDocWidth } from './components/DocPanel';
 import { cadSolidsToObject } from './engine/occtConverter';
+import { fcstdToObject } from './engine/fcstdParser';
 import { skpToGlb } from './engine/skpConverter';
 import { parsePointCloudFile, plyHasFaces } from './engine/pointCloudParser';
 import { rvtToIfc, RvtNoGeometryError, RvtUnreadableError, type RvtInfo } from './engine/rvtConverter';
@@ -631,14 +632,14 @@ export default function App() {
             model = res.model;
             modelOffset = res.modelOffset;
             if (res.notice) setInfoMsg(res.notice);
-          } else if (/\.(stp|step|igs|iges|brep|brp)$/.test(lowerName)) {
+          } else if (/\.(stp|step|igs|iges|brep|brp|fcstd)$/.test(lowerName)) {
             setLoadingState({
               title,
               stage: t.loading.extractGeom,
               percent: 20,
             });
             await waitForPaint();
-            const solids = await cadSolidsToObject(buf, lowerName.split('.').pop() ?? 'step');
+            const solids = lowerName.endsWith('.fcstd') ? await fcstdToObject(buf) : await cadSolidsToObject(buf, lowerName.split('.').pop() ?? 'step');
             const res = await parseMeshFile(
               new Uint8Array(0),
               entry.fileName,

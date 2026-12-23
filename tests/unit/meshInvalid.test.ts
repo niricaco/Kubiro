@@ -52,3 +52,19 @@ describe('triangles with a corner that is NaN or infinite', () => {
     expect(b.max.x).toBeCloseTo(X + 1, 0);
   });
 });
+
+describe('element ids of a mesh file', () => {
+  it('are the same every time the same file is opened', async () => {
+    const { parseMeshFile } = await import('../../src/engine/meshParser');
+    const { readFileSync } = await import('node:fs');
+    const bytes = new Uint8Array(readFileSync('tests/fixtures/two-boxes.obj'));
+    const ids = async () => {
+      const r = await parseMeshFile(bytes, 'two-boxes.obj', 0, null, false);
+      return [...r.model.elements.values()].map((e) => e.globalId);
+    };
+    const a = await ids();
+    expect(a.length).toBeGreaterThan(0);
+    expect(new Set(a).size, 'one id per element').toBe(a.length);
+    expect(await ids()).toEqual(a);
+  });
+});

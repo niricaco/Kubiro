@@ -81,7 +81,7 @@ Everything is read **locally in your browser** (nothing is uploaded). Heavy pars
 | BIM | `.ifc` (IFC2X3, IFC4, IFC4X3) | Properties, storeys and categories. |
 | BIM | `.rvt` (**beta**) | Revit 2023–2025 geometry where it can be decoded ([rvt-rs](https://github.com/DrunkOnJava/rvt-rs)); a clear message otherwise. Exporting IFC from Revit stays the better path. |
 | CAD drawings | `.dwg`, `.dxf` | Layers, text, dimensions, block attributes (LibreDWG, GPL-3.0-or-later). |
-| CAD solids | `.step`/`.stp`, `.iges`/`.igs`, `.brep` | Open CASCADE (occt-import-js). |
+| CAD solids | `.step`/`.stp`, `.iges`/`.igs`, `.brep`/`.brp`, `.FCStd` (FreeCAD) | Open CASCADE (occt-import-js). FreeCAD: the shown objects, named by label, one element each. |
 | Meshes | `.gltf`/`.glb`, `.obj`, `.stl`, `.fbx`, `.3mf`, `.dae`, `.ply`, `.3ds`, `.wrl`/`.vrml`, `.skp` | SketchUp via OpenSKP. |
 | 2D | `.pdf` (vector drawings, scans, text documents), `.svg` | PDF scale calibration; text PDFs open in a side document panel. |
 | Point clouds | `.las`, `.laz`, `.xyz`, `.pts`, `.pcd`, `.ply` (points only) | Point size, colour by RGB / intensity / elevation / classification; LAS classes become layers; long files are thinned out evenly (up to 6 million points); feet are converted to metres. |
@@ -177,7 +177,7 @@ Every push to `main` that bumps the version in `package.json` (or a pushed versi
 - **Revit reading (beta)**: [rvt-rs](https://github.com/DrunkOnJava/rvt-rs) (Apache-2.0, clean-room reader compiled to WebAssembly, runs locally in a worker, loaded on first use); see [NOTICE](./NOTICE)
 - **SketchUp reading**: [OpenSKP](https://github.com/iamahsanmehmood/openskp) (MIT, reverse-engineered parser, runs locally)
 - **PDF reading**: [PDF.js](https://github.com/mozilla/pdf.js) (Apache-2.0, runs locally); see [NOTICE](./NOTICE)
-- **STEP / IGES / BREP reading**: [occt-import-js](https://github.com/kovacsv/occt-import-js) (Open CASCADE compiled to WebAssembly, LGPL-2.1, loaded on first use); licence texts in [LICENSES](./LICENSES), see [NOTICE](./NOTICE)
+- **STEP / IGES / BREP / FreeCAD (FCStd) reading**: [occt-import-js](https://github.com/kovacsv/occt-import-js) (Open CASCADE compiled to WebAssembly, LGPL-2.1, loaded on first use); licence texts in [LICENSES](./LICENSES), see [NOTICE](./NOTICE)
 - **DWG / DXF reading**: [LibreDWG](https://github.com/LibreDWG/libredwg) compiled to WebAssembly (GPL-3.0-or-later, via `@mlightcad/libredwg-web`); licence text: [LICENSES/GPL-3.0.txt](./LICENSES/GPL-3.0.txt), see [NOTICE](./NOTICE)
 - **Desktop & offline**: Electron + `electron-builder` + `vite-plugin-pwa` (Workbox)
 

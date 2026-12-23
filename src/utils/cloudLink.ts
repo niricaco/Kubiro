@@ -17,7 +17,7 @@ export interface CloudSource {
 
 /** Formats the viewer can open, by file name. */
 export const SUPPORTED_NAME_RE =
-  /\.(ifc|gltf|glb|obj|stl|fbx|3mf|dae|ply|3ds|wrl|vrml|svg|las|laz|xyz|pts|pcd|skp|pdf|stp|step|igs|iges|brep|brp|dwg|dxf|rvt)$/i;
+  /\.(ifc|gltf|glb|obj|stl|fbx|3mf|dae|ply|3ds|wrl|vrml|svg|las|laz|xyz|pts|pcd|skp|pdf|stp|step|igs|iges|brep|brp|fcstd|dwg|dxf|rvt)$/i;
 
 const DRIVE_ID_RE = /^[A-Za-z0-9_-]{10,}$/;
 

@@ -212,7 +212,7 @@ describe('strings that are not what the standard says', () => {
   it('a broken character code is kept as text or replaced, never an error', () => {
     // parseInt would read "-0000001" as -1, and String.fromCodePoint(-1) throws
     expect(() => decodeStepString('a\\X4\\-0000001\\X0\\b')).not.toThrow();
-    expect(decodeStepString('a\\X4\\-0000001\\X0\\b')).toMatch(/^a.*b$/);
+    expect(decodeStepString('a\\X4\\-0000001\\X0\\b')).toBe('a\\X4\\-0000001\\X0\\b'); // kept as written
     expect(decodeStepString('a\\X4\\00110000\\X0\\b')).toBe('a\ufffdb'); // beyond Unicode
     expect(decodeStepString('a\\X4\\0000D800\\X0\\b')).toBe('a\ufffdb'); // half a surrogate pair
     expect(decodeStepString('a\\X4\\0001F600\\X0\\b')).toBe('a\u{1F600}b');

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## [1.88.0] - 2026-12-23
+## [1.89.0] - 2026-12-23
 
 Huge models (measured on two generated IFC files of 100,000 elements each, 235 MB together; every format benefits from the parts that are not about reading IFC).
 
@@ -16,6 +16,17 @@ Huge models (measured on two generated IFC files of 100,000 elements each, 235 M
 
 ### Fixed
 - Quantities: the volume of round parts of an IFC file (round columns, pipes, tubes, bars) was too low, because it was measured on the polygon the part is drawn with: 1.8 % low in small files, 3.8 % over 8 MB and 7.9 % over 30 MB (135 round columns gave 28.97 instead of 31.30 m³). A part that is round all along now gets the volume of the round part, in the CSV export, the command line `qto` and the MCP `quantities` tool. Parts that mix round and flat solids, and the surface area, are still measured on the mesh.
+
+## [1.88.0] - 2026-12-23
+
+### Added
+- FreeCAD documents (`.FCStd`) open like every other format: selection, properties, layers, measuring, section planes, clash detection, BCF, and the command line / assistant tools. Each object that FreeCAD shows becomes one element, named by its label, listed under its kind (`Pad`, `Wall` for Arch objects ...) and the group it sits in; hidden objects, sketches without a shape and the features inside a PartDesign Body (the Body draws its Tip) are left out. Read with Open CASCADE (the reader that already opens STEP and BREP); nothing new is added to the app. Not read: colours and materials, `App::Link` instances, and objects whose shape FreeCAD does not store.
+
+## [1.87.1] - 2026-12-23
+
+### Fixed
+- BCF files written by Kubiro are now valid against the official buildingSMART schemas (2.1 and 3.0), checked with `xmllint` in a new unit test. Found and fixed: an empty `<Selection/>` when nothing was selected (both versions), an empty `<Description/>` or `<Priority/>` and an empty priority in the BCF 3.0 extensions list, and, for topics read from other programs that had none, an empty title, status, author or comment text (a stand-in is written: "(untitled)", "Open", "unknown", "-"). Other programs that validate strictly no longer reject the file.
+- Element ids of mesh files (STEP, OBJ, STL ...) were random at every opening; they are now numbered in file order (`mesh_<n>`), so the same file gives the same ids. Modules (`guid`) and anything that names elements get a stable id for the same file.
 
 ## [1.87.0] - 2026-12-23
 

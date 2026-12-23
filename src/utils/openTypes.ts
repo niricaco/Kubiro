@@ -1,7 +1,7 @@
 /** The model formats the app opens (a unit test keeps this equal to the desktop association list and the link check). */
 export const MODEL_EXTENSIONS = [
   'ifc', 'gltf', 'glb', 'obj', 'stl', 'fbx', '3mf', 'dae', 'ply', '3ds', 'wrl', 'vrml', 'svg',
-  'las', 'laz', 'xyz', 'pts', 'pcd', 'skp', 'stp', 'step', 'igs', 'iges', 'brep', 'brp', 'dwg', 'dxf', 'rvt',
+  'las', 'laz', 'xyz', 'pts', 'pcd', 'skp', 'stp', 'step', 'igs', 'iges', 'brep', 'brp', 'fcstd', 'dwg', 'dxf', 'rvt',
 ] as const;
 
 /** Everything a file dialog offers: the models, PDF (a drawing or a document), BCF issue files (they go to the Issues tab)

@@ -518,7 +518,8 @@ export async function parseMeshFile(
     modelWorldBox.union(elemBox);
 
     const elemName = m.name || `${sourceExt.toUpperCase()} Mesh #${expressID}`;
-    const globalId = `mesh_${Math.random().toString(36).slice(2, 10)}`;
+    // numbered in the order of the file, so the same file gives the same ids every time it is opened (BCF and modules name elements by it)
+    const globalId = `mesh_${expressID}`;
 
     const clashMesh: ElementMesh = { geometry: cleanGeom, matrixWorld: finalMatrix };
 
