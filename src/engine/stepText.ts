@@ -19,7 +19,7 @@ const SLASH = 47; // /
 const DOT = 46; // .
 const BACKSLASH = 92;
 
-const utf8 = new TextDecoder('utf-8');
+const utf8Strict = new TextDecoder('utf-8', { fatal: true });
 const latin1Decoder = new TextDecoder('latin1');
 
 /** Bytes as one character each. Short pieces are far cheaper through fromCharCode than through a TextDecoder call. */
@@ -40,7 +40,13 @@ function utf8Text(b: Uint8Array, start: number, end: number): string {
     }
     if (ascii) return String.fromCharCode.apply(null, b.subarray(start, end) as unknown as number[]);
   }
-  return utf8.decode(b.subarray(start, end));
+  try {
+    return utf8Strict.decode(b.subarray(start, end));
+  } catch {
+    // not UTF-8: older exports write the bytes of a Windows code page straight into the file; read them as Latin-1
+    // (accented letters mostly survive) instead of a row of replacement characters
+    return latin1Decoder.decode(b.subarray(start, end));
+  }
 }
 
 export interface StepIndex {
@@ -239,6 +245,19 @@ export function argAt(b: Uint8Array, off: number, index: number): number {
   return b[p] === RP ? -1 : p;
 }
 
+/** The number written as exactly `width` hex digits at `p`, or -1 (parseInt would also take a sign, spaces or fewer digits). */
+function hexAt(s: string, p: number, width: number): number {
+  if (p + width > s.length) return -1;
+  let v = 0;
+  for (let i = 0; i < width; i++) {
+    const c = s.charCodeAt(p + i);
+    const d = c >= 48 && c <= 57 ? c - 48 : c >= 65 && c <= 70 ? c - 55 : c >= 97 && c <= 102 ? c - 87 : -1;
+    if (d < 0) return -1;
+    v = v * 16 + d;
+  }
+  return v;
+}
+
 /** Decodes the control directives of a STEP string that has already been read as UTF-8 text. */
 export function decodeStepString(s: string): string {
   if (s.indexOf('\\') < 0 && s.indexOf("''") < 0) return s;
@@ -263,8 +282,8 @@ export function decodeStepString(s: string): string {
       out += String.fromCharCode(s.charCodeAt(i + 3) + 128);
       i += 3;
     } else if (d === 'X' && s[i + 2] === '\\') {
-      const v = parseInt(s.substr(i + 3, 2), 16);
-      if (Number.isNaN(v)) out += ch;
+      const v = hexAt(s, i + 3, 2);
+      if (v < 0) out += ch;
       else {
         out += String.fromCharCode(v);
         i += 4;
@@ -273,9 +292,12 @@ export function decodeStepString(s: string): string {
       const width = s[i + 2] === '2' ? 4 : 8;
       let j = i + 4;
       while (j + width <= n && s[j] !== '\\') {
-        const v = parseInt(s.substr(j, width), 16);
-        if (Number.isNaN(v)) break;
-        out += width === 4 ? String.fromCharCode(v) : String.fromCodePoint(Math.min(v, 0x10ffff));
+        const v = hexAt(s, j, width);
+        if (v < 0) break;
+        // a value that is no character (beyond Unicode, or half of a surrogate pair given on its own in \X4\)
+        // becomes the replacement character instead of stopping the load
+        if (width === 4) out += String.fromCharCode(v);
+        else out += v > 0x10ffff || (v >= 0xd800 && v <= 0xdfff) ? '\ufffd' : String.fromCodePoint(v);
         j += width;
       }
       // closing \X0\

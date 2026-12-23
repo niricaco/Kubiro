@@ -208,6 +208,47 @@ ${TAIL}`;
   });
 });
 
+describe('strings that are not what the standard says', () => {
+  it('a broken character code is kept as text or replaced, never an error', () => {
+    // parseInt would read "-0000001" as -1, and String.fromCodePoint(-1) throws
+    expect(() => decodeStepString('a\\X4\\-0000001\\X0\\b')).not.toThrow();
+    expect(decodeStepString('a\\X4\\-0000001\\X0\\b')).toMatch(/^a.*b$/);
+    expect(decodeStepString('a\\X4\\00110000\\X0\\b')).toBe('a\ufffdb'); // beyond Unicode
+    expect(decodeStepString('a\\X4\\0000D800\\X0\\b')).toBe('a\ufffdb'); // half a surrogate pair
+    expect(decodeStepString('a\\X4\\0001F600\\X0\\b')).toBe('a\u{1F600}b');
+    expect(decodeStepString('a\\X2\\+0E9\\X0\\b')).toMatch(/^a.*b$/);
+    expect(decodeStepString('a\\X2\\ 0E9\\X0\\b')).toMatch(/^a.*b$/);
+    expect(decodeStepString('a\\X\\-1b')).toBe('a\\X\\-1b');
+    expect(decodeStepString('a\\X\\E')).toBe('a\\X\\E');
+    expect(decodeStepString('a\\X2\\00E9')).toBe('a\u00e9'); // not closed
+  });
+  it('a file with such a value in a property and in an element name opens, with everything else as before', async () => {
+    const sample = buildSampleIfcModels()[0];
+    const clean = await parseIfcFile(sample.buffer, sample.fileName, 0, null, false);
+    const text = new TextDecoder().decode(sample.buffer);
+    const bad = "a\\X4\\-0000001\\X0\\b";
+    let props = 0;
+    const broken = text
+      .replace(/(IFCPROPERTYSINGLEVALUE\('[^']*',\$,IFC(?:LABEL|TEXT|IDENTIFIER)\(')[^']*'/g, (m, head) => (props++ < 3 ? `${head}${bad}'` : m))
+      .replace(/(=IFCWALL[A-Z]*\('[^']*',#\d+,')[^']*'/, `$1${bad}'`);
+    expect(props).toBeGreaterThan(0);
+    expect(broken).not.toBe(text);
+    const { model } = await parseIfcFile(enc(broken), sample.fileName, 0, null, false);
+    expect(model.elements.size).toBe(clean.model.elements.size);
+    const values = [...model.elements.values()].flatMap((e) => e.propertySets.flatMap((ps) => ps.properties.map((p) => p.value)));
+    const cleanValues = [...clean.model.elements.values()].flatMap((e) => e.propertySets.flatMap((ps) => ps.properties.map((p) => p.value)));
+    expect(values.length).toBe(cleanValues.length);
+    expect(values.some((v) => /^a.*b$/.test(v))).toBe(true);
+    expect(values.filter((v, i) => v === cleanValues[i]).length).toBeGreaterThan(values.length * 0.5);
+  });
+  it('bytes that are not UTF-8 are read as Latin-1 instead of replacement characters', () => {
+    const bytes = enc(`${HEAD}#1=IFCWALL('g',$,'F_l',$,$,$,$,$,$);\n${TAIL}`);
+    bytes[bytes.lastIndexOf(95)] = 0xe9; // the "_" becomes a lone 0xE9: "é" in Latin-1, invalid as UTF-8
+    const ix = indexStepFile(bytes);
+    expect(readElementHeader(ix, 1)?.name).toBe('F\u00e9l');
+  });
+});
+
 describe('IFC geometry asked for in blocks', () => {
   it('loads exactly the elements one StreamAllMeshes call gives, with their names and property sets', async () => {
     for (const s of buildSampleIfcModels()) {

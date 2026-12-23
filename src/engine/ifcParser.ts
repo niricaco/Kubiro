@@ -665,18 +665,22 @@ export async function parseIfcFile(
   } catch {
     stepIndex = null;
   }
-  let psetLookup: Map<number, IfcPropertySetInfo[]>;
+  let psetLookup: Map<number, IfcPropertySetInfo[]> | null = null;
   if (stepIndex) {
     const locale = lang === 'hu' ? 'hu-HU' : 'en-US';
-    psetLookup = (
-      await readPropertySetsFromText(stepIndex, lang, async (fraction) => {
-        onProgress?.({ percent: 28 + Math.round(fraction * 16), stage: t.loading.readingProps, detail: `${Math.round(fraction * 100).toLocaleString(locale)} %` });
-        await yieldToMain();
-      })
-    ).byElement;
-  } else {
-    psetLookup = await buildPropertySetLookup(api, modelID, onProgress, lang);
+    try {
+      psetLookup = (
+        await readPropertySetsFromText(stepIndex, lang, async (fraction) => {
+          onProgress?.({ percent: 28 + Math.round(fraction * 16), stage: t.loading.readingProps, detail: `${Math.round(fraction * 100).toLocaleString(locale)} %` });
+          await yieldToMain();
+        })
+      ).byElement;
+    } catch {
+      // whatever the text reader tripped over must not stop the file from opening: the engine reads it instead
+      stepIndex = null;
+    }
   }
+  if (!psetLookup) psetLookup = await buildPropertySetLookup(api, modelID, onProgress, lang);
 
   const modelId = `model_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const tintColor = MODEL_TINT_PALETTE[modelIndex % MODEL_TINT_PALETTE.length];
@@ -900,7 +904,14 @@ export async function parseIfcFile(
     let elemName = '';
     let globalId = '';
     let objType = '';
-    const header = stepIndex ? readElementHeader(stepIndex, expressID) : null;
+    let header: ReturnType<typeof readElementHeader> = null;
+    if (stepIndex) {
+      try {
+        header = readElementHeader(stepIndex, expressID);
+      } catch {
+        header = null; // this element's name comes from the engine
+      }
+    }
     if (header) {
       // the entity name in web-ifc's spelling (IfcWall), as the rest of the app knows it
       let proper = typeNames.get(header.type);
