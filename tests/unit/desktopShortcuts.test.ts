@@ -54,3 +54,60 @@ describe('desktop: shortcuts in a dropped folder open the models they point to',
     expect(res).toEqual({ files: [mep], unresolved: [] });
   });
 });
+
+describe('desktop: shortcuts that point to another computer are left to the user', () => {
+  const { resolveShortcutPaths, isForeignTarget } = require('../../electron/shortcuts.cjs') as {
+    resolveShortcutPaths: (
+      paths: string[],
+      readTarget: (p: string) => Promise<string | null>,
+      fsx: { stat: (p: string) => Promise<unknown>; readdir: (p: string) => Promise<unknown[]> },
+    ) => Promise<Res>;
+    isForeignTarget: (shortcut: string, target: string) => boolean;
+  };
+  const watch = () => {
+    const touched: string[] = [];
+    const fsx = {
+      stat: async (p: string) => {
+        touched.push(p);
+        return { isDirectory: () => false, isFile: () => true };
+      },
+      readdir: async (p: string) => {
+        touched.push(p);
+        return [];
+      },
+    };
+    return { touched, fsx };
+  };
+
+  it('a network target is not read and is reported with its own reason', async () => {
+    for (const target of ['\\\\server.example\\share\\model.ifc', '//server.example/share/model.ifc', '\\\\?\\UNC\\server.example\\share\\model.ifc']) {
+      const { touched, fsx } = watch();
+      const r = await resolveShortcutPaths(['C:\\drop\\model.lnk'], async () => target, fsx);
+      expect(touched, target).toEqual([]);
+      expect(r.files, target).toEqual([]);
+      expect(r.unresolved.map((u) => u.reason), target).toEqual(['network']);
+    }
+  });
+  it('an Internet shortcut with a file address on another computer is treated the same', async () => {
+    const { parseUrlShortcut } = await import('../../src/utils/shortcuts');
+    const target = parseUrlShortcut('[InternetShortcut]\r\nURL=file://server.example/share/model.ifc\r\n');
+    const { touched, fsx } = watch();
+    const r = await resolveShortcutPaths(['C:\\drop\\model.url'], async () => target, fsx);
+    expect(touched).toEqual([]);
+    expect(r.unresolved.map((u) => u.reason)).toEqual(['network']);
+  });
+  it('a device path is never a model', async () => {
+    const { touched, fsx } = watch();
+    const r = await resolveShortcutPaths(['C:\\drop\\a.lnk', 'C:\\drop\\b.lnk'], async (p) => (p.endsWith('a.lnk') ? '\\\\.\\pipe\\x.ifc' : '\\\\?\\GLOBALROOT\\Device\\x.ifc'), fsx);
+    expect(touched).toEqual([]);
+    expect(r.unresolved.map((u) => u.reason)).toEqual(['network', 'network']);
+  });
+  it('a shortcut on a network share may lead to the same share, and local targets stay allowed', () => {
+    expect(isForeignTarget('\\\\Srv\\Projects\\pkg\\a.lnk', '\\\\srv\\projects\\models\\a.ifc')).toBe(false);
+    expect(isForeignTarget('\\\\srv\\projects\\pkg\\a.lnk', '\\\\other\\projects\\a.ifc')).toBe(true);
+    expect(isForeignTarget('\\\\srv\\projects\\pkg\\a.lnk', '\\\\srv\\other\\a.ifc')).toBe(true);
+    expect(isForeignTarget('C:\\drop\\a.lnk', 'D:\\models\\a.ifc')).toBe(false);
+    expect(isForeignTarget('C:\\drop\\a.lnk', '\\\\?\\D:\\models\\a.ifc')).toBe(false);
+    expect(isForeignTarget('/home/u/drop/a.lnk', '/srv/models/a.ifc')).toBe(false);
+  });
+});

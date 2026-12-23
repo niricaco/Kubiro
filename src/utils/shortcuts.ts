@@ -179,7 +179,7 @@ export interface ShortcutBridge {
   pathForFile?: (f: File) => string;
   resolveShortcuts?: (paths: string[]) => Promise<{
     files: { name: string; data: Uint8Array }[];
-    unresolved: { shortcut: string; target: string | null; reason: 'unreadable' | 'missing' | 'unsupported' }[];
+    unresolved: { shortcut: string; target: string | null; reason: 'unreadable' | 'missing' | 'unsupported' | 'network' }[];
   }>;
 }
 

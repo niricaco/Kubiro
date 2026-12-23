@@ -521,6 +521,7 @@ export const hu = {
       unreadable: 'a parancsikonban nincs olvasható cél',
       missing: 'a cél nem létezik (áthelyezték, törölték, vagy nem csatlakoztatott meghajtón van)',
       unsupported: 'a Kubiro ezt a fájltípust nem tudja megnyitni',
+      network: 'a cél a hálózat egy másik gépén van; a Kubiro oda magától nem követ parancsikont. Válaszd ki a fájlt lent kézzel.',
     },
   },
   error: {

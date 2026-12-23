@@ -521,6 +521,7 @@ export const en = {
       unreadable: 'the shortcut has no readable target',
       missing: 'the target does not exist (moved, deleted or on a drive that is not connected)',
       unsupported: 'Kubiro cannot open that kind of file',
+      network: 'the target is on another computer on the network; Kubiro does not follow shortcuts there on its own. Choose the file yourself below.',
     },
   },
   error: {
