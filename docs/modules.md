@@ -30,7 +30,7 @@ What the host offers (see `api.ts` for the exact types):
 | Area | Calls |
 |---|---|
 | `viewport` | `pick` (point, face normal, element, with snapping), `project`, `ray`, `addObject`, `requestRender`, `canvas`, `setPointerInterceptor` / `release`, `onFrame`, `camera` |
-| `models` | `list`, `element(id)` (type, name, level, box, properties), `onChange` |
+| `models` | `list`, `element(id)` (type, name, level, box, properties, and `guid`: the element's own id in its file, stable for IFC and drawings, per session for meshes), `onChange` |
 | `ui` | `addPanel`, `addKeyHandler` (runs before Kubiro's own shortcuts), `notify`, `saveFile` |
 | `storage` | `get` / `set` / `del`, private to the module, kept in the browser |
 | `commands` | `register`, `run`, `list` |

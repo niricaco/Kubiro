@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.87.0] - 2026-12-23
+
+### Added
+- Module API: elements carry an optional `guid`, the element's own id in its file (IFC GlobalId, a drawing entity's handle; made up per session for meshes and point clouds), in `models.element(id)` and in `models.elements`. Modules can recognise an element in another version of a file and name it to other programs. The API version stays 1; old modules are not affected.
+
 ## [1.86.23] - 2026-12-23
 
 ### Fixed
