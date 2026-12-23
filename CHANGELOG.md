@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.86.20] - 2026-12-23
+
+### Fixed
+- Importing a clash rules file that is valid JSON but not an object (for example `null`) failed with an engine error; it now gives empty rules. A group id containing `|` (the separator inside a switched-off pair) is dropped instead of silently losing the switched-off pairs that name it.
+
 ## [1.86.19] - 2026-12-23
 
 ### Fixed
