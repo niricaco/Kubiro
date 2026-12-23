@@ -8,6 +8,10 @@
 - A BCF file (`.bcfzip` / `.bcf`) given to Open Models, dropped on the window or opened with the app now imports its issues and shows the Issues tab, instead of being refused as an unknown format. Mixed with models, the models open as usual.
 - Deleting an issue shows a bar with Undo for ten seconds; the issue returns to its old place with its comments and views. Before, one wrong click lost it for good.
 
+### Fixed
+- The macOS start-up test (no graphics there) looked at the page right after it was parsed, before the app had drawn anything, and reported an empty window. It now waits for the app to draw. Test setup only.
+- A dialog took part in Escape and took the keyboard focus only in a passive effect, a moment after it appeared: a fast Escape right after it opened was ignored (it made the Escape test flaky once). The dialog now registers when it is put on screen.
+
 ## [1.86.21] - 2026-12-23
 
 ### Fixed
