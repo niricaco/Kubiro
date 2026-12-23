@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.90.0] - 2026-12-23
+
+### Changed
+- The first view after a load, "zoom to extents" and "focus" frame a model by its own size. A 100 mm part now fills the view and the grid follows it, for every format; before, the view was never closer than about 2.5 m, so small parts looked like dots. Models of building size keep the view they had.
+
 ## [1.89.0] - 2026-12-23
 
 ### Added

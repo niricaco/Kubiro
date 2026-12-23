@@ -223,6 +223,11 @@ const _hsl = { h: 0, s: 0, l: 0 };
 
 export { formatDistance };
 
+/** Smallest radius (m) a view is framed for: a part of 3 cm fills the screen. Smaller things are not framed tighter. */
+const MIN_FIT_RADIUS = 0.03;
+/** Closest distance (m) the zoom-extents command moves the camera to. */
+const MIN_FIT_DISTANCE = 0.05;
+
 
 /** On-screen walk joystick for touch devices. Drives the same key handlers as WASD / Q / E. */
 const TouchJoystick: React.FC = () => {
@@ -1415,7 +1420,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       } else if (cmd.type === 'focus-box' && cmd.box) {
         cmd.box.getCenter(center);
         cmd.box.getSize(size);
-        const radius = Math.max(size.length() * 0.5, 1.5);
+        // focusing a small element of a building keeps its 1.5 m floor; in a small model the floor shrinks with the model
+        const radius = Math.max(size.length() * 0.5, Math.min(1.5, Math.max(MIN_FIT_RADIUS, sceneRadius * 0.05)));
         const fovRad = THREE.MathUtils.degToRad(camera.fov);
         const fitV = radius / Math.sin(fovRad / 2);
         const fitH = fitV / Math.max(camera.aspect, 0.5);
@@ -1527,7 +1533,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           }
 
           // 8% margin padding so visible elements fit nicely like AutoCAD/Revit
-          fitDistance = Math.max(maxRequiredDist * 1.08, 1.5);
+          fitDistance = Math.max(maxRequiredDist * 1.08, MIN_FIT_DISTANCE);
         } else {
           const orthoCam = camera as unknown as THREE.OrthographicCamera;
           const viewWidth = Math.abs(orthoCam.right - orthoCam.left);
@@ -1546,8 +1552,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             if (z > maxZ) maxZ = z;
           }
 
-          const zoomX = (viewWidth / 2) / (Math.max(maxHalfX, 0.1) * 1.08);
-          const zoomY = (viewHeight / 2) / (Math.max(maxHalfY, 0.1) * 1.08);
+          const zoomX = (viewWidth / 2) / (Math.max(maxHalfX, MIN_FIT_RADIUS) * 1.08);
+          const zoomY = (viewHeight / 2) / (Math.max(maxHalfY, MIN_FIT_RADIUS) * 1.08);
           orthoCam.zoom = Math.min(zoomX, zoomY);
           orthoCam.updateProjectionMatrix();
 
@@ -1563,7 +1569,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         const sceneBox = computeVisibleSceneBox();
         sceneBox.getCenter(center);
         sceneBox.getSize(size);
-        const radius = Math.max(size.length() * 0.5, 2.5);
+        // a part of a few centimetres fills the view like a building does: only a model that is a point gets a floor
+        const radius = Math.max(size.length() * 0.5, MIN_FIT_RADIUS);
         const fovRad = THREE.MathUtils.degToRad(camera.fov);
         const fitV = radius / Math.sin(fovRad / 2);
         const fitH = fitV / Math.max(camera.aspect, 0.5);
