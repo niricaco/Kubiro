@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.86.16] - 2026-12-23
+
+### Fixed
+- The file dialog did not offer `.brp` files (three separate lists of openable formats had drifted apart); they now come from one list, and a unit test keeps the app, the desktop file associations, the link check and the dialog equal.
+- The desktop-size test that clicks the middle of the picture failed now and then on a slow machine: it clicked before the framing after the load had finished. It now waits for the framing, like the other pixel-aimed tests (the shared wait moved to `tests/e2e/camera.ts`).
+
 ## [1.86.15] - 2026-12-23
 
 ### Changed

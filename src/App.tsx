@@ -105,6 +105,7 @@ import { AccountChip } from './components/AccountChip';
 import { RecorderBar } from './components/RecorderBar';
 import { ExtraView, SplitCanvas, SplitProvider, type SplitMode, type SplitSceneApi } from './components/SplitViews';
 import { debugRecorder } from './utils/debugRecorder';
+import { OPENABLE_NAME_RE, PICKER_EXTENSIONS } from './utils/openTypes';
 import { WorkspaceRegions, WorkspaceSwitch } from './components/WorkspaceUi';
 import { authUser, onAuthChange } from './utils/authRuntime';
 import { ExtensionPanels } from './components/ExtensionPanels';
@@ -1255,26 +1256,7 @@ export default function App() {
       const proprietaryExts = ['.nwd', '.nwc'];
       const hasProprietary = filesArray.some((f) => proprietaryExts.some((ext) => f.name.toLowerCase().endsWith(ext)));
 
-      const supportedFiles = filesArray.filter((f) => {
-        const lower = f.name.toLowerCase();
-        return (
-          lower.endsWith('.ifc') ||
-          lower.endsWith('.gltf') ||
-          lower.endsWith('.glb') ||
-          lower.endsWith('.obj') ||
-          lower.endsWith('.stl') ||
-          lower.endsWith('.fbx') ||
-          lower.endsWith('.3mf') ||
-          lower.endsWith('.dae') ||
-          /\.(ply|3ds|wrl|vrml|svg|las|laz|xyz|pts|pcd)$/.test(lower) ||
-          lower.endsWith('.skp') ||
-          lower.endsWith('.pdf') ||
-          /\.(stp|step|igs|iges|brep|brp)$/.test(lower) ||
-          lower.endsWith('.dwg') ||
-          lower.endsWith('.dxf') ||
-          lower.endsWith('.rvt')
-        );
-      });
+      const supportedFiles = filesArray.filter((f) => OPENABLE_NAME_RE.test(f.name));
 
       if (supportedFiles.length === 0) {
         if (hasProprietary) {
@@ -1544,8 +1526,8 @@ export default function App() {
   };
 
   const FOLDER_CONFIRM_FILES = 20;
-  const FOLDER_FILE_RE = /\.(ifc|gltf|glb|obj|stl|fbx|3mf|dae|ply|3ds|wrl|vrml|svg|las|laz|xyz|pts|pcd|skp|pdf|stp|step|igs|iges|brep|brp|dwg|dxf|rvt)$/i;
-  const FILE_EXTENSIONS = ['.ifc', '.gltf', '.glb', '.obj', '.stl', '.fbx', '.3mf', '.dae', '.ply', '.3ds', '.wrl', '.vrml', '.svg', '.las', '.laz', '.xyz', '.pts', '.pcd', '.skp', '.pdf', '.stp', '.step', '.igs', '.iges', '.brep', '.dwg', '.dxf', '.nwd', '.nwc', '.rvt'];
+  const FOLDER_FILE_RE = OPENABLE_NAME_RE;
+  const FILE_EXTENSIONS = PICKER_EXTENSIONS;
   /** Opens files with the system picker where it gives file handles (the app then references the files instead of copying them). */
   const openFilePickerRef = useRef<(() => Promise<void>) | null>(null);
   const openFilePicker = async () => {
@@ -2618,7 +2600,7 @@ export default function App() {
       <input
         ref={fileInputRef}
         type="file"
-        accept={fileAccept(".ifc,.gltf,.glb,.obj,.stl,.fbx,.3mf,.dae,.ply,.3ds,.wrl,.vrml,.svg,.las,.laz,.xyz,.pts,.pcd,.skp,.pdf,.stp,.step,.igs,.iges,.brep,.dwg,.dxf,.nwd,.nwc,.rvt")}
+        accept={fileAccept(PICKER_EXTENSIONS.join(","))}
         multiple
         className="hidden"
         onChange={(e) => {
