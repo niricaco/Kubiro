@@ -70,7 +70,14 @@ class AppErrorBoundary extends React.Component<
       }
 
       const title = isHu ? 'Alkalmazás indítási hiba' : 'Application Startup Error';
-      const message = this.state.error.message || (isHu ? 'Ismeretlen hiba történt a 3D nézet betöltése közben.' : 'An unknown error occurred while loading the 3D view.');
+      const raw = this.state.error.message || (isHu ? 'Ismeretlen hiba történt a 3D nézet betöltése közben.' : 'An unknown error occurred while loading the 3D view.');
+      // no WebGL (blocked in the browser, a remote desktop, an old graphics driver): say what to do instead of the engine's message
+      const noWebGl = /webgl/i.test(raw);
+      const message = noWebGl
+        ? isHu
+          ? 'A böngésző nem tud 3D-s rajzolást (WebGL) indítani. Engedélyezd a hardveres gyorsítást a böngésző beállításaiban, frissítsd a grafikus illesztőt, vagy próbálj másik böngészőt vagy az asztali alkalmazást. Távoli asztalon vagy virtuális gépen a 3D gyakran nem érhető el.'
+          : 'The browser cannot start 3D drawing (WebGL). Turn on hardware acceleration in the browser settings, update the graphics driver, or try another browser or the desktop app. On a remote desktop or a virtual machine 3D is often not available.'
+        : raw;
       const btnText = isHu ? 'Oldal újratöltése' : 'Reload Page';
       const retryText = isHu ? 'Újra (a munkamenet megmarad)' : 'Try again (keeps the session)';
 
@@ -80,9 +87,10 @@ class AppErrorBoundary extends React.Component<
             <h1 className="text-base font-semibold text-red-300">
               {title}
             </h1>
-            <p className="text-xs text-slate-300 leading-relaxed font-mono break-words">
+            <p data-testid="startup-error-text" className={`text-xs text-slate-300 leading-relaxed break-words ${noWebGl ? '' : 'font-mono'}`}>
               {message}
             </p>
+            {noWebGl && <p className="text-[10px] text-slate-500 font-mono break-words">{raw}</p>}
             <div className="flex flex-wrap gap-2">
               {/* the saved session (open files, views, markup) lives in the browser storage, so showing the app again restores it */}
               <button

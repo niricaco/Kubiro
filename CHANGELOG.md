@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [1.86.15] - 2026-12-23
+
+### Changed
+- When the browser cannot start 3D drawing (WebGL is blocked, or the machine is a remote desktop or virtual machine without graphics), the start screen now says what to do (hardware acceleration, driver, another browser or the desktop app) instead of showing the engine's message.
+
+### Fixed
+- A very short negative length in feet and inches read `-0"`; it now reads `0"`.
+
 ## [1.86.14] - 2026-12-23
 
 Found in a review of the whole viewer (odd files and odd saved data).

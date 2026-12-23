@@ -337,6 +337,21 @@ test.describe("everything it was not made for", () => {
     }
   });
 
+  test("a browser without WebGL says what to do, not the engine's message", async ({ page }) => {
+    await page.addInitScript(() => {
+      const real = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+        if (/webgl/i.test(type)) return null;
+        return (real as (...a: unknown[]) => unknown).call(this, type, ...rest) as never;
+      } as typeof real;
+    });
+    await page.goto("/");
+    const text = page.getByTestId("startup-error-text");
+    await expect(text).toBeVisible({ timeout: 40_000 });
+    await expect(text).toContainText(/hardware acceleration|hardveres gyorsítást/);
+    await expect(text).not.toContainText("THREE.");
+  });
+
   test("broken links open the app, not an error screen", async ({ page }) => {
     for (const q of ["?open=notaurl", "?open=javascript:alert(1)", "?open=%E0%A4%A&lang=%00", "#v=garbage"]) {
       await page.goto("about:blank");

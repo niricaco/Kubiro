@@ -14,3 +14,12 @@ describe('formatDistance', () => {
     expect(formatDistance(0.0254 * 2.5, 'in')).toBe('2.50 in');
   });
 });
+
+describe('a length that rounds to nothing in feet and inches', () => {
+  it('is 0", never -0"', async () => {
+    const { formatDistance } = await import('../../src/utils/units');
+    expect(formatDistance(-0.0001, 'ft')).toBe('0"');
+    expect(formatDistance(-0.3048, 'ft')).toBe(`-1' 0"`);
+    expect(formatDistance(0, 'ft')).toBe('0"');
+  });
+});
