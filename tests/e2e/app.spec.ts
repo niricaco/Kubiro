@@ -1542,6 +1542,66 @@ test("wheel zoom never gets stuck close to the model (zoom out recovers quickly)
   expect(await dist()).toBeGreaterThan(close * 2);
 });
 
+test("modules see the length unit a file states: IFC project units, a drawing's INSUNITS, glTF", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  const modelsOf = () =>
+    page.evaluate(async () => {
+      const k = (window as unknown as { kubiro: { run: (n: string, a?: object) => Promise<unknown> } }).kubiro;
+      return (await k.run("kubiro.models")) as { fileName: string; lengthUnit?: number }[];
+    });
+  const unitOf = async (fixture: string) => {
+    await page.setInputFiles("input[type=file]", `tests/fixtures/${fixture}`);
+    await expect(page.getByText(fixture).first()).toBeVisible({ timeout: 30_000 });
+    // the module list follows the viewer's own list a moment later
+    await expect.poll(async () => (await modelsOf()).some((m) => m.fileName === fixture), { timeout: 15_000 }).toBe(true);
+    const m = (await modelsOf()).find((x) => x.fileName === fixture)!;
+    return "lengthUnit" in m ? m.lengthUnit : "absent";
+  };
+  expect(await unitOf("geo.ifc")).toBe(1);
+  expect(await unitOf("geo_mm.ifc")).toBeCloseTo(0.001, 6);
+  expect(await unitOf("layers.dxf")).toBe(1); // $INSUNITS 6 = metres
+  expect(await unitOf("annotated.dxf")).toBeCloseTo(0.001, 6); // $INSUNITS 4 = millimetres
+  expect(await unitOf("red-box.glb")).toBe(1);
+  expect(await unitOf("two-boxes.obj"), "OBJ states no unit").toBe("absent");
+});
+
+test("modules can set the camera: it lands where it was asked to, and a bad request moves nothing", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/two-boxes.obj");
+  await expect(page.getByText("two-boxes.obj").first()).toBeVisible({ timeout: 30_000 });
+  await afterFraming(page);
+  const run = (name: string, args?: object) =>
+    page.evaluate(
+      async ([n, a]) => {
+        const k = (window as unknown as { kubiro: { run: (n: string, a?: object) => Promise<unknown> } }).kubiro;
+        try {
+          return { ok: await k.run(n, (a ?? undefined) as object | undefined) };
+        } catch (e) {
+          return { error: String((e as Error).message) };
+        }
+      },
+      [name, args ?? null] as [string, object | null],
+    );
+  type Cam = { position: number[]; target: number[] };
+  const cam = async () => ((await run("kubiro.camera")) as { ok: Cam }).ok;
+  const position = [12, 7, -9];
+  const target = [1, 0.5, 0];
+  expect(await run("kubiro.setCamera", { position, target })).toEqual({ ok: { ok: true } });
+  await cameraAtRest(page);
+  const c = await cam();
+  for (let i = 0; i < 3; i++) {
+    expect(c.position[i]).toBeCloseTo(position[i], 1);
+    expect(c.target[i]).toBeCloseTo(target[i], 1);
+  }
+  for (const bad of [{ position: [1, 2, NaN], target }, { position: [1, 2], target }, { position: target, target }]) {
+    const r = (await run("kubiro.setCamera", bad)) as { error?: string };
+    expect(r.error, JSON.stringify(bad)).toBeTruthy();
+  }
+  await cameraAtRest(page);
+  const after = await cam();
+  for (let i = 0; i < 3; i++) expect(after.position[i]).toBeCloseTo(c.position[i], 3);
+});
+
 test("STEP assembly structure shows up as layers (parts as categories, assembly as level)", async ({
   page,
 }) => {
@@ -3176,6 +3236,32 @@ test("clashes export as BCF and come back as issues that jump to the clash", asy
   await first.getByRole("button", { name: /^Clash/ }).click();
   await expect(first.getByRole("textbox", { name: /escription/ })).toHaveValue(/ mm\. /); // the clash text travels with the issue
   await expect(page.getByText("Bounding Box").first()).toBeVisible({ timeout: 10_000 });
+});
+
+test("modules read the same clash results as the panel shows, and each element id resolves", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.getByRole("button", { name: "Load Sample Project" }).click();
+  await expect(page.getByText(/IFC2X3|IFC4/).first()).toBeVisible({ timeout: 60_000 });
+  const clashes = () =>
+    page.evaluate(async () => {
+      const k = (window as unknown as { kubiro: { run: (n: string, a?: object) => Promise<unknown> } }).kubiro;
+      const r = (await k.run("kubiro.clashes")) as { clashes: { a: { elementId: string }; b: { elementId: string }; id: string }[]; truncated: boolean };
+      const resolved: boolean[] = [];
+      for (const c of r.clashes.slice(0, 5)) {
+        resolved.push((await k.run("kubiro.element", { id: c.a.elementId })) !== null, (await k.run("kubiro.element", { id: c.b.elementId })) !== null);
+      }
+      return { count: r.clashes.length, truncated: r.truncated, resolved };
+    });
+  expect((await clashes()).count, "before the first run").toBe(0);
+  const side = page.getByRole("complementary");
+  await side.getByRole("button", { name: /^Clash/ }).click();
+  await page.getByRole("button", { name: /Run clash detection|Run/i }).first().click();
+  await expect(page.getByTestId("clash-export-bcf")).toBeVisible({ timeout: 60_000 });
+  const panel = Number((await side.getByRole("button", { name: /^Clash \d+/ }).first().innerText()).match(/\d+/)![0]);
+  const seen = await clashes();
+  expect(seen.count).toBe(panel);
+  expect(seen.resolved.length).toBeGreaterThan(0);
+  expect(seen.resolved.every(Boolean)).toBe(true);
 });
 
 test("a file that fails stays named when another open follows right after it", async ({ page }, testInfo) => {

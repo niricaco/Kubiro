@@ -287,6 +287,7 @@ export async function parseCadFile(
     elements,
     types,
     strayGroups,
+    ...(UNIT_TO_METRES[result.insUnits] ? { lengthUnit: UNIT_TO_METRES[result.insUnits] } : {}),
     drawingScale: options?.rescale ? { ratio: options.scaleRatio ?? 1, rescale: options.rescale } : undefined,
     pickEntity: createCadEntityPicker({
       layers: result.layers,

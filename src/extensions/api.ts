@@ -81,6 +81,13 @@ export interface ModelInfo {
    * data made from the file's own coordinates (e.g. by a command-line run) in the viewer, and the other way round.
    */
   originOffset?: Vec3;
+  /**
+   * Metres per length unit of the file (0.001 for a millimetre file), when the format states one: IFC project units, a
+   * drawing's $INSUNITS, glTF (always 1). Left out when the file does not say (OBJ, STL, PLY ...). Property values come as
+   * the file has them, so a module needs this to read stated lengths (this is about lengths only, not areas or volumes).
+   * Added in Kubiro 1.89: check that it is there before use.
+   */
+  lengthUnit?: number;
 }
 
 export interface CameraInfo {
@@ -107,6 +114,13 @@ export interface ViewportApi {
    * is set, otherwise it is shown from a default distance. Throws on a target that is not finite numbers.
    */
   focus?(target: { point: Vec3 } | { box: { min: Vec3; max: Vec3 } }, opts?: { keepDirection?: boolean }): void;
+  /**
+   * Puts the camera at `position` looking at `target` (viewer metres, Y up), with the usual smooth move, in the main view
+   * (extra split views keep their own directions). Throws on values that are not finite numbers or when both points are the same. Counts as a
+   * camera move by the user: the automatic framing after a load leaves it alone. The projection (perspective / parallel)
+   * stays as it is; `setView` changes it. Added in Kubiro 1.89: check that it exists before use.
+   */
+  setCamera?(view: { position: Vec3; target: Vec3 }): void;
   /** The ray under a screen position (client pixels), for intersecting the module's own planes. */
   ray(clientX: number, clientY: number): { origin: Vec3; direction: Vec3 } | null;
   /** Adds a three.js object (made with `host.three`) to the scene; returns a function that removes it. */
@@ -231,6 +245,14 @@ export interface StorageApi {
   del(key: string): Promise<void>;
 }
 
+/** The triangles of one element. */
+export interface ElementGeometry {
+  /** Corners, x y z per vertex, in viewer space (metres, Y up, origin shift applied). */
+  positions: Float32Array;
+  /** Three vertex numbers per triangle; left out when every three vertices in `positions` are one triangle. */
+  index?: Uint32Array;
+}
+
 export interface ModelsApi {
   list(): ModelInfo[];
   element(id: string): ElementInfo | null;
@@ -239,6 +261,13 @@ export interface ModelsApi {
    * beams and slabs of a hall). Works for every format that has elements. Optional: check that it exists.
    */
   elements?(query?: ElementQuery): ElementSummary[];
+  /**
+   * The triangles of one element, in viewer space, as a copy the module may keep or change. null for an element without
+   * surfaces (drawing lines, points), an unknown id, or one with more triangles than `maxTriangles` when that is given.
+   * Made on request and not kept by the viewer: ask for one element at a time and let the page breathe between many.
+   * The same for every format. Added in Kubiro 1.89: check that it exists before use.
+   */
+  geometry?(id: string, opts?: { maxTriangles?: number }): ElementGeometry | null;
   /** Called when models are opened, closed or shown/hidden. */
   onChange(cb: () => void): () => void;
 }
@@ -277,6 +306,45 @@ export interface KubiroScripting {
   run(name: string, args?: Record<string, unknown>): Promise<unknown>;
 }
 
+/** One side of a clash. */
+export interface ClashElementInfo {
+  /** `modelId:id`, the form `models.element` takes. */
+  elementId: string;
+  modelId: string;
+  modelName: string;
+  name: string;
+  type: string;
+  /** Clash group (group mode only). */
+  group?: string;
+}
+
+/** One result of the viewer's clash test (read only). */
+export interface ClashInfo {
+  id: string;
+  /** Running number as shown in the clash list. */
+  index: number;
+  /** The viewer's own values, as text. */
+  severity: string;
+  status: string;
+  a: ClashElementInfo;
+  b: ClashElementInfo;
+  /** Where the two elements overlap, viewer space. */
+  center: Vec3;
+  box: { min: Vec3; max: Vec3 };
+  penetrationMm: number;
+  storey: string;
+}
+
+/** Results of the viewer's clash test. Added in Kubiro 1.89: check that `host.clash` exists before use. */
+export interface ClashApi {
+  /** The results of the last clash run, in list order; empty before the first run. */
+  results(): ClashInfo[];
+  /** True when the last run stopped at the viewer's result limit, so the list is not complete. */
+  truncated(): boolean;
+  /** Called when a run finishes or a status changes. Returns an unsubscribe function. */
+  onChange(cb: () => void): () => void;
+}
+
 export interface ExtensionHost {
   apiVersion: number;
   appVersion: string;
@@ -285,6 +353,8 @@ export interface ExtensionHost {
   three: unknown;
   viewport: ViewportApi;
   models: ModelsApi;
+  /** The viewer's clash results (1.89+; optional: check that it exists). */
+  clash?: ClashApi;
   /** Who is signed in (added in 1.63; older Kubiro versions have no `auth`: check before use). */
   auth: AuthApi;
   ui: UiApi;

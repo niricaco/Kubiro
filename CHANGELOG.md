@@ -17,6 +17,15 @@ Huge models (measured on two generated IFC files of 100,000 elements each, 235 M
 ### Fixed
 - Quantities: the volume of round parts of an IFC file (round columns, pipes, tubes, bars) was too low, because it was measured on the polygon the part is drawn with: 1.8 % low in small files, 3.8 % over 8 MB and 7.9 % over 30 MB (135 round columns gave 28.97 instead of 31.30 m³). A part that is round all along now gets the volume of the round part, in the CSV export, the command line `qto` and the MCP `quantities` tool. Parts that mix round and flat solids, and the surface area, are still measured on the mesh.
 
+## [1.89.0] - 2026-12-23
+
+### Added
+- Module API, four optional additions (API version stays 1; old modules are not affected, new ones check that a member exists):
+  - `models.list()` entries carry `lengthUnit`, the metres per length unit of the file, when the format states one: IFC project units, a drawing's `$INSUNITS`, glTF. Property values come as the file has them, so a module needs this to read stated lengths.
+  - `viewport.setCamera({ position, target })` (and the script command `kubiro.setCamera`) puts the camera where a module asks, with the usual smooth move; bad values throw and move nothing. The automatic framing after a load leaves it alone, like any camera move by the user.
+  - `models.geometry(id, { maxTriangles })` gives the triangles of one element in viewer space, as a copy, for every format; null for elements without surfaces or above the limit.
+  - `host.clash` (`results()`, `truncated()`, `onChange`) and the script command `kubiro.clashes` give the results of the viewer's last clash run, with element ids in the form `models.element` takes.
+
 ## [1.88.1] - 2026-12-23
 
 ### Fixed

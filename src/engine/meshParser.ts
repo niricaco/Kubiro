@@ -627,6 +627,7 @@ export async function parseMeshFile(
     types: [...typeSet],
     storeys: [...storeyCounts].map(([name, count]) => ({ name, elevation: 0, count })),
     rawBuffer: buffer.byteLength <= 64 * 1024 * 1024 ? buffer : undefined,
+    ...(sourceExt === 'glb' || sourceExt === 'gltf' ? { lengthUnit: 1 } : {}), // the glTF specification says metres
   };
 
   const notice = invalidTriangles > 0 ? t.error.meshInvalid.replace('{file}', fileName).replace('{n}', invalidTriangles.toLocaleString(lang === 'hu' ? 'hu-HU' : 'en-US')) : undefined;

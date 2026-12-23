@@ -55,25 +55,30 @@ function lengthUnitToMetre(api: WebIFC.IfcAPI, modelID: number, id: number, dept
   return undefined;
 }
 
-/** Metres per project length unit (IfcProject.UnitsInContext); 1 when it cannot be read. */
-function projectLengthUnitToMetre(api: WebIFC.IfcAPI, modelID: number): number {
+/** Metres per project length unit (IfcProject.UnitsInContext); undefined when the file does not state one. */
+function statedProjectLengthUnit(api: WebIFC.IfcAPI, modelID: number): number | undefined {
   try {
     const projects = api.GetLineIDsWithType(modelID, WebIFC.IFCPROJECT);
-    if (projects.size() === 0) return 1;
+    if (projects.size() === 0) return undefined;
     const proj = api.GetLine(modelID, projects.get(0), false);
     const ua = (proj?.UnitsInContext as { value?: number } | undefined)?.value;
-    if (typeof ua !== 'number') return 1;
+    if (typeof ua !== 'number') return undefined;
     const units = (api.GetLine(modelID, ua, false)?.Units ?? []) as { value?: number }[];
     for (const ref of units) {
       if (typeof ref?.value !== 'number') continue;
       const u = api.GetLine(modelID, ref.value, false);
       if (u?.UnitType?.value !== 'LENGTHUNIT') continue;
-      return lengthUnitToMetre(api, modelID, ref.value) ?? 1;
+      return lengthUnitToMetre(api, modelID, ref.value);
     }
   } catch {
-    /* unreadable units: assume metres */
+    /* unreadable units */
   }
-  return 1;
+  return undefined;
+}
+
+/** Metres per project length unit; 1 when it cannot be read. */
+function projectLengthUnitToMetre(api: WebIFC.IfcAPI, modelID: number): number {
+  return statedProjectLengthUnit(api, modelID) ?? 1;
 }
 
 let wasmPathOverride: string | null = null;
@@ -590,6 +595,7 @@ export async function parseIfcFile(
   });
   await yieldToMain();
 
+  const lengthUnit = statedProjectLengthUnit(api, modelID);
   let georef: GeoReference | undefined;
   try {
     const ids = api.GetLineIDsWithType(modelID, WebIFC.IFCMAPCONVERSION);
@@ -1162,6 +1168,7 @@ export async function parseIfcFile(
     georef,
     north,
     spatial,
+    lengthUnit,
   };
 
   return { model, modelOffset: appliedOffset };

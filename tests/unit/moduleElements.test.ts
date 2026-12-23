@@ -52,4 +52,9 @@ describe('modelInfo', () => {
     const { originOffset: _o, ...plain } = m as LoadedIfcModel & { originOffset?: unknown };
     expect(modelInfo(plain as LoadedIfcModel)).not.toHaveProperty('originOffset');
   });
+  it('gives the length unit of the file when it states one, and has no such key when it does not', () => {
+    const base = { id: 'm1', fileName: 'hall.ifc', visible: true, elementCount: 3, storeys: [] } as unknown as LoadedIfcModel;
+    expect(modelInfo({ ...base, lengthUnit: 0.001 })).toHaveProperty('lengthUnit', 0.001);
+    expect(modelInfo(base)).not.toHaveProperty('lengthUnit');
+  });
 });

@@ -1,11 +1,11 @@
 // Run-time modules: builds the ExtensionHost each module gets, keeps the installed module files and loads them.
 // Generic on purpose: nothing here knows what a module does (see ARCHITECTURE.md, "Modules").
 import * as THREE from 'three';
-import type { AuthUser, WorkspaceView, WorkspaceSpec, WorkspaceHandle, CommandInfo, CommandSpec, KubiroScripting, ElementInfo, ElementQuery, ElementSummary, ExtensionHost, ExtensionModule, ModelInfo, PanelSpec, Vec3, ViewportApi } from './api';
+import type { AuthUser, WorkspaceView, WorkspaceSpec, WorkspaceHandle, CommandInfo, CommandSpec, KubiroScripting, ClashApi, ClashInfo, ElementGeometry, ElementInfo, ElementQuery, ElementSummary, ExtensionHost, ExtensionModule, ModelInfo, PanelSpec, Vec3, ViewportApi } from './api';
 import { KUBIRO_EXTENSION_API_VERSION } from './api';
 import { kvStore } from '../utils/kvStore';
 import { deliverFile } from '../utils/exportFile';
-import type { IfcElementRecord, LoadedIfcModel } from '../types/bim';
+import type { ClashRecord, IfcElementRecord, LoadedIfcModel } from '../types/bim';
 
 /** What the viewport fills in: the public viewport API, with one shared list of pointer interceptors. */
 export type HostViewport = Omit<ViewportApi, 'setPointerInterceptor' | 'setClickInterceptor'> & {
@@ -47,6 +47,8 @@ export interface ModuleStatus {
 export interface HostDeps {
   viewport: () => HostViewport | null;
   models: () => LoadedIfcModel[];
+  /** The clash results of the last run, and whether that run stopped at the result limit. */
+  clashes?: () => { list: ClashRecord[]; truncated: boolean };
   language: () => string;
   /** Applies a module's view request (projection, top view, cut-above plane); filled by the app. */
   setView?: (view: WorkspaceView) => void;
@@ -73,15 +75,73 @@ export function elementInfo(el: IfcElementRecord): ElementInfo {
 
 /** `models.elements`: elements of the open models (visible ones by default) with type and box, filtered. */
 /** A model as modules see it (the box is added by the host from the viewer). */
-export function modelInfo(m: Pick<LoadedIfcModel, 'id' | 'fileName' | 'visible' | 'elementCount' | 'storeys' | 'originOffset'>): Omit<ModelInfo, 'box'> {
+export function modelInfo(m: Pick<LoadedIfcModel, 'id' | 'fileName' | 'visible' | 'elementCount' | 'storeys' | 'originOffset' | 'lengthUnit'>): Omit<ModelInfo, 'box'> {
   return {
     id: m.id,
     fileName: m.fileName,
     visible: m.visible,
     elementCount: m.elementCount,
     storeys: m.storeys.map((s) => ({ name: s.name, elevation: s.elevation })),
+    ...(m.lengthUnit ? { lengthUnit: m.lengthUnit } : {}),
     ...(m.originOffset ? { originOffset: [m.originOffset[0], m.originOffset[1], m.originOffset[2]] as Vec3 } : {}),
   };
+}
+
+/** A clash result as modules see it: element ids in the form `models.element` takes, no internal numbers. */
+export function clashInfo(c: ClashRecord): ClashInfo {
+  const v3 = (v: [number, number, number]): Vec3 => [v[0], v[1], v[2]];
+  return {
+    id: c.id,
+    index: c.index,
+    severity: String(c.severity),
+    status: String(c.status),
+    a: { elementId: `${c.modelAId}:${c.elementAExpressID}`, modelId: c.modelAId, modelName: c.modelAName, name: c.elementAName, type: c.elementAType, ...(c.groupAName ? { group: c.groupAName } : {}) },
+    b: { elementId: `${c.modelBId}:${c.elementBExpressID}`, modelId: c.modelBId, modelName: c.modelBName, name: c.elementBName, type: c.elementBType, ...(c.groupBName ? { group: c.groupBName } : {}) },
+    center: v3(c.intersectionCenter),
+    box: { min: v3(c.intersectionMin), max: v3(c.intersectionMax) },
+    penetrationMm: c.penetrationMm,
+    storey: c.storeyName,
+  };
+}
+
+/** The triangles of an element in viewer space (a copy), or null without surfaces / above `maxTriangles`. */
+export function elementGeometry(el: IfcElementRecord, maxTriangles = Infinity): ElementGeometry | null {
+  const parts: { pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute; index: THREE.BufferAttribute | null; matrix: THREE.Matrix4 }[] = [];
+  let triangles = 0;
+  let vertices = 0;
+  for (const mesh of el.meshes) {
+    const pos = mesh.geometry?.getAttribute('position');
+    if (!pos) continue;
+    const index = mesh.geometry.getIndex();
+    const t = Math.floor((index ? index.count : pos.count) / 3);
+    if (t === 0) continue;
+    triangles += t;
+    vertices += pos.count;
+    if (triangles > maxTriangles) return null;
+    parts.push({ pos, index, matrix: mesh.matrixWorld });
+  }
+  if (triangles === 0) return null;
+  const positions = new Float32Array(vertices * 3);
+  const anyIndexed = parts.some((p) => p.index);
+  const index = anyIndexed ? new Uint32Array(triangles * 3) : undefined;
+  const v = new THREE.Vector3();
+  let vo = 0;
+  let io = 0;
+  for (const p of parts) {
+    for (let i = 0; i < p.pos.count; i++) {
+      v.fromBufferAttribute(p.pos, i).applyMatrix4(p.matrix);
+      positions[(vo + i) * 3] = v.x;
+      positions[(vo + i) * 3 + 1] = v.y;
+      positions[(vo + i) * 3 + 2] = v.z;
+    }
+    if (index) {
+      const n = Math.floor((p.index ? p.index.count : p.pos.count) / 3) * 3;
+      for (let i = 0; i < n; i++) index[io + i] = vo + (p.index ? p.index.getX(i) : i);
+      io += n;
+    }
+    vo += p.pos.count;
+  }
+  return index ? { positions, index } : { positions };
 }
 
 export function listElements(models: LoadedIfcModel[], q: ElementQuery = {}): ElementSummary[] {
@@ -127,6 +187,7 @@ export class ExtensionManager {
   private running = new Map<string, () => void>();
   private listeners = new Set<() => void>();
   private modelListeners = new Set<() => void>();
+  private clashListeners = new Set<() => void>();
   private panelSeq = 0;
   private commands = new Map<string, CommandSpec>();
   private workspaces = new Map<string, WorkspaceEntry>();
@@ -204,6 +265,25 @@ export class ExtensionManager {
         if (point) core.viewport.focus({ point }, { keepDirection: a.keepDirection === true });
         else if (min && max) core.viewport.focus({ box: { min, max } }, { keepDirection: a.keepDirection === true });
         else throw new Error('kubiro.focus needs { point: [x,y,z] } or { min: [x,y,z], max: [x,y,z] }');
+        return { ok: true };
+      },
+    });
+    add({
+      name: 'kubiro.clashes',
+      description: "Results of the viewer's last clash run: { clashes: [...], truncated } (elements as modelId:id, viewer metres).",
+      run: () => ({ clashes: core.clash?.results() ?? [], truncated: core.clash?.truncated() ?? false }),
+    });
+    add({
+      name: 'kubiro.setCamera',
+      description: 'Put the camera at position looking at target (viewer metres, Y up): { position: [x,y,z], target: [x,y,z] }.',
+      params: {
+        type: 'object',
+        properties: { position: { type: 'array', items: { type: 'number' } }, target: { type: 'array', items: { type: 'number' } } },
+        required: ['position', 'target'],
+      },
+      run: (a) => {
+        if (!core.viewport.setCamera) throw new Error('The viewport is not ready');
+        core.viewport.setCamera({ position: a.position as [number, number, number], target: a.target as [number, number, number] });
         return { ok: true };
       },
     });
@@ -323,6 +403,10 @@ export class ExtensionManager {
   }
   getStatus(): ModuleStatus[] {
     return this.statusList;
+  }
+  /** Call when a clash run finishes or a clash status changes. */
+  clashesChanged() {
+    for (const cb of this.clashListeners) cb();
   }
   /** Call when models are opened, closed or shown/hidden. */
   modelsChanged() {
@@ -476,6 +560,7 @@ export class ExtensionManager {
       },
       camera: () => vp()?.camera() ?? null,
       focus: (target, opts) => vp()?.focus?.(target, opts),
+      setCamera: (view) => vp()?.setCamera?.(view),
       setView: (v) => d.setView?.(v),
     };
     const ns = `${moduleId}:`;
@@ -496,11 +581,30 @@ export class ExtensionManager {
           return el ? elementInfo(el) : null;
         },
         elements: (q = {}) => listElements(d.models(), q),
+        geometry: (id, opts) => {
+          const modelId = id.slice(0, id.lastIndexOf(':'));
+          const m = d.models().find((x) => x.id === modelId);
+          const el = m?.elements.get(Number(id.slice(id.lastIndexOf(':') + 1)));
+          const max = opts?.maxTriangles;
+          return el ? elementGeometry(el, typeof max === 'number' && max >= 0 ? max : Infinity) : null;
+        },
         onChange: (cb) => {
           this.modelListeners.add(cb);
           return track(() => this.modelListeners.delete(cb));
         },
       },
+      ...(d.clashes
+        ? {
+            clash: {
+              results: () => d.clashes!().list.map(clashInfo),
+              truncated: () => d.clashes!().truncated,
+              onChange: (cb: () => void) => {
+                this.clashListeners.add(cb);
+                return track(() => this.clashListeners.delete(cb));
+              },
+            } satisfies ClashApi,
+          }
+        : {}),
       auth: {
         user: () => d.auth?.user() ?? null,
         onChange: (cb) => track(d.auth?.onChange(cb) ?? (() => {})),
