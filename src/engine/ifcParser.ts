@@ -2,6 +2,7 @@ import { northFromRatios, northFromRotation } from '../utils/north';
 import * as THREE from 'three';
 import * as WebIFC from 'web-ifc';
 import {
+  ElementMesh,
   GeoReference,
   IfcElementRecord,
   IfcPropertyItem,
@@ -15,10 +16,13 @@ import { en } from '../i18n/en';
 import { hu } from '../i18n/hu';
 import { Language } from '../i18n/LanguageContext';
 import { yieldNow } from '../utils/yieldNow';
+import { BatchGeometryView } from './batchGeometry';
+import { installBatchCulling, spatialOrder } from '../utils/batchCulling';
+import { createStepIndexer, type StepIndex } from './stepText';
+import { createRoundBodyTest, readElementHeader, readPropertySetsFromText } from './ifcText';
 
 let ifcApiInstance: WebIFC.IfcAPI | null = null;
 let initPromise: Promise<WebIFC.IfcAPI> | null = null;
-const _clashDummyMaterial = new THREE.MeshBasicMaterial();
 
 export interface ParseProgressInfo {
   percent: number;
@@ -267,7 +271,8 @@ function buildStoreyLookup(
   return { elementToStorey, storeys };
 }
 
-async function buildPropertySetLookup(
+/** Property sets read line by line through web-ifc: the fallback when the file text cannot be indexed reliably. */
+export async function buildPropertySetLookup(
   api: WebIFC.IfcAPI,
   modelID: number,
   onProgress?: (progress: ParseProgressInfo) => void,
@@ -378,6 +383,8 @@ export interface PendingPlacement {
   a: number;
   hasColor: boolean;
   isTransparent: boolean;
+  /** The element piece this placement draws: once the batch holds the shape, the piece reads it from there. */
+  mesh?: ElementMesh;
 }
 
 interface PendingRawElement {
@@ -406,7 +413,26 @@ export async function buildBatchesForPlacements(
 
   const MAX_VERTS_PER_BATCH = 1_200_000;
   const MAX_INDICES_PER_BATCH = 2_400_000;
-  const MAX_INSTANCES_PER_BATCH = 28_000;
+  // Small enough that a batch is a compact piece of the model (whole batches fall in or out of the view, see
+  // utils/batchCulling), large enough that a million pieces are still only about a hundred draw calls.
+  const MAX_INSTANCES_PER_BATCH = 8_192;
+
+  // neighbours in space go into the same batch
+  if (placements.length > MAX_INSTANCES_PER_BATCH) {
+    const centers = new Float64Array(placements.length * 3);
+    for (let i = 0; i < placements.length; i++) {
+      const p = placements[i];
+      if (p.geometry.boundingBox === null) p.geometry.computeBoundingBox();
+      _tempCenter.copy(p.geometry.boundingBox!.min).add(p.geometry.boundingBox!.max).multiplyScalar(0.5).applyMatrix4(p.matrix);
+      centers[i * 3] = _tempCenter.x;
+      centers[i * 3 + 1] = _tempCenter.y;
+      centers[i * 3 + 2] = _tempCenter.z;
+    }
+    const order = spatialOrder(centers);
+    const sorted = new Array<PendingPlacement>(placements.length);
+    for (let i = 0; i < order.length; i++) sorted[i] = placements[order[i]];
+    placements = sorted;
+  }
 
   let cursor = 0;
   const total = placements.length;
@@ -460,14 +486,17 @@ export async function buildBatchesForPlacements(
     );
     batch.perObjectFrustumCulled = true;
     batch.sortObjects = isTransparent;
+    installBatchCulling(batch);
     batch.castShadow = false;
     batch.receiveShadow = false;
     batch.userData = { modelId, isTransparent };
 
     const geomIdMap = new Map<THREE.BufferGeometry, number>();
+    const views = new Map<THREE.BufferGeometry, BatchGeometryView>();
     for (const geom of uniqueGeoms.keys()) {
       const batchGeomId = batch.addGeometry(geom);
       geomIdMap.set(geom, batchGeomId);
+      views.set(geom, new BatchGeometryView(batch, batchGeomId));
     }
 
     const instanceToExpressId = new Map<number, number>();
@@ -480,6 +509,7 @@ export async function buildBatchesForPlacements(
       color.setRGB(p.r, p.g, p.b);
       batch.setColorAt(instanceId, color);
       instanceToExpressId.set(instanceId, p.expressID);
+      if (p.mesh) p.mesh.geometry = views.get(p.geometry)!;
 
       const rec = elements.get(p.expressID);
       if (rec) {
@@ -627,7 +657,36 @@ export async function parseIfcFile(
 
   const { elementToStorey, storeys } = buildStoreyLookup(api, modelID, lang);
   const spatial = buildSpatialStructure(api, modelID);
-  const psetLookup = await buildPropertySetLookup(api, modelID, onProgress, lang);
+  // Property sets and element names come straight from the file text (about ten times faster than a web-ifc line
+  // read per property). The text index is trusted only when it found exactly the lines web-ifc found.
+  let stepIndex: StepIndex | null = null;
+  try {
+    const indexer = createStepIndexer(buffer);
+    while (!indexer.advance(8 * 1024 * 1024)) {
+      onProgress?.({ percent: 24 + Math.round(indexer.progress() * 4), stage: t.loading.hierarchyRead });
+      await yieldToMain();
+    }
+    const built = indexer.finish();
+    if (built.count > 0 && built.count === api.GetAllLines(modelID).size()) stepIndex = built;
+  } catch {
+    stepIndex = null;
+  }
+  let psetLookup: Map<number, IfcPropertySetInfo[]> | null = null;
+  if (stepIndex) {
+    const locale = lang === 'hu' ? 'hu-HU' : 'en-US';
+    try {
+      psetLookup = (
+        await readPropertySetsFromText(stepIndex, lang, async (fraction) => {
+          onProgress?.({ percent: 28 + Math.round(fraction * 16), stage: t.loading.readingProps, detail: `${Math.round(fraction * 100).toLocaleString(locale)} %` });
+          await yieldToMain();
+        })
+      ).byElement;
+    } catch {
+      // whatever the text reader tripped over must not stop the file from opening: the engine reads it instead
+      stepIndex = null;
+    }
+  }
+  if (!psetLookup) psetLookup = await buildPropertySetLookup(api, modelID, onProgress, lang);
 
   const modelId = `model_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const tintColor = MODEL_TINT_PALETTE[modelIndex % MODEL_TINT_PALETTE.length];
@@ -660,119 +719,175 @@ export async function parseIfcFile(
   });
   await yieldToMain();
 
-  api.StreamAllMeshes(
-    modelID,
-    (flatMesh: WebIFC.FlatMesh) => {
-      const expressID = flatMesh.expressID;
-      const elementPlacements: PendingPlacement[] = [];
-      const count = flatMesh.geometries.size();
+  const onFlatMesh = (flatMesh: WebIFC.FlatMesh) => {
+    const expressID = flatMesh.expressID;
+    const elementPlacements: PendingPlacement[] = [];
+    const count = flatMesh.geometries.size();
 
-      for (let i = 0; i < count; i++) {
-        const placed = flatMesh.geometries.get(i);
-        if (placed.geomType !== WebIFC.GEOM_TRIANGLES) continue;
+    for (let i = 0; i < count; i++) {
+      const placed = flatMesh.geometries.get(i);
+      if (placed.geomType !== WebIFC.GEOM_TRIANGLES) continue;
 
-        const geomExprId = placed.geometryExpressID;
-        let baseGeom = geomCachePos.get(geomExprId);
-        if (baseGeom === undefined) {
-          const geomData = api.GetGeometry(modelID, geomExprId);
-          const rawIndices = api.GetIndexArray(
-            geomData.GetIndexData(),
-            geomData.GetIndexDataSize()
-          );
-          const rawVertices = api.GetVertexArray(
-            geomData.GetVertexData(),
-            geomData.GetVertexDataSize()
-          );
+      const geomExprId = placed.geometryExpressID;
+      let baseGeom = geomCachePos.get(geomExprId);
+      if (baseGeom === undefined) {
+        const geomData = api.GetGeometry(modelID, geomExprId);
+        const rawIndices = api.GetIndexArray(
+          geomData.GetIndexData(),
+          geomData.GetIndexDataSize()
+        );
+        const rawVertices = api.GetVertexArray(
+          geomData.GetVertexData(),
+          geomData.GetVertexDataSize()
+        );
 
-          if (rawIndices.length === 0 || rawVertices.length === 0) {
-            if (typeof (geomData as { delete?: () => void }).delete === 'function') {
-              geomData.delete();
-            }
-            geomCachePos.set(geomExprId, null);
-            continue;
-          }
-
-          const { positions, normals } = unpackInterleavedVertices(rawVertices);
-          const indices = new Uint32Array(rawIndices);
+        if (rawIndices.length === 0 || rawVertices.length === 0) {
           if (typeof (geomData as { delete?: () => void }).delete === 'function') {
             geomData.delete();
           }
-
-          const created = new THREE.BufferGeometry();
-          created.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-          created.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-          created.setIndex(new THREE.BufferAttribute(indices, 1));
-          created.computeBoundingBox();
-          created.computeBoundingSphere();
-          geomCachePos.set(geomExprId, created);
-          baseGeom = created;
+          geomCachePos.set(geomExprId, null);
+          continue;
         }
 
-        if (!baseGeom) continue;
-
-        const idxAttr = baseGeom.getIndex();
-        totalTriangles += idxAttr
-          ? Math.floor(idxAttr.count / 3)
-          : Math.floor(baseGeom.getAttribute('position').count / 3);
-
-        const rawMatrix = new THREE.Matrix4().fromArray(placed.flatTransformation);
-        let geomToUse = baseGeom;
-        let positiveMatrix = rawMatrix;
-
-        if (rawMatrix.determinant() < 0) {
-          let mirrored = geomCacheNeg.get(geomExprId);
-          if (!mirrored) {
-            mirrored = createMirroredGeometry(baseGeom);
-            geomCacheNeg.set(geomExprId, mirrored);
-          }
-          geomToUse = mirrored;
-          positiveMatrix = rawMatrix.clone().multiply(_negXScale);
+        const { positions, normals } = unpackInterleavedVertices(rawVertices);
+        const indices = new Uint32Array(rawIndices);
+        if (typeof (geomData as { delete?: () => void }).delete === 'function') {
+          geomData.delete();
         }
 
-        let r = placed.color.x;
-        let g = placed.color.y;
-        let b = placed.color.z;
-        const a = placed.color.w;
-
-        if (placed.hasColor && r < 0.08 && g < 0.08 && b < 0.08) {
-          r = 0.22;
-          g = 0.24;
-          b = 0.27;
-        }
-
-        if (geomToUse.boundingBox) {
-          _tempBox.copy(geomToUse.boundingBox).applyMatrix4(positiveMatrix);
-          rawBox.union(_tempBox);
-          _tempBox.getCenter(_tempCenter);
-          rawCenterXs.push(_tempCenter.x);
-          rawMinYs.push(_tempBox.min.y);
-          rawCenterZs.push(_tempCenter.z);
-        }
-
-        elementPlacements.push({
-          expressID,
-          geometry: geomToUse,
-          matrix: positiveMatrix,
-          r,
-          g,
-          b,
-          a,
-          hasColor: placed.hasColor,
-          isTransparent: placed.hasColor && a < 0.96,
-        });
+        const created = new THREE.BufferGeometry();
+        created.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        created.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+        created.setIndex(new THREE.BufferAttribute(indices, 1));
+        created.computeBoundingBox();
+        created.computeBoundingSphere();
+        geomCachePos.set(geomExprId, created);
+        baseGeom = created;
       }
 
-      if (elementPlacements.length > 0) {
-        pendingElements.push({ expressID, placements: elementPlacements });
+      if (!baseGeom) continue;
+
+      const idxAttr = baseGeom.getIndex();
+      totalTriangles += idxAttr
+        ? Math.floor(idxAttr.count / 3)
+        : Math.floor(baseGeom.getAttribute('position').count / 3);
+
+      const rawMatrix = new THREE.Matrix4().fromArray(placed.flatTransformation);
+      let geomToUse = baseGeom;
+      let positiveMatrix = rawMatrix;
+
+      if (rawMatrix.determinant() < 0) {
+        let mirrored = geomCacheNeg.get(geomExprId);
+        if (!mirrored) {
+          mirrored = createMirroredGeometry(baseGeom);
+          geomCacheNeg.set(geomExprId, mirrored);
+        }
+        geomToUse = mirrored;
+        positiveMatrix = rawMatrix.clone().multiply(_negXScale);
       }
 
-      if (typeof (flatMesh as { delete?: () => void }).delete === 'function') {
-        flatMesh.delete();
-      }
-    },
-    true
-  );
+      let r = placed.color.x;
+      let g = placed.color.y;
+      let b = placed.color.z;
+      const a = placed.color.w;
 
+      if (placed.hasColor && r < 0.08 && g < 0.08 && b < 0.08) {
+        r = 0.22;
+        g = 0.24;
+        b = 0.27;
+      }
+
+      if (geomToUse.boundingBox) {
+        _tempBox.copy(geomToUse.boundingBox).applyMatrix4(positiveMatrix);
+        rawBox.union(_tempBox);
+        _tempBox.getCenter(_tempCenter);
+        rawCenterXs.push(_tempCenter.x);
+        rawMinYs.push(_tempBox.min.y);
+        rawCenterZs.push(_tempCenter.z);
+      }
+
+      elementPlacements.push({
+        expressID,
+        geometry: geomToUse,
+        matrix: positiveMatrix,
+        r,
+        g,
+        b,
+        a,
+        hasColor: placed.hasColor,
+        isTransparent: placed.hasColor && a < 0.96,
+      });
+    }
+
+    if (elementPlacements.length > 0) {
+      pendingElements.push({ expressID, placements: elementPlacements });
+    }
+
+    if (typeof (flatMesh as { delete?: () => void }).delete === 'function') {
+      flatMesh.delete();
+    }
+  };
+
+  // The meshes are asked for in blocks of elements with a pause in between: one StreamAllMeshes call for the whole
+  // file held the page frozen for seconds on big models. The element types are the ones StreamAllMeshes walks.
+  let streamedInBlocks = false;
+  try {
+    const skipTypes = new Set<number>([WebIFC.IFCOPENINGELEMENT, WebIFC.IFCSPACE, WebIFC.IFCOPENINGSTANDARDCASE]);
+    const elementTypes = api
+      .GetAllTypesOfModel(modelID)
+      .map((ty) => ty.typeID)
+      .filter((ty) => !skipTypes.has(ty) && api.IsIfcElement(ty));
+    const idLists: number[][] = [];
+    let totalIds = 0;
+    for (const ty of elementTypes) {
+      const vec = api.GetLineIDsWithType(modelID, ty, false);
+      const n = vec.size();
+      if (n === 0) continue;
+      const ids = new Array<number>(n);
+      for (let i = 0; i < n; i++) ids[i] = vec.get(i);
+      idLists.push(ids);
+      totalIds += n;
+    }
+    const BLOCK = 256;
+    let doneIds = 0;
+    let lastPause = typeof performance !== 'undefined' ? performance.now() : 0;
+    for (const ids of idLists) {
+      for (let i = 0; i < ids.length; i += BLOCK) {
+        const block = ids.slice(i, i + BLOCK);
+        api.StreamMeshes(modelID, block, onFlatMesh);
+        doneIds += block.length;
+        const now = typeof performance !== 'undefined' ? performance.now() : 0;
+        if (now - lastPause > 24) {
+          onProgress?.({
+            percent: 46 + Math.round((doneIds / Math.max(1, totalIds)) * 10),
+            stage: t.loading.extractGeom,
+            detail: `${doneIds.toLocaleString(lang === 'hu' ? 'hu-HU' : 'en-US')} / ${totalIds.toLocaleString(lang === 'hu' ? 'hu-HU' : 'en-US')} ${lang === 'hu' ? 'elem' : 'elements'}`,
+          });
+          await yieldToMain();
+          lastPause = typeof performance !== 'undefined' ? performance.now() : 0;
+        }
+      }
+    }
+    streamedInBlocks = true;
+  } catch {
+    streamedInBlocks = false;
+  }
+  if (!streamedInBlocks) {
+    // an engine without the per-type calls: everything in one go, as before (elements already received are kept once)
+    const have = new Set(pendingElements.map((e) => e.expressID));
+    api.StreamAllMeshes(modelID, (flatMesh: WebIFC.FlatMesh) => {
+      if (have.has(flatMesh.expressID)) {
+        if (typeof (flatMesh as { delete?: () => void }).delete === 'function') flatMesh.delete();
+        return;
+      }
+      onFlatMesh(flatMesh);
+    });
+  }
+
+  const typeNames = new Map<string, string>();
+  // the engine draws a circle as a polygon of one side less than the setting (9, 13 or 19 sides)
+  const isRoundBody = stepIndex ? createRoundBodyTest(stepIndex) : null;
+  const roundSides = circleSegments - 1;
   const opaquePlacements: PendingPlacement[] = [];
   const transparentPlacements: PendingPlacement[] = [];
   let lastYield = typeof performance !== 'undefined' ? performance.now() : 0;
@@ -795,32 +910,54 @@ export async function parseIfcFile(
     const expressID = item.expressID;
 
     let ifcType = 'IFCBUILDINGELEMENTPROXY';
-    try {
-      const typeCode = api.GetLineType(modelID, expressID);
-      ifcType = api.GetNameFromTypeCode(typeCode) || ifcType;
-    } catch {
-      // ignore
-    }
-
-    let elemName = `${ifcType} #${expressID}`;
+    let elemName = '';
     let globalId = '';
-    try {
-      const line = api.GetLine(modelID, expressID, false);
-      if (line?.Name?.value) elemName = String(line.Name.value);
-      if (line?.GlobalId?.value) globalId = String(line.GlobalId.value);
-      const objType = line?.ObjectType?.value
-        ? String(line.ObjectType.value).toUpperCase()
-        : '';
-      if (
-        ifcType === 'IFCFLOWSEGMENT' &&
-        (objType === 'IFCPIPESEGMENT' ||
-          objType === 'IFCDUCTSEGMENT' ||
-          objType === 'IFCCABLECARRIERSEGMENT')
-      ) {
-        ifcType = objType;
+    let objType = '';
+    let header: ReturnType<typeof readElementHeader> = null;
+    if (stepIndex) {
+      try {
+        header = readElementHeader(stepIndex, expressID);
+      } catch {
+        header = null; // this element's name comes from the engine
       }
-    } catch {
-      // ignore
+    }
+    if (header) {
+      // the entity name in web-ifc's spelling (IfcWall), as the rest of the app knows it
+      let proper = typeNames.get(header.type);
+      if (proper === undefined) {
+        try {
+          proper = api.GetNameFromTypeCode(api.GetTypeCodeFromName(header.type)) || '';
+        } catch {
+          proper = '';
+        }
+        typeNames.set(header.type, proper);
+      }
+      ifcType = proper || ifcType;
+      elemName = header.name;
+      globalId = header.globalId;
+      objType = header.objectType.toUpperCase();
+    } else {
+      try {
+        const typeCode = api.GetLineType(modelID, expressID);
+        ifcType = api.GetNameFromTypeCode(typeCode) || ifcType;
+      } catch {
+        // ignore
+      }
+      try {
+        const line = api.GetLine(modelID, expressID, false);
+        if (line?.Name?.value) elemName = String(line.Name.value);
+        if (line?.GlobalId?.value) globalId = String(line.GlobalId.value);
+        if (line?.ObjectType?.value) objType = String(line.ObjectType.value).toUpperCase();
+      } catch {
+        // ignore
+      }
+    }
+    if (!elemName) elemName = `${ifcType} #${expressID}`;
+    if (
+      ifcType === 'IFCFLOWSEGMENT' &&
+      (objType === 'IFCPIPESEGMENT' || objType === 'IFCDUCTSEGMENT' || objType === 'IFCCABLECARRIERSEGMENT')
+    ) {
+      ifcType = objType;
     }
     typeSet.add(ifcType);
 
@@ -832,7 +969,7 @@ export async function parseIfcFile(
     }
 
     const fallbackColor = new THREE.Color(getIfcCategoryMeta(ifcType).defaultHex);
-    const elementMeshes: THREE.Mesh[] = [];
+    const elementMeshes: ElementMesh[] = [];
 
     for (const placement of item.placements) {
       if (!placement.hasColor) {
@@ -847,22 +984,13 @@ export async function parseIfcFile(
       if (placement.isTransparent) transparentPlacements.push(placement);
       else opaquePlacements.push(placement);
 
-      const mesh = new THREE.Mesh(placement.geometry, _clashDummyMaterial);
-      mesh.matrixAutoUpdate = false;
-      mesh.matrix.copy(placement.matrix);
-      mesh.matrixWorld.copy(placement.matrix);
-      mesh.userData = {
-        modelId,
-        expressID,
-        ifcType,
-        name: elemName,
-        globalId,
-        storeyName,
-      };
+      // the placement's own matrix is the piece's place in the world (the origin shift below moves both at once)
+      const mesh: ElementMesh = { geometry: placement.geometry, matrixWorld: placement.matrix };
+      placement.mesh = mesh;
       elementMeshes.push(mesh);
     }
 
-    elements.set(expressID, {
+    const record: IfcElementRecord = {
       id: `${modelId}:${expressID}`,
       modelId,
       expressID,
@@ -875,7 +1003,13 @@ export async function parseIfcFile(
       renderInstances: [],
       worldBox: new THREE.Box3(),
       propertySets: psetLookup.get(expressID) ?? [],
-    });
+    };
+    try {
+      if (isRoundBody?.(expressID)) record.roundSides = roundSides;
+    } catch {
+      // unreadable shape description: the quantities stay those of the mesh
+    }
+    elements.set(expressID, record);
   }
 
   api.CloseModel(modelID);
@@ -934,8 +1068,6 @@ export async function parseIfcFile(
   for (const record of elements.values()) {
     record.worldBox.makeEmpty();
     for (const mesh of record.meshes) {
-      applyOffsetToMatrix(mesh.matrix);
-      mesh.matrixWorld.copy(mesh.matrix);
       if (mesh.geometry.boundingBox) {
         _tempBox.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
         record.worldBox.union(_tempBox);

@@ -11,6 +11,7 @@ import { angleAt, polygonArea, polygonCentroid, polygonPerimeter } from '../util
 import { buildClipPlane } from '../utils/clipping';
 import { EdgeBudget, edgeCaps, shouldBuildMeshEdges, sortLargestFirst } from '../utils/edgePlan';
 import { applyEdgeLod, EDGE_LOD_MIN_PX, maxScale, partThickness, type EdgeLodUniforms } from '../utils/edgeLod';
+import { batchesOnRay } from '../utils/batchCulling';
 import { resolveInstanceColor } from '../utils/colorDecision';
 import { pointLod } from '../engine/pointLod';
 import { patchAdaptiveFragment } from '../utils/adaptiveLine';
@@ -28,6 +29,7 @@ import {
   ActiveTool,
   CameraPreset,
   ClashRecord,
+  ElementGeometry,
   IfcElementRecord,
   LoadedIfcModel,
   MeasurementRecord,
@@ -526,12 +528,12 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     walkYaw: number;
     walkPitch: number;
     edgeMat: THREE.LineBasicMaterial;
-    edgeGeomCache: WeakMap<THREE.BufferGeometry, Float32Array>;
+    edgeGeomCache: WeakMap<ElementGeometry, Float32Array>;
     /** Edges only where they help: per-part size on every edge, hidden by the GPU when the part is tiny on screen. */
     edgeLod: EdgeLodUniforms;
     /** "edges only" display mode shows every edge (surfaces are hidden there, so nothing else shows the part). */
     edgeLodOff: boolean;
-    thicknessCache: WeakMap<THREE.BufferGeometry, number>;
+    thicknessCache: WeakMap<ElementGeometry, number>;
     requestRender: () => void;
     renderNow: () => void;
     applyCameraCommand: (cmd: Omit<CameraCommand, 'seq'>) => void;
@@ -2013,14 +2015,15 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       raycaster.setFromCamera(pointerNdc, vcam());
 
       const batchLookup = new Map<THREE.Object3D, { model: LoadedIfcModel; entry: ModelBatchEntry }>();
-      const batchMeshes: THREE.Object3D[] = [];
+      const allBatches: THREE.BatchedMesh[] = [];
       for (const m of stateRef.current.models) {
         if (!m.visible) continue;
         for (const entry of m.batches) {
-          batchMeshes.push(entry.mesh);
+          allBatches.push(entry.mesh);
           batchLookup.set(entry.mesh, { model: m, entry });
         }
       }
+      const batchMeshes = batchesOnRay(raycaster, allBatches);
 
       if (batchMeshes.length === 0) return null;
       const hits = raycaster.intersectObjects(batchMeshes, false);
@@ -3246,7 +3249,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           extRay.near = 0;
           extRay.far = maxDistance ?? Infinity;
           const lookup = new Map<THREE.Object3D, { model: LoadedIfcModel; entry: ModelBatchEntry }>();
-          const meshes: THREE.Object3D[] = [];
+          const meshes: THREE.BatchedMesh[] = [];
           for (const m of stateRef.current.models) {
             if (!m.visible) continue;
             for (const entry of m.batches) {
@@ -3254,7 +3257,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
               lookup.set(entry.mesh, { model: m, entry });
             }
           }
-          const hit = extRay.intersectObjects(meshes, false)[0];
+          const hit = extRay.intersectObjects(batchesOnRay(extRay, meshes), false)[0];
           extRay.far = Infinity;
           if (!hit) return null;
           const meta = lookup.get(hit.object);
@@ -3557,6 +3560,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   }, [showGrid, sectionEnabled, sectionPlanes, sectionBox, models, activeSheets]);
 
   // Sync BatchedMesh visibility, instance colors, X-Ray, tint, opacity, edges, selection & clashes
+  const lastSyncRef = useRef<{ inputs: unknown[]; selectedId: string | null | undefined; activeClashId: string | null | undefined } | null>(null);
   useEffect(() => {
     const ref = sceneRefs.current;
     if (!ref) return;
@@ -3593,6 +3597,26 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     }
 
     let selectedRecord: IfcElementRecord | null = null;
+
+    // A click or a step in the clash list changes two or four elements: only those are recoloured then. Everything
+    // else (layers, colours, a new clash run, search hits...) walks every element as before.
+    const syncInputs: unknown[] = [models, hiddenTypes, hiddenStoreys, hiddenElementIds, colorByCategory, colorOverrideAll, categoryColors, clashes, isolateClashes, focusIds, focusIsolate];
+    const prevSync = lastSyncRef.current;
+    const onlySelectionChanged = !!prevSync && prevSync.inputs.length === syncInputs.length && prevSync.inputs.every((v, i) => v === syncInputs[i]);
+    const dirtyIds = new Set<string>();
+    if (onlySelectionChanged) {
+      for (const id of [prevSync!.selectedId, selectedElementId]) if (id) dirtyIds.add(id);
+      for (const cid of [prevSync!.activeClashId, activeClashId]) {
+        const c = cid ? clashes.find((x) => x.id === cid) : null;
+        if (c) {
+          dirtyIds.add(`${c.modelAId}:${c.elementAExpressID}`);
+          dirtyIds.add(`${c.modelBId}:${c.elementBExpressID}`);
+        }
+      }
+    }
+    lastSyncRef.current = { inputs: syncInputs, selectedId: selectedElementId, activeClashId };
+    const canvasData = ref.renderer.domElement.dataset;
+    if (!onlySelectionChanged) canvasData.fullSyncs = String(Number(canvasData.fullSyncs ?? 0) + 1);
 
     for (const model of models) {
       const tintHex = new THREE.Color(model.tintColor).getHex();
@@ -3632,7 +3656,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         if (changed) lm.needsUpdate = true;
       }
 
-      for (const el of model.elements.values()) {
+      const syncElement = (el: IfcElementRecord) => {
         const layerHidden =
           hiddenTypes.has(el.ifcType) || hiddenStoreys.has(el.storeyName) || !!hiddenElementIds?.has(el.id);
         const clashRole = clashRoleMap.get(el.id);
@@ -3679,6 +3703,16 @@ export const BimViewport: React.FC<BimViewportProps> = ({
 
           inst.batch.setColorAt(inst.instanceId, _tmpColor);
         }
+      };
+      if (onlySelectionChanged) {
+        const prefix = `${model.id}:`;
+        for (const id of dirtyIds) {
+          if (!id.startsWith(prefix)) continue;
+          const el = model.elements.get(Number(id.slice(prefix.length)));
+          if (el && el.id === id) syncElement(el);
+        }
+      } else {
+        for (const el of model.elements.values()) syncElement(el);
       }
     }
 
@@ -3713,7 +3747,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         clippingPlanes: ref.activeClipPlanes,
       });
       for (const m of selectedRecord.meshes) {
-        const edges = new THREE.EdgesGeometry(m.geometry, 24);
+        const edges = new THREE.EdgesGeometry(m.geometry as THREE.BufferGeometry, 24);
         const line = new THREE.LineSegments(edges, selMat.clone());
         line.matrixAutoUpdate = false;
         line.matrix.copy(m.matrixWorld);
@@ -3815,6 +3849,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   const clashIsolationKey =
     isolateClashes && clashes.length > 0 ? `${clashes.length}:${clashes[0].id}:${clashes[clashes.length - 1].id}` : '';
   const edgeKey = models.map((m) => `${m.id}:${m.visible ? 1 : 0}${m.flat ? 'f' : ''}`).join('|');
+  // search hits and box selections are only highlighted (colours): the edges change when the view is isolated to them
+  const edgeFocus = focusIsolate && focusIds && focusIds.size > 0 ? focusIds : null;
 
   // Merged CAD-style edges (one draw call). Built in time slices so huge models never freeze the UI;
   // runs separately from colour/selection sync because edges depend only on geometry and visibility.
@@ -3832,6 +3868,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     };
 
     const build = async () => {
+      ref.renderer.domElement.dataset.edgeBuilds = String(Number(ref.renderer.domElement.dataset.edgeBuilds ?? 0) + 1);
       if (!showEdges) {
         setEdgesLimited(false);
         clearEdges();
@@ -3846,7 +3883,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           clashIds.add(`${c.modelBId}:${c.elementBExpressID}`);
         }
       }
-      if (focusIsolate && focusIds && focusIds.size > 0) for (const id of focusIds) clashIds.add(id);
+      if (edgeFocus) for (const id of edgeFocus) clashIds.add(id);
       // Lower cap on touch devices (memory); largest elements are processed first so the cap
       // drops only small details (bolts, fittings) instead of an arbitrary part of the model.
       // The cap is on input triangles (CPU time, spread over time slices) and on output floats (memory).
@@ -3933,7 +3970,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
 
             let localEdges = ref.edgeGeomCache.get(m.geometry);
             if (!localEdges) {
-              const eg = new THREE.EdgesGeometry(m.geometry, 18);
+              const eg = new THREE.EdgesGeometry(m.geometry as THREE.BufferGeometry, 18);
               const ePos = eg.getAttribute('position') as THREE.BufferAttribute;
               localEdges = new Float32Array(ePos.array);
               ref.edgeGeomCache.set(m.geometry, localEdges);
@@ -3995,7 +4032,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [edgeKey, hiddenTypes, hiddenStoreys, hiddenElementIds, showEdges, clashIsolationKey, focusIds, focusIsolate]);
+  }, [edgeKey, hiddenTypes, hiddenStoreys, hiddenElementIds, showEdges, clashIsolationKey, edgeFocus]);
 
   // Exploded view: every level (storey / top-level group, whatever the format provides) is lifted by its rank
   // times a step. Done by moving the BatchedMesh instances, so picking, layers and sections keep working.

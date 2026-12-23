@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseSearchQuery, searchElements } from '../../src/utils/elementSearch';
+import { parseSearchQuery, searchElements, searchElementsAsync } from '../../src/utils/elementSearch';
 import type { IfcElementRecord, LoadedIfcModel } from '../../src/types/bim';
 
 function el(id: number, name: string, type: string, props: [string, string][]): IfcElementRecord {
@@ -47,5 +47,49 @@ describe('element search', () => {
     const r = searchElements([model], 'wall', 1);
     expect(r.results.length).toBe(1);
     expect(r.total).toBe(2);
+  });
+
+  describe('on large models', () => {
+    const shared = { name: 'Pset_TypeCommon', properties: [{ name: 'Manufacturer', value: 'Acme' }] };
+    const big = {
+      id: 'b',
+      elements: new Map(
+        Array.from({ length: 5000 }, (_, i) => {
+          const e = el(i + 1, `Pipe ${i}`, i % 2 ? 'IfcPipeSegment' : 'IfcDuctSegment', [['Zone', `Z${i % 50}`]]);
+          e.id = `b:${i + 1}`;
+          e.propertySets.push(shared);
+          return [i + 1, e] as [number, IfcElementRecord];
+        }),
+      ),
+    } as unknown as LoadedIfcModel;
+
+    it('the sliced search gives the same hits as the direct one and hands control back in between', async () => {
+      let pauses = 0;
+      const direct = searchElements([big, model], 'zone=z7 pipe');
+      const sliced = await searchElementsAsync([big, model], 'zone=z7 pipe', { sliceMs: -1, pause: async () => void pauses++ });
+      expect(direct.total).toBe(100);
+      expect(sliced!.total).toBe(direct.total);
+      expect(sliced!.ids).toEqual(direct.ids);
+      expect(sliced!.results.map((r) => r.element.id)).toEqual(direct.results.map((r) => r.element.id));
+      expect(pauses).toBeGreaterThan(5);
+    });
+    it('a search that was overtaken by a newer one stops and returns nothing', async () => {
+      const signal = { cancelled: false };
+      let pauses = 0;
+      const res = await searchElementsAsync([big], 'acme', { signal, sliceMs: -1, pause: async () => { if (++pauses === 2) signal.cancelled = true; } });
+      expect(res).toBeNull();
+      expect(pauses).toBe(2);
+    });
+    it('a property set shared by many elements is read once per search term', () => {
+      let reads = 0;
+      const counted = { name: 'Pset_Shared', properties: [{ get name() { reads++; return 'Supplier'; }, value: 'Globex' }] };
+      const m = { id: 'c', elements: new Map(Array.from({ length: 1000 }, (_, i) => {
+        const e = el(i + 1, `Part ${i}`, 'IfcPlate', []);
+        e.propertySets = [counted];
+        return [i + 1, e] as [number, IfcElementRecord];
+      })) } as unknown as LoadedIfcModel;
+      expect(searchElements([m], 'globex').total).toBe(1000);
+      expect(reads).toBeLessThanOrEqual(2);
+    });
   });
 });

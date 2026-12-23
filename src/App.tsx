@@ -8,7 +8,7 @@ import { SearchPanel } from './components/SearchPanel';
 import { TreePanel } from './components/TreePanel';
 import { hiddenKeys, resolveHiddenKeys } from './utils/hiddenElements';
 import { TourControls, type TourSource } from './components/TourControls';
-import { searchElements } from './utils/elementSearch';
+import { searchElementsAsync, type SearchOutcome } from './utils/elementSearch';
 import { viewerToFile } from './utils/coords';
 import { decodeSharedView, encodeSharedView, type SharedView } from './utils/viewLink';
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -358,7 +358,18 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchIsolate, setSearchIsolate] = useState(false);
   const deferredSearchQuery = useDeferredValue(searchQuery);
-  const searchRes = useMemo(() => searchElements(models, deferredSearchQuery), [models, deferredSearchQuery]);
+  // The search runs in short slices (a model of a million elements must not freeze the page at every key press);
+  // the previous hits stay on the screen until the new ones are complete.
+  const [searchRes, setSearchRes] = useState<SearchOutcome>(() => ({ results: [], total: 0, ids: new Set() }));
+  useEffect(() => {
+    const signal = { cancelled: false };
+    void searchElementsAsync(models, deferredSearchQuery, { signal }).then((r) => {
+      if (r && !signal.cancelled) setSearchRes((prev) => (prev.total === 0 && r.total === 0 ? prev : r));
+    });
+    return () => {
+      signal.cancelled = true;
+    };
+  }, [models, deferredSearchQuery]);
   const [measurements, setMeasurements] = useState<MeasurementRecord[]>([]);
   const [measureLabelSize, setMeasureLabelSize] = useState<number>(() => readMeasureLabelSize());
   const changeMeasureLabelSize = (px: number) => {
