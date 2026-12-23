@@ -21,7 +21,7 @@ describe('parseMeshFile colours', () => {
     const buf = new Uint8Array(fs.readFileSync('tests/fixtures/red-box.glb')); // no NORMAL attribute
     const { model } = await parseMeshFile(buf, 'red-box.glb', 0, null, false, 'en');
     const geom = [...model.elements.values()][0].meshes[0].geometry;
-    const n = geom.getAttribute('normal');
+    const n = geom.getAttribute('normal')!;
     expect(n).toBeDefined();
     for (let i = 0; i < n.count; i++) {
       const len = Math.hypot(n.getX(i), n.getY(i), n.getZ(i));

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { IfcElementRecord, LoadedIfcModel } from '../types/bim';
+import type { ElementMesh, IfcElementRecord, LoadedIfcModel } from '../types/bim';
 
 export interface QuantityRow {
   file: string;
@@ -24,7 +24,7 @@ const _ab = new THREE.Vector3();
 const _ac = new THREE.Vector3();
 
 /** Surface area and volume (m², m³) from the element's meshes. Volume is exact only for closed meshes. */
-export function meshQuantities(meshes: THREE.Mesh[]): { area: number; volume: number } | null {
+export function meshQuantities(meshes: ElementMesh[]): { area: number; volume: number } | null {
   let area = 0;
   let vol = 0;
   let any = false;
@@ -52,11 +52,31 @@ export function meshQuantities(meshes: THREE.Mesh[]): { area: number; volume: nu
   return any ? { area, volume: vol } : null;
 }
 
+/**
+ * How much larger a circle is than the regular polygon of `sides` corners drawn into it. A round part drawn with 9
+ * sides (big files) has only 92 % of its volume in the mesh, with 19 sides (small files) 98 %.
+ */
+export function roundVolumeFactor(sides: number | undefined): number {
+  if (!sides || !(sides >= 3)) return 1;
+  return (2 * Math.PI) / (sides * Math.sin((2 * Math.PI) / sides));
+}
+
+/**
+ * Surface area and volume of an element. For a part that is round all along (`roundSides`) the volume is that of the
+ * round part, not of the polygon it is drawn with. The surface area stays that of the mesh (up to 2 % low on the
+ * curved side with 9 sides).
+ */
+export function elementQuantities(el: Pick<IfcElementRecord, 'meshes' | 'roundSides'>): { area: number; volume: number } | null {
+  const q = meshQuantities(el.meshes);
+  if (!q) return null;
+  return { area: q.area, volume: q.volume * roundVolumeFactor(el.roundSides) };
+}
+
 function rowFor(model: LoadedIfcModel, el: IfcElementRecord): QuantityRow {
   const size = new THREE.Vector3();
   const hasBox = !el.worldBox.isEmpty();
   if (hasBox) el.worldBox.getSize(size);
-  const q = meshQuantities(el.meshes);
+  const q = elementQuantities(el);
   const src: string[] = [];
   for (const ps of el.propertySets) {
     for (const p of ps.properties) {

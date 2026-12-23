@@ -2,10 +2,25 @@
 
 ## Unreleased
 
-## [1.90.0] - 2026-12-23
+## [1.91.0] - 2026-12-23
 
 ### Changed
 - The first view after a load, "zoom to extents" and "focus" frame a model by its own size. A 100 mm part now fills the view and the grid follows it, for every format; before, the view was never closer than about 2.5 m, so small parts looked like dots. Models of building size keep the view they had.
+
+## [1.90.0] - 2026-12-23
+
+Huge models (measured on two generated IFC files of 100,000 elements each, 235 MB together; every format benefits from the parts that are not about reading IFC).
+
+### Changed
+- Opening big IFC files: 38 s became 24 s for the pair, and the page stays responsive meanwhile (main thread blocked 18 s before, 9 s now). Property sets and element names are read straight from the file text instead of one engine call per property, and the shapes are asked for in blocks of elements instead of in one call. The text reading is used only when it finds exactly the lines the engine found; otherwise the old path runs.
+- Memory of a loaded model is less than half: 1.2 GB became 0.55 GB for the pair. An element's shape is read from the batch that draws it instead of a second copy, there is no object per piece any more, and identical property sets are kept once.
+- A click recolours only the elements it changes (it used to walk all of them), and typing in the search box no longer rebuilds every edge line at each key; the search itself runs in short slices and can be overtaken by the next key.
+- Drawing: pieces that are neighbours in the building share a batch, and a batch that is completely in view is no longer tested piece by piece on every frame (13.6 ms a frame became 0.1 ms for 200,000 pieces). Picking and snapping skip the batches the ray misses (30 ms became 12 ms a pick).
+- Clash detection between two big models: 10 s became 2.4 s. The first step asks a tree of boxes which elements can touch at all, instead of sweeping along one axis, where every storey and every long beam or pipe run overlaps most of the building. The pairs found and their order are unchanged.
+- Property values that are lists, enumerations, logicals or times are shown as their content where the old reader gave an empty or raw value.
+
+### Fixed
+- Quantities: the volume of round parts of an IFC file (round columns, pipes, tubes, bars) was too low, because it was measured on the polygon the part is drawn with: 1.8 % low in small files, 3.8 % over 8 MB and 7.9 % over 30 MB (135 round columns gave 28.97 instead of 31.30 m³). A part that is round all along now gets the volume of the round part, in the CSV export, the command line `qto` and the MCP `quantities` tool. Parts that mix round and flat solids, and the surface area, are still measured on the mesh.
 
 ## [1.89.0] - 2026-12-23
 
