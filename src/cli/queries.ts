@@ -217,7 +217,14 @@ export interface ClashOptions {
 
 export async function runClash(models: LoadedIfcModel[], opts: ClashOptions = {}) {
   let groups: ClashGroupConfig;
-  if (typeof opts.rules === 'string') groups = parseGroupConfig(opts.rules);
+  if (typeof opts.rules === 'string') {
+    try {
+      groups = parseGroupConfig(opts.rules);
+    } catch {
+      // the parser's own message quotes the text it could not read: say only what is wrong
+      throw new Error('The rules file is not a clash rules file exported from Kubiro (it is not valid JSON).');
+    }
+  }
   else if (opts.rules) groups = opts.rules;
   else groups = models.length > 1 && !opts.withinModel ? groupsPerModel(models.map((m) => m.fileName)) : { groups: [], disabledPairs: [] };
   if (opts.withinModel || models.length === 1) groups = { ...groups, checkWithinModel: true };
