@@ -66,6 +66,7 @@ export function elementInfo(el: IfcElementRecord): ElementInfo {
     name: el.name,
     storey: el.storeyName,
     box: box(el.worldBox) ?? { min: [0, 0, 0], max: [0, 0, 0] },
+    ...(el.globalId ? { guid: el.globalId } : {}),
     properties: el.propertySets.flatMap((ps) => ps.properties.map((p) => ({ set: ps.name, name: p.name, value: String(p.value) }))),
   };
 }
@@ -95,7 +96,7 @@ export function listElements(models: LoadedIfcModel[], q: ElementQuery = {}): El
       if (types && !types.has(el.ifcType.toLowerCase())) continue;
       const b = box(el.worldBox);
       if (qb && (!b || b.max[0] < qb.min[0] || b.min[0] > qb.max[0] || b.max[1] < qb.min[1] || b.min[1] > qb.max[1] || b.max[2] < qb.min[2] || b.min[2] > qb.max[2])) continue;
-      out.push({ id: el.id, modelId: el.modelId, type: el.ifcType, name: el.name, storey: el.storeyName, box: b ?? { min: [0, 0, 0], max: [0, 0, 0] } });
+      out.push({ id: el.id, modelId: el.modelId, type: el.ifcType, name: el.name, storey: el.storeyName, box: b ?? { min: [0, 0, 0], max: [0, 0, 0] }, ...(el.globalId ? { guid: el.globalId } : {}) });
       if (out.length >= limit) return out;
     }
   }

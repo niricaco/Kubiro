@@ -40,6 +40,13 @@ export interface ElementInfo {
   name: string;
   storey: string;
   box: { min: Vec3; max: Vec3 };
+  /**
+   * The element's own id inside its file: the IFC GlobalId, a drawing entity's handle (`cad_<handle>`). For these it is
+   * the same every time the file is opened, so a module can recognise the element in another version of the file and
+   * name it to other programs (BCF). Formats without ids of their own (meshes, point clouds) get one made up for the
+   * session (`mesh_…`): do not store it. Added in Kubiro 1.87, the API version stays 1: check that it is there before use.
+   */
+  guid?: string;
   properties: PropertyInfo[];
 }
 
