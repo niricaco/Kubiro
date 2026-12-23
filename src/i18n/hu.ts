@@ -251,6 +251,8 @@ export const hu = {
     recapture: 'Mentett nézet cseréje a mostanira',
     delete: 'Törlés',
     imported: 'probléma importálva',
+    deleted: 'A hibajegy törölve.',
+    undoDelete: 'Visszavonás',
     importFailed: 'Ez a fájl nem olvasható BCF fájl.',
     notFound: 'A probléma kijelölt objektuma nincs a betöltött modellek között.',
     status: { Open: 'Nyitott', 'In Progress': 'Folyamatban', Resolved: 'Megoldva', Closed: 'Lezárva' },

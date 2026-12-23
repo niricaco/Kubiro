@@ -48,7 +48,11 @@ try {
     });
     if (!gl) {
       const title = await win.title();
-      const rendered = await win.evaluate(() => (document.getElementById('root')?.childElementCount ?? 0) > 0);
+      // domcontentloaded comes before the app's module has run: wait for the app (or its error screen) to draw into the root
+      const rendered = await win
+        .waitForFunction(() => (document.getElementById('root')?.childElementCount ?? 0) > 0, undefined, { timeout: 60_000 })
+        .then(() => true)
+        .catch(() => false);
       if (!title || !rendered) throw new Error(`window opened without the app (title "${title}")`);
       console.log('ok   window opened without WebGL:', title);
       console.log('skip drawing is not tested on this machine (no WebGL context)');

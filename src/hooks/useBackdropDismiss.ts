@@ -1,4 +1,4 @@
-import { useEffect, useRef, type MouseEvent } from 'react';
+import { useLayoutEffect, useRef, type MouseEvent } from 'react';
 
 /**
  * Closes a modal when the user clicks its backdrop. A click counts only when the press also started on the
@@ -19,7 +19,8 @@ export function useBackdropDismiss(onDismiss: () => void, open = true) {
   const pressedOnBackdrop = useRef(false);
   const latest = useRef(onDismiss);
   latest.current = onDismiss;
-  useEffect(() => {
+  // a layout effect: the dialog takes part in Escape and holds the focus from the moment it is on screen (a passive effect can run a moment later)
+  useLayoutEffect(() => {
     if (!open) return;
     const entry = { dismiss: () => latest.current() };
     openDialogs.push(entry);

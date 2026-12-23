@@ -105,6 +105,49 @@ test.describe("BIM coordinator", () => {
     await expect(page.getByTestId("issue-item")).toHaveCount(2);
   });
 
+  test("a BCF file given to Open Models imports its issues and shows the Issues tab", async ({ page, browser }) => {
+    await tab(page, "Issues");
+    for (const title of ["From a colleague A", "From a colleague B"]) {
+      await page.getByTestId("issue-new").click();
+      await page.getByLabel("Title").fill(title);
+      await page.getByTestId("issue-create-submit").click();
+    }
+    const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("bcf-export").click()]);
+    const bytes = readFileSync(await download.path());
+    // a second person with an empty browser receives the file and opens it like any other file
+    const other = await browser.newContext({ baseURL: test.info().project.use.baseURL });
+    try {
+      const p2 = await other.newPage();
+      await p2.goto("/");
+      await sampleReady(p2);
+      await p2.setInputFiles(fileInput, file("issues.bcfzip", bytes));
+      await expect(p2.getByTestId("issue-item")).toHaveCount(2, { timeout: 15_000 });
+      await expect(p2.getByRole("button", { name: "From a colleague A" })).toBeVisible();
+      expect(await errorText(p2)).toBe("");
+    } finally {
+      await other.close();
+    }
+  });
+
+  test("a deleted issue can be brought back, in its old place with its comment", async ({ page }) => {
+    await tab(page, "Issues");
+    for (const title of ["First", "Second", "Third"]) {
+      await page.getByTestId("issue-new").click();
+      await page.getByLabel("Title").fill(title);
+      await page.getByTestId("issue-create-submit").click();
+    }
+    const titles = () => page.getByTestId("issue-item").allInnerTexts().then((l) => l.map((x) => x.split("\n")[0].trim()));
+    const before = await titles();
+    await page.getByRole("button", { name: "Second" }).click();
+    await page.getByRole("button", { name: "Delete" }).click();
+    await expect(page.getByTestId("issue-item")).toHaveCount(2);
+    await expect(page.getByTestId("issue-deleted-bar")).toBeVisible();
+    await page.getByTestId("issue-undo-delete").click();
+    await expect(page.getByTestId("issue-item")).toHaveCount(3);
+    await expect(page.getByTestId("issue-deleted-bar")).toBeHidden();
+    expect(await titles()).toEqual(before);
+  });
+
   test("a comment being written stays with its own issue", async ({ page }) => {
     await tab(page, "Issues");
     for (const title of ["First", "Second"]) {

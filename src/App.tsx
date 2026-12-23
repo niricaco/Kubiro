@@ -121,6 +121,7 @@ interface LoadingProgressState {
 }
 
 const waitForPaint = yieldForPaint;
+const BCF_NAME_RE = /\.bcf(zip)?$/i;
 
 /** A message a person can act on, with the file name: engine errors ("reading 'arguments'", "not valid JSON") say nothing to them. */
 function describeLoadFailure(err: unknown, fileName: string, e: { unreadableFile: string; needsNetwork: string; parseFailed: string }): string {
@@ -1260,12 +1261,23 @@ export default function App() {
     [],
   );
   const openFilesNowRef = useRef<(f: File[], keepErrors?: boolean) => Promise<void>>(async () => undefined);
+  const importIssuesRef = useRef<(f: File) => Promise<void>>(async () => undefined);
   const openFilesNow = (files: File[], keepErrors = false) => openFilesNowRef.current(files, keepErrors);
   openFilesNowRef.current = useCallback(
     async (filesArray: File[], keepErrors = false) => {
 
       const proprietaryExts = ['.nwd', '.nwc'];
       const hasProprietary = filesArray.some((f) => proprietaryExts.some((ext) => f.name.toLowerCase().endsWith(ext)));
+
+      // issue files (BCF) dropped or chosen with the models go to the Issues tab instead of being refused
+      const bcfFiles = filesArray.filter((f) => BCF_NAME_RE.test(f.name));
+      if (bcfFiles.length > 0) {
+        for (const f of bcfFiles) await importIssuesRef.current(f);
+        setActiveTab('issues');
+        setInspectorOpen(true);
+        filesArray = filesArray.filter((f) => !bcfFiles.includes(f));
+        if (filesArray.length === 0) return;
+      }
 
       const supportedFiles = filesArray.filter((f) => OPENABLE_NAME_RE.test(f.name));
 
@@ -1826,6 +1838,25 @@ export default function App() {
     void deliverFile(new Blob([bytes], { type: 'image/png' }), `kubiro-view-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`, models.find((m) => m.visible)?.fileName);
   };
   const [issues, setIssues] = useState<BcfTopic[]>(() => loadIssues());
+  // The issue that was just deleted stays recoverable for a few seconds (a click on the wrong button must not lose the whole thread).
+  const [deletedIssue, setDeletedIssue] = useState<{ topic: BcfTopic; index: number } | null>(null);
+  useEffect(() => {
+    if (!deletedIssue) return;
+    const timer = window.setTimeout(() => setDeletedIssue(null), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [deletedIssue]);
+  const deleteIssue = (guid: string) => {
+    const index = issues.findIndex((x) => x.guid === guid);
+    if (index < 0) return;
+    setDeletedIssue({ topic: issues[index], index });
+    setIssues((prev) => prev.filter((x) => x.guid !== guid));
+  };
+  const undoDeleteIssue = () => {
+    if (!deletedIssue) return;
+    const { topic, index } = deletedIssue;
+    setIssues((prev) => (prev.some((x) => x.guid === topic.guid) ? prev : [...prev.slice(0, index), topic, ...prev.slice(index)]));
+    setDeletedIssue(null);
+  };
   const [issueAuthor, setIssueAuthorState] = useState<string>(() => loadAuthor());
   useEffect(() => {
     if (!saveIssues(issues)) setErrorMsg(t.issues.storageFull);
@@ -1990,6 +2021,8 @@ export default function App() {
       setErrorMsg(t.issues.importFailed);
     }
   };
+
+  importIssuesRef.current = importIssues;
 
   // Shared view link (#v=...): camera, section and visibility travel in the URL, the files stay on each computer.
   const pendingSharedViewRef = useRef<SharedView | null>(
@@ -2982,7 +3015,7 @@ export default function App() {
                 const vp = captureIssueViewpoint();
                 if (vp) touchIssue(guid, (x) => ({ ...x, viewpoints: [vp] }));
               }}
-              onDelete={(guid) => setIssues((prev) => prev.filter((x) => x.guid !== guid))}
+              onDelete={deleteIssue}
               onExport={exportIssues}
               onImport={importIssues}
             />
@@ -3588,6 +3621,18 @@ export default function App() {
           <span>{infoMsg}</span>
           <button onClick={() => setInfoMsg(null)} className="text-sky-300 hover:text-white">
             ✕
+          </button>
+        </div>
+      )}
+
+      {deletedIssue && (
+        <div data-testid="issue-deleted-bar" className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 px-4 py-2.5 rounded-lg bg-slate-800 border border-white/15 text-xs text-slate-100 flex items-center gap-3 shadow-xl">
+          <span>{t.issues.deleted}</span>
+          <button data-testid="issue-undo-delete" onClick={undoDeleteIssue} className="font-semibold text-sky-300 hover:text-white">
+            {t.issues.undoDelete}
+          </button>
+          <button onClick={() => setDeletedIssue(null)} className="text-slate-400 hover:text-white">
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}

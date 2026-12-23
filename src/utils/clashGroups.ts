@@ -90,11 +90,12 @@ export function serializeGroupConfig(cfg: ClashGroupConfig): string {
 
 /** Validates an imported rules file; invalid parts are dropped. Throws on invalid JSON. */
 export function parseGroupConfig(text: string): ClashGroupConfig {
-  const data = JSON.parse(text) as { groups?: unknown; disabledPairs?: unknown; checkWithinModel?: unknown };
+  const parsed: unknown = JSON.parse(text);
+  const data = (parsed && typeof parsed === 'object' ? parsed : {}) as { groups?: unknown; disabledPairs?: unknown; checkWithinModel?: unknown };
   const groups: ClashGroup[] = [];
   const seen = new Set<string>();
   for (const raw of Array.isArray(data.groups) ? (data.groups as Partial<ClashGroup>[]) : []) {
-    if (!raw || typeof raw.id !== 'string' || typeof raw.name !== 'string' || seen.has(raw.id) || raw.id === UNGROUPED) continue;
+    if (!raw || typeof raw.id !== 'string' || typeof raw.name !== 'string' || seen.has(raw.id) || raw.id === UNGROUPED || raw.id.includes('|')) continue; // '|' separates the two ids of a switched-off pair
     const members: GroupMember[] = [];
     for (const m of Array.isArray(raw.members) ? (raw.members as Partial<GroupMember>[]) : []) {
       if (m && m.kind === 'model' && typeof (m as { fileName?: unknown }).fileName === 'string') {
