@@ -2,19 +2,24 @@
 
 ## Unreleased
 
-## [1.86.16] - 2026-12-23
+## [1.86.17] - 2026-12-23
 
 ### Fixed
 - The file dialog did not offer `.brp` files (three separate lists of openable formats had drifted apart); they now come from one list, and a unit test keeps the app, the desktop file associations, the link check and the dialog equal.
 - The desktop-size test that clicks the middle of the picture failed now and then on a slow machine: it clicked before the framing after the load had finished. It now waits for the framing, like the other pixel-aimed tests (the shared wait moved to `tests/e2e/camera.ts`).
 
-## [1.86.15] - 2026-12-23
+## [1.86.16] - 2026-12-23
 
 ### Changed
 - When the browser cannot start 3D drawing (WebGL is blocked, or the machine is a remote desktop or virtual machine without graphics), the start screen now says what to do (hardware acceleration, driver, another browser or the desktop app) instead of showing the engine's message.
 
 ### Fixed
 - A very short negative length in feet and inches read `-0"`; it now reads `0"`.
+
+## [1.86.15] - 2026-12-23
+
+### Fixed
+- A model far from the origin (georeferenced coordinates) with one invalid point: the corner of the left-out triangle was moved to 0,0,0, so the model's bounds stretched to the origin and the view framed a box hundreds of kilometres wide around a dot. The left-out corner now sits on one of the model's own points (1.86.14 only).
 
 ## [1.86.14] - 2026-12-23
 

@@ -167,12 +167,13 @@ export function dropInvalidTriangles(meshes: THREE.Mesh[]): number {
     }
     // the vertices stay (other attributes keep their indices), the index now lists only the whole triangles
     g.setIndex(kept);
-    g.computeBoundingBox();
-    g.computeBoundingSphere();
-    // vertices left unused with NaN would still count in a bounding box: put them at a finite place
+    // vertices left unused with NaN would still count in a bounding box: move them onto a vertex the mesh keeps (not to
+    // the origin, which would stretch the bounds of a far-away, georeferenced model all the way to 0,0,0)
     const used = new Uint8Array(pos.count);
     for (const i of kept) used[i] = 1;
-    for (let i = 0; i < pos.count; i++) if (!used[i] && !valid(i)) pos.setXYZ(i, 0, 0, 0);
+    const at = kept.length > 0 ? kept[0] : -1;
+    const [px, py, pz] = at >= 0 ? [pos.getX(at), pos.getY(at), pos.getZ(at)] : [0, 0, 0];
+    for (let i = 0; i < pos.count; i++) if (!used[i] && !valid(i)) pos.setXYZ(i, px, py, pz);
     pos.needsUpdate = true;
     g.computeBoundingBox();
     g.computeBoundingSphere();

@@ -40,4 +40,15 @@ describe('triangles with a corner that is NaN or infinite', () => {
     expect(dropInvalidTriangles([m])).toBe(0);
     expect(m.geometry.getIndex()).toBeNull();
   });
+
+  it('a far-away (georeferenced) model keeps its bounds: the left-out corner is not moved to the origin', () => {
+    const X = 650000;
+    const Y = 240000;
+    const m = mesh([X, Y, 0, X + 1, Y, 0, X, Y + 1, 0, Number.NaN, Y, 0], [0, 1, 2, 0, 1, 3]);
+    expect(dropInvalidTriangles([m])).toBe(1);
+    const b = new THREE.Box3().setFromObject(m);
+    expect(b.min.x).toBeCloseTo(X, 0);
+    expect(b.min.y).toBeCloseTo(Y, 0);
+    expect(b.max.x).toBeCloseTo(X + 1, 0);
+  });
 });
