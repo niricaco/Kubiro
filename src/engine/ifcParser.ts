@@ -19,7 +19,7 @@ import { yieldNow } from '../utils/yieldNow';
 import { BatchGeometryView } from './batchGeometry';
 import { installBatchCulling, spatialOrder } from '../utils/batchCulling';
 import { createStepIndexer, type StepIndex } from './stepText';
-import { readElementHeader, readPropertySetsFromText } from './ifcText';
+import { createRoundBodyTest, readElementHeader, readPropertySetsFromText } from './ifcText';
 
 let ifcApiInstance: WebIFC.IfcAPI | null = null;
 let initPromise: Promise<WebIFC.IfcAPI> | null = null;
@@ -879,6 +879,9 @@ export async function parseIfcFile(
   }
 
   const typeNames = new Map<string, string>();
+  // the engine draws a circle as a polygon of one side less than the setting (9, 13 or 19 sides)
+  const isRoundBody = stepIndex ? createRoundBodyTest(stepIndex) : null;
+  const roundSides = circleSegments - 1;
   const opaquePlacements: PendingPlacement[] = [];
   const transparentPlacements: PendingPlacement[] = [];
   let lastYield = typeof performance !== 'undefined' ? performance.now() : 0;
@@ -981,7 +984,7 @@ export async function parseIfcFile(
       elementMeshes.push(mesh);
     }
 
-    elements.set(expressID, {
+    const record: IfcElementRecord = {
       id: `${modelId}:${expressID}`,
       modelId,
       expressID,
@@ -994,7 +997,13 @@ export async function parseIfcFile(
       renderInstances: [],
       worldBox: new THREE.Box3(),
       propertySets: psetLookup.get(expressID) ?? [],
-    });
+    };
+    try {
+      if (isRoundBody?.(expressID)) record.roundSides = roundSides;
+    } catch {
+      // unreadable shape description: the quantities stay those of the mesh
+    }
+    elements.set(expressID, record);
   }
 
   api.CloseModel(modelID);

@@ -187,3 +187,84 @@ export function readElementHeader(index: StepIndex, id: number): TextElementHead
     objectType: stringAt(b, argAt(b, off, 4)) ?? '',
   };
 }
+
+const BODY_NAMES = new Set(['', 'BODY', 'FACETATION']);
+const HALF_SPACES = new Set(['IFCHALFSPACESOLID', 'IFCPOLYGONALBOUNDEDHALFSPACE', 'IFCBOXEDHALFSPACE']);
+
+/**
+ * Tells whether an element's body is made only of circles swept along a line: extrusions of a circle or a tube
+ * profile, swept disks (bars, pipes), the same cut by planes or placed through a mapped item. The engine draws these
+ * with a regular polygon in place of the circle, so their mesh volume is low by a known factor.
+ * Anything else (other profiles, revolved or faceted shapes, a round part together with a flat one) answers false.
+ */
+export function createRoundBodyTest(index: StepIndex): (elementId: number) => boolean {
+  const b = index.buffer;
+  const itemMemo = new Map<number, boolean>();
+  const repMemo = new Map<number, boolean | null>();
+  const refs: number[] = [];
+
+  const roundItem = (id: number, depth: number): boolean => {
+    const known = itemMemo.get(id);
+    if (known !== undefined) return known;
+    let round = false;
+    const off = index.offsetOf(id);
+    if (off >= 0 && depth < 8) {
+      const type = typeAt(b, off);
+      if (type === 'IFCEXTRUDEDAREASOLID') {
+        const profile = index.offsetOf(refAt(b, argAt(b, off, 0)));
+        const pt = profile >= 0 ? typeAt(b, profile) : '';
+        round = pt === 'IFCCIRCLEPROFILEDEF' || pt === 'IFCCIRCLEHOLLOWPROFILEDEF';
+      } else if (type === 'IFCSWEPTDISKSOLID') {
+        round = true;
+      } else if (type === 'IFCBOOLEANCLIPPINGRESULT' || type === 'IFCBOOLEANRESULT') {
+        const second = index.offsetOf(refAt(b, argAt(b, off, 2)));
+        const op = rawLineAt(b, off);
+        round =
+          /\(\s*\.DIFFERENCE\./i.test(op) &&
+          second >= 0 &&
+          HALF_SPACES.has(typeAt(b, second)) &&
+          roundItem(refAt(b, argAt(b, off, 1)), depth + 1);
+      } else if (type === 'IFCMAPPEDITEM') {
+        const map = index.offsetOf(refAt(b, argAt(b, off, 0)));
+        round = map >= 0 && roundRepresentation(refAt(b, argAt(b, map, 1)), depth + 1) === true;
+      }
+    }
+    itemMemo.set(id, round);
+    return round;
+  };
+
+  /** true: a body made of round solids only; false: a body with something else in it; null: not a body (axis, box...). */
+  const roundRepresentation = (id: number, depth: number): boolean | null => {
+    const known = repMemo.get(id);
+    if (known !== undefined) return known;
+    let result: boolean | null = false;
+    const off = index.offsetOf(id);
+    if (off >= 0) {
+      const name = (stringAt(b, argAt(b, off, 1)) ?? '').toUpperCase();
+      if (!BODY_NAMES.has(name)) result = null;
+      else {
+        const items: number[] = [];
+        result = refListAt(b, argAt(b, off, 3), items) && items.length > 0 && items.every((item) => roundItem(item, depth));
+      }
+    }
+    repMemo.set(id, result);
+    return result;
+  };
+
+  return (elementId: number) => {
+    const off = index.offsetOf(elementId);
+    if (off < 0) return false;
+    // IfcProduct: GlobalId, OwnerHistory, Name, Description, ObjectType, ObjectPlacement, Representation
+    const shape = index.offsetOf(refAt(b, argAt(b, off, 6)));
+    if (shape < 0 || typeAt(b, shape) !== 'IFCPRODUCTDEFINITIONSHAPE') return false;
+    refs.length = 0;
+    if (!refListAt(b, argAt(b, shape, 2), refs)) return false;
+    let bodies = 0;
+    for (const rep of refs.slice()) {
+      const r = roundRepresentation(rep, 0);
+      if (r === false) return false;
+      if (r === true) bodies++;
+    }
+    return bodies > 0;
+  };
+}

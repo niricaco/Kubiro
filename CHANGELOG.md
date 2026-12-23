@@ -14,6 +14,9 @@ Huge models (measured on two generated IFC files of 100,000 elements each, 235 M
 - Clash detection between two big models: 10 s became 2.4 s. The first step asks a tree of boxes which elements can touch at all, instead of sweeping along one axis, where every storey and every long beam or pipe run overlaps most of the building. The pairs found and their order are unchanged.
 - Property values that are lists, enumerations, logicals or times are shown as their content where the old reader gave an empty or raw value.
 
+### Fixed
+- Quantities: the volume of round parts of an IFC file (round columns, pipes, tubes, bars) was too low, because it was measured on the polygon the part is drawn with: 1.8 % low in small files, 3.8 % over 8 MB and 7.9 % over 30 MB (135 round columns gave 28.97 instead of 31.30 m³). A part that is round all along now gets the volume of the round part, in the CSV export, the command line `qto` and the MCP `quantities` tool. Parts that mix round and flat solids, and the surface area, are still measured on the mesh.
+
 ## [1.87.0] - 2026-12-23
 
 ### Added

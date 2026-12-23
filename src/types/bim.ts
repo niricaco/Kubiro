@@ -77,6 +77,12 @@ export interface IfcElementRecord {
   renderInstances: ElementRenderInstance[];
   worldBox: THREE.Box3;
   propertySets: IfcPropertySetInfo[];
+  /**
+   * Set when every solid of the element is a circle swept along a line (round column, pipe, tube, bar) that the
+   * loader had to draw as a regular polygon of this many sides. The mesh is then smaller than the part by a known
+   * factor, which the quantities make up for (see utils/quantityExport).
+   */
+  roundSides?: number;
   /** Drawing entities (DWG/DXF): the picked entity's outline, drawn as the selection highlight. */
   cadHighlight?: { positions: Float32Array; unit: number; offset: THREE.Vector3 };
 }
