@@ -11,6 +11,7 @@ import { angleAt, polygonArea, polygonCentroid, polygonPerimeter } from '../util
 import { buildClipPlane } from '../utils/clipping';
 import { EdgeBudget, edgeCaps, shouldBuildMeshEdges, sortLargestFirst } from '../utils/edgePlan';
 import { applyEdgeLod, EDGE_LOD_MIN_PX, maxScale, partThickness, type EdgeLodUniforms } from '../utils/edgeLod';
+import { batchesOnRay } from '../utils/batchCulling';
 import { resolveInstanceColor } from '../utils/colorDecision';
 import { pointLod } from '../engine/pointLod';
 import { patchAdaptiveFragment } from '../utils/adaptiveLine';
@@ -2014,14 +2015,15 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       raycaster.setFromCamera(pointerNdc, vcam());
 
       const batchLookup = new Map<THREE.Object3D, { model: LoadedIfcModel; entry: ModelBatchEntry }>();
-      const batchMeshes: THREE.Object3D[] = [];
+      const allBatches: THREE.BatchedMesh[] = [];
       for (const m of stateRef.current.models) {
         if (!m.visible) continue;
         for (const entry of m.batches) {
-          batchMeshes.push(entry.mesh);
+          allBatches.push(entry.mesh);
           batchLookup.set(entry.mesh, { model: m, entry });
         }
       }
+      const batchMeshes = batchesOnRay(raycaster, allBatches);
 
       if (batchMeshes.length === 0) return null;
       const hits = raycaster.intersectObjects(batchMeshes, false);
@@ -3238,7 +3240,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           extRay.near = 0;
           extRay.far = maxDistance ?? Infinity;
           const lookup = new Map<THREE.Object3D, { model: LoadedIfcModel; entry: ModelBatchEntry }>();
-          const meshes: THREE.Object3D[] = [];
+          const meshes: THREE.BatchedMesh[] = [];
           for (const m of stateRef.current.models) {
             if (!m.visible) continue;
             for (const entry of m.batches) {
@@ -3246,7 +3248,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
               lookup.set(entry.mesh, { model: m, entry });
             }
           }
-          const hit = extRay.intersectObjects(meshes, false)[0];
+          const hit = extRay.intersectObjects(batchesOnRay(extRay, meshes), false)[0];
           extRay.far = Infinity;
           if (!hit) return null;
           const meta = lookup.get(hit.object);

@@ -17,6 +17,7 @@ import { hu } from '../i18n/hu';
 import { Language } from '../i18n/LanguageContext';
 import { yieldNow } from '../utils/yieldNow';
 import { BatchGeometryView } from './batchGeometry';
+import { installBatchCulling, spatialOrder } from '../utils/batchCulling';
 import { createStepIndexer, type StepIndex } from './stepText';
 import { readElementHeader, readPropertySetsFromText } from './ifcText';
 
@@ -407,7 +408,26 @@ export async function buildBatchesForPlacements(
 
   const MAX_VERTS_PER_BATCH = 1_200_000;
   const MAX_INDICES_PER_BATCH = 2_400_000;
-  const MAX_INSTANCES_PER_BATCH = 28_000;
+  // Small enough that a batch is a compact piece of the model (whole batches fall in or out of the view, see
+  // utils/batchCulling), large enough that a million pieces are still only about a hundred draw calls.
+  const MAX_INSTANCES_PER_BATCH = 8_192;
+
+  // neighbours in space go into the same batch
+  if (placements.length > MAX_INSTANCES_PER_BATCH) {
+    const centers = new Float64Array(placements.length * 3);
+    for (let i = 0; i < placements.length; i++) {
+      const p = placements[i];
+      if (p.geometry.boundingBox === null) p.geometry.computeBoundingBox();
+      _tempCenter.copy(p.geometry.boundingBox!.min).add(p.geometry.boundingBox!.max).multiplyScalar(0.5).applyMatrix4(p.matrix);
+      centers[i * 3] = _tempCenter.x;
+      centers[i * 3 + 1] = _tempCenter.y;
+      centers[i * 3 + 2] = _tempCenter.z;
+    }
+    const order = spatialOrder(centers);
+    const sorted = new Array<PendingPlacement>(placements.length);
+    for (let i = 0; i < order.length; i++) sorted[i] = placements[order[i]];
+    placements = sorted;
+  }
 
   let cursor = 0;
   const total = placements.length;
@@ -461,6 +481,7 @@ export async function buildBatchesForPlacements(
     );
     batch.perObjectFrustumCulled = true;
     batch.sortObjects = isTransparent;
+    installBatchCulling(batch);
     batch.castShadow = false;
     batch.receiveShadow = false;
     batch.userData = { modelId, isTransparent };
