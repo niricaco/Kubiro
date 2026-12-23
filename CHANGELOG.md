@@ -6,6 +6,7 @@
 
 ### Fixed
 - The command-line / assistant (MCP) tools `find_clashes` and `convert_models` silently replaced an existing file at the output path although they are marked as not destructive. They now refuse and say so, unless `overwrite: true` is passed.
+- The release gate failed on slow runners (5 s waits right after a page load or reload in the app and phone tests). Every navigation in those two test files now waits once, up to 40 s, for the header, like the other specs (`openApp` / `reloadApp` in `tests/e2e/camera.ts`); the checks themselves are unchanged. Test setup only.
 
 ## [1.86.18] - 2026-12-23
 

@@ -25,3 +25,13 @@ export const afterFraming = async (page: Page) => {
   await expect.poll(async () => (await read()) !== first, { timeout: 15_000 }).toBe(true).catch(() => undefined);
   await cameraAtRest(page);
 };
+
+/** The app's first start can take well over 5 s on a busy CI runner (WASM, service worker, other workers): after every navigation wait once, with a start-up allowance, for the header; the checks after it keep their short timeouts. */
+export const openApp = async (page: Page, url = "/") => {
+  await page.goto(url);
+  await expect(page.locator("header")).toBeVisible({ timeout: 40_000 });
+};
+export const reloadApp = async (page: Page) => {
+  await page.reload();
+  await expect(page.locator("header")).toBeVisible({ timeout: 40_000 });
+};

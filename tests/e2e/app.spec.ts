@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { lnk } from "../helpers/lnk";
-import { afterFraming, cameraAtRest } from "./camera";
+import { afterFraming, cameraAtRest, openApp, reloadApp } from "./camera";
 import { writeFileSync } from "node:fs";
 
 // Requires a production build (`npm run build`); see playwright.config.ts.
@@ -21,7 +21,7 @@ test.beforeEach(async ({ page }) => {
       // ignore
     }
   });
-  await page.goto("/");
+  await openApp(page);
 });
 
 test("opens a GLB file and lists it", async ({ page }) => {
@@ -158,7 +158,7 @@ test("edges stay on after a big model is restored from storage (reload)", async 
   const edges = main(page).getByRole("button", { name: "Edges", exact: true });
   await expect(edges).toHaveAttribute("aria-pressed", "true");
   await page.waitForTimeout(1500); // let the model reach IndexedDB
-  await page.reload();
+  await reloadApp(page);
   await expect(page.getByText("many.obj").first()).toBeVisible({
     timeout: 60_000,
   });
@@ -452,7 +452,7 @@ test("sidebar can be resized by dragging its edge", async ({ page }) => {
   await page.mouse.up();
   const after = (await aside.boundingBox())!.width;
   expect(after).toBeGreaterThan(before + 80);
-  await page.reload();
+  await reloadApp(page);
   expect(
     (await page.locator("aside").first().boundingBox())!.width,
   ).toBeGreaterThan(before + 80);
@@ -557,12 +557,12 @@ test("two tabs keep separate models across reloads", async ({
   });
   await other.waitForTimeout(1000);
 
-  await page.reload();
+  await reloadApp(page);
   await expect(page.getByText("red-box.glb").first()).toBeVisible({
     timeout: 30_000,
   });
   await expect(page.getByText("layers.dxf")).toHaveCount(0);
-  await other.reload();
+  await reloadApp(other);
   await expect(other.getByText("layers.dxf").first()).toBeVisible({
     timeout: 30_000,
   });
@@ -680,7 +680,7 @@ test("view state survives a reload: section planes and the saved camera", async 
   );
   expect(saved.sectionEnabled).toBe(true);
   expect(saved.camera).not.toBeNull();
-  await page.reload();
+  await reloadApp(page);
   await expect(page.getByTestId("file-name").filter({ hasText: "red-box.glb" }).first()).toBeVisible({
     timeout: 30_000,
   });
@@ -713,7 +713,7 @@ test("cloud-opened files are listed in Storage with an expiry, can be deleted on
     route.fulfill({ status: 200, body, headers: { "access-control-allow-origin": "*", "content-type": "model/stl" } }),
   );
   page.on("dialog", (d) => void d.accept());
-  await page.goto("/?open=" + encodeURIComponent("https://files.example.com/shared/box.stl"));
+  await openApp(page, "/?open=" + encodeURIComponent("https://files.example.com/shared/box.stl"));
   await expect(page.getByText("box.stl").first()).toBeVisible({ timeout: 30_000 });
   await page.getByText("Storage", { exact: true }).click();
   // no manual refresh: the entry appears once the model has been stored
@@ -758,7 +758,7 @@ test("pre-session saved models move into the first tab session", async ({
         };
       }),
   );
-  await page.goto("/");
+  await openApp(page);
   await expect(page.getByText("legacy.obj").first()).toBeVisible({
     timeout: 30_000,
   });
@@ -1067,7 +1067,7 @@ test("unit switch next to the language switch, remembered", async ({
   expect(
     await page.evaluate(() => localStorage.getItem("kubiro_unit_system")),
   ).toBe("ft");
-  await page.reload();
+  await reloadApp(page);
   await expect(page.getByTestId("unit-switch")).toHaveText("ft·in");
 });
 
@@ -1275,12 +1275,12 @@ test("?open=<link> downloads a public file and shows it; blocked links give a cl
     asked.push(d.message());
     void d.accept();
   });
-  await page.goto("/?open=" + encodeURIComponent("https://files.example.com/shared/box.stl"));
+  await openApp(page, "/?open=" + encodeURIComponent("https://files.example.com/shared/box.stl"));
   await expect(page.getByText("box.stl").first()).toBeVisible({ timeout: 30_000 });
   expect(page.url()).not.toContain("open=");
   expect(asked.join(" ")).toContain("files.example.com");
   // a link the browser cannot fetch
-  await page.goto("/?open=" + encodeURIComponent("https://blocked.example.com/x.ifc"));
+  await openApp(page, "/?open=" + encodeURIComponent("https://blocked.example.com/x.ifc"));
   await expect(page.getByText(/did not allow the browser/)).toBeVisible({ timeout: 15_000 });
 });
 
@@ -1667,7 +1667,7 @@ test("shared view link: copy it, open it in a new tab, load the file and the vie
     });
   });
   const page = await context.newPage();
-  await page.goto("/");
+  await openApp(page);
   await page.setInputFiles("input[type=file]", "tests/fixtures/assembly.step");
   await expect(page.getByText("assembly.step").first()).toBeVisible({
     timeout: 30_000,
@@ -1747,17 +1747,17 @@ test("map conversion of a millimetre IFC is shown in metres", async ({ page }) =
 });
 
 test("?lang= opens the app in that language for the visit only; an explicit pick is remembered and wins", async ({ page }) => {
-  await page.goto("/?lang=hu");
+  await openApp(page, "/?lang=hu");
   await expect(page.getByRole("button", { name: "Minta projekt betöltése" })).toBeVisible({ timeout: 20_000 });
   expect(await page.evaluate(() => localStorage.getItem("kubiro_lang_user"))).toBeNull();
   // without the parameter the default is English again
-  await page.goto("/");
+  await openApp(page);
   await expect(page.getByRole("button", { name: "Load Sample Project" })).toBeVisible({ timeout: 20_000 });
   // an explicit pick in the header is stored and beats a link's language
   await page.getByRole("button", { name: "HU", exact: true }).click();
   await expect(page.getByRole("button", { name: "Minta projekt betöltése" })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("kubiro_lang_user"))).toBe("hu");
-  await page.goto("/?lang=en");
+  await openApp(page, "/?lang=en");
   await expect(page.getByRole("button", { name: "Minta projekt betöltése" })).toBeVisible({ timeout: 20_000 });
 });
 
@@ -1781,7 +1781,7 @@ for (const [w, h] of [
   for (const lang of ["en", "hu"]) {
     test(`laptop screen ${w}x${h} (${lang}): toolbar, header and side panel fit without hidden parts`, async ({ page }) => {
       await page.setViewportSize({ width: w, height: h });
-      await page.goto("/?lang=" + lang);
+      await openApp(page, "/?lang=" + lang);
       await expect(page.getByTestId("main-dock")).toBeVisible({ timeout: 30_000 });
       await page.waitForTimeout(500);
       const m = await page.evaluate(() => {
@@ -1799,7 +1799,7 @@ for (const [w, h] of [
 
 test("a toolbar that cannot fit shows fade arrows instead of silently scrolling", async ({ page }) => {
   await page.setViewportSize({ width: 720, height: 800 });
-  await page.goto("/?lang=en");
+  await openApp(page, "/?lang=en");
   await expect(page.getByTestId("main-dock")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("dock-scroll-right")).toBeVisible();
   await page.getByTestId("dock-scroll-right").click();
@@ -1814,7 +1814,7 @@ test("opening a ?open= link shows the download full screen and never loads the s
     await route.fulfill({ status: 200, body, headers: { "access-control-allow-origin": "*", "content-type": "model/stl" } });
   });
   page.on("dialog", (d) => void d.accept());
-  await page.goto("/?open=" + encodeURIComponent("https://files.example.com/shared/box.stl"));
+  await openApp(page, "/?open=" + encodeURIComponent("https://files.example.com/shared/box.stl"));
   const overlay = page.getByTestId("cloud-progress");
   await expect(overlay).toBeVisible({ timeout: 15_000 });
   // full-screen loading card, not the small bar at the bottom
@@ -1853,14 +1853,14 @@ test("running clash detection again keeps the camera where the user left it", as
 
 test("a model opened from disk is not copied into the browser unless the user opts in", async ({ page }) => {
   await page.evaluate(() => sessionStorage.setItem("e2e_default_storage", "1"));
-  await page.reload();
+  await reloadApp(page);
   await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
   await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
   await page.waitForTimeout(800);
   await page.getByText("Storage", { exact: true }).click();
   await expect(page.getByTestId("storage-panel")).toContainText("0 ×");
   await expect(page.getByTestId("keep-models")).not.toBeChecked();
-  await page.reload();
+  await reloadApp(page);
   await expect(page.getByText("red-box.glb")).toHaveCount(0);
   // opting in keeps the bytes and the model survives a reload
   await page.getByText("Storage", { exact: true }).click();
@@ -1868,7 +1868,7 @@ test("a model opened from disk is not copied into the browser unless the user op
   await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
   await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
   await page.waitForTimeout(800);
-  await page.reload();
+  await reloadApp(page);
   await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 30_000 });
 });
 
@@ -1883,7 +1883,7 @@ test("saving a cloud-opened model to the computer removes the browser copy", asy
     (window as unknown as { showSaveFilePicker?: unknown }).showSaveFilePicker = undefined;
   });
   page.on("dialog", (d) => void d.accept());
-  await page.goto("/?open=" + encodeURIComponent("https://files.example.com/shared/box.stl"));
+  await openApp(page, "/?open=" + encodeURIComponent("https://files.example.com/shared/box.stl"));
   await expect(page.getByText("box.stl").first()).toBeVisible({ timeout: 30_000 });
   await page.getByText("Storage", { exact: true }).click();
   await expect(page.getByTestId("cloud-stored-item")).toContainText("box.stl", { timeout: 15_000 });
@@ -1892,7 +1892,7 @@ test("saving a cloud-opened model to the computer removes the browser copy", asy
   await download;
   await expect(page.getByTestId("info-toast")).toContainText("Downloaded");
   await expect(page.getByTestId("cloud-stored-item")).toHaveCount(0, { timeout: 10_000 });
-  await page.reload();
+  await reloadApp(page);
   await expect(page.getByText("box.stl")).toHaveCount(0);
 });
 
@@ -1911,7 +1911,7 @@ test("a model referenced by file handle waits for permission and is kept until i
       proto.requestPermission = async () => "granted";
     }
   });
-  await page.reload();
+  await reloadApp(page);
   const fs = await import("node:fs");
   const bytes = [...fs.readFileSync("tests/fixtures/red-box.glb")];
   await page.evaluate(async (b) => {
@@ -1927,12 +1927,12 @@ test("a model referenced by file handle waits for permission and is kept until i
   await page.getByText("Storage", { exact: true }).click();
   await expect(page.getByTestId("disk-model-item")).toContainText("red-box.glb");
   // permission granted (as for OPFS): restored without asking
-  await page.reload();
+  await reloadApp(page);
   await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 30_000 });
   // permission has to be asked again: a Reopen bar, and the reference survives reloads until the user clicks it
   await page.evaluate(() => sessionStorage.setItem("e2e_perm", "prompt"));
   for (let i = 0; i < 2; i++) {
-    await page.reload();
+    await reloadApp(page);
     await expect(page.getByTestId("reopen-bar")).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId("reopen-bar")).toContainText("1");
   }
@@ -2097,7 +2097,7 @@ test("loading several files keeps going when the tab is in the background", asyn
     window.requestAnimationFrame = () => 0;
     Object.defineProperty(document, "hidden", { get: () => true });
   });
-  await page.goto("/?lang=en");
+  await openApp(page, "/?lang=en");
   const box = (n: number) =>
     Buffer.from(
       "o b\n" +
@@ -2280,7 +2280,7 @@ test("file cards can be reordered by dragging the grip (mouse) and with the arro
   await expect.poll(names).toEqual([start[0], start[2], start[1]]);
   await expect(page.getByTestId("file-drag-handle").nth(1)).toBeFocused();
   // kept for the session (reload restores the same order)
-  await page.reload();
+  await reloadApp(page);
   await expect(page.getByTestId("file-name")).toHaveCount(3, { timeout: 30_000 });
   await expect.poll(names).toEqual([start[0], start[2], start[1]]);
 });
@@ -2300,7 +2300,7 @@ test("cancel on the loading screen drops the files still loading and keeps the o
   expect((await names()).length).toBeLessThan(6);
   expect(await names()).toContain("red-box.glb");
   await page.waitForTimeout(1200);
-  await page.reload();
+  await reloadApp(page);
   await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 30_000 });
 });
 
@@ -2446,7 +2446,7 @@ test("markup safety net: pending badge, history, a kept copy of every export, sh
       configurable: true,
     });
   });
-  await page.reload(); // the init script above only runs on the next page load
+  await reloadApp(page); // the init script above only runs on the next page load
   await page.setViewportSize({ width: 1100, height: 800 });
   await page.setInputFiles("input[type=file]", "tests/fixtures/plan.pdf");
   await expect(page.getByTestId("scale-control")).toBeVisible({ timeout: 30_000 });
@@ -2513,7 +2513,7 @@ test("markup: a closed share sheet keeps the markup marked as not exported, and 
       configurable: true,
     });
   });
-  await page.reload();
+  await reloadApp(page);
   await page.setViewportSize({ width: 1100, height: 800 });
   await page.setInputFiles("input[type=file]", "tests/fixtures/plan.pdf");
   await expect(page.getByTestId("scale-control")).toBeVisible({ timeout: 30_000 });
@@ -2621,10 +2621,10 @@ test("a module installed from a file gets a panel, picks on the model and surviv
   expect((res.models as { fileName: string }[])[0]!.fileName).toBe("red-box.glb");
   // where the viewer put the file's coordinates: viewer = file + originOffset
   expect((res.models as { originOffset?: number[] }[])[0]!.originOffset).toHaveLength(3);
-  await page.reload();
+  await reloadApp(page);
   await expect(page.getByTestId("module-panel-p")).toBeVisible({ timeout: 20_000 });
   // ?safe starts without installed modules
-  await page.goto("/?safe");
+  await openApp(page, "/?safe");
   await page.waitForTimeout(3000);
   await expect(page.getByTestId("module-panel-p")).toHaveCount(0);
 });
@@ -2802,7 +2802,7 @@ test("module workspaces: header switch, hidden parts, regions, owned shortcuts, 
   const info = await page.evaluate(() => (window as unknown as { kubiro: { run: (n: string) => Promise<{ active: string }> } }).kubiro.run("kubiro.workspaces"));
   expect(info.active).toBe("e2e-ws.draw");
   // reload: the workspace is entered again once the module registers it
-  await page.reload();
+  await reloadApp(page);
   await expect(page.getByTestId("workspace-left")).toHaveText("LEFT", { timeout: 30_000 });
   // back to the viewer: everything returns and the region is cleaned up
   await page.getByTestId("workspace-viewer").click();
@@ -2970,7 +2970,7 @@ test("full screen: pressing Shift+F again quickly is not undone by the browser's
       return Promise.resolve();
     };
   });
-  await page.goto("/");
+  await openApp(page);
   await page.setViewportSize({ width: 1400, height: 800 });
   await page.setInputFiles("input[type=file] >> nth=0", "tests/fixtures/storeys.ifc");
   await expect(page.getByText("storeys.ifc").first()).toBeVisible({ timeout: 30_000 });
@@ -3022,7 +3022,7 @@ test("removing a model (even by a double click) never leaves a released batch in
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text());
   });
-  await page.goto("/");
+  await openApp(page);
   await page.setInputFiles("input[type=file] >> nth=0", ["tests/fixtures/red-box.glb", "tests/fixtures/storeys.ifc"]);
   await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("storeys.ifc").first()).toBeVisible({ timeout: 30_000 });
@@ -3108,7 +3108,7 @@ test("replacing and removing models gives every GPU buffer back", async ({ page 
       };
     }
   });
-  await page.goto("/");
+  await openApp(page);
   await page.waitForSelector("canvas", { timeout: 30_000 });
   const live = async () => {
     await page.waitForTimeout(2500);
@@ -3139,7 +3139,7 @@ test("replacing and removing models gives every GPU buffer back", async ({ page 
 });
 
 test("Escape closes the dialog that opened last, also when help opens over another dialog", async ({ page }) => {
-  await page.goto("/");
+  await openApp(page);
   await page.getByTestId("nav-modules").click();
   await expect(page.getByTestId("installed-modules")).toBeVisible();
   await page.evaluate(() => document.querySelector<HTMLButtonElement>('[data-testid="nav-help"]')!.click()); // behind the overlay: a script click

@@ -1,4 +1,5 @@
 import { expect, test, type CDPSession, type Page } from "@playwright/test";
+import { openApp } from "./camera";
 
 // A phone-sized touch screen (iPhone 13 class). Requires a production build (`npm run build`).
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -7,7 +8,7 @@ test.beforeEach(async ({ page }) => {
   page.on("pageerror", (e) => {
     throw new Error("page error: " + e.message);
   });
-  await page.goto("/");
+  await openApp(page);
 });
 
 const sessions = new WeakMap<Page, Promise<CDPSession>>();
