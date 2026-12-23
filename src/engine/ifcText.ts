@@ -1,0 +1,189 @@
+// What the IFC loader reads straight from the file text (see stepText.ts): the property sets of every element and
+// the name / GlobalId / object type of an element. The results are the same as reading the lines through web-ifc,
+// at a fraction of the time, and identical properties and property sets are stored once.
+import type { IfcPropertyItem, IfcPropertySetInfo } from '../types/bim';
+import type { Language } from '../i18n/LanguageContext';
+import { argAt, rawLineAt, refAt, refListAt, stringAt, typeAt, valueAt, type StepIndex, type StepValue } from './stepText';
+
+const bytesOf = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));
+const REL_DEFINES = bytesOf('IFCRELDEFINESBYPROPERTIES');
+
+/** Is the keyword at `off` exactly `name` (upper case in the file, as the standard requires)? */
+function isKeyword(b: Uint8Array, off: number, name: Uint8Array): boolean {
+  const n = name.length;
+  for (let i = 0; i < n; i++) if (b[off + i] !== name[i]) return false;
+  const c = b[off + n];
+  return !((c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c === 95);
+}
+
+function formatNumber(n: number): string {
+  return Number.isInteger(n) ? String(n) : n.toFixed(3);
+}
+
+/** Display text of a property value. `plainNumbers`: an untyped number is a measure (quantities), not raw text. */
+export function formatStepValue(v: StepValue, lang: Language, plainNumbers = false): string {
+  switch (v.kind) {
+    case 'string':
+      return v.value;
+    case 'number':
+      return plainNumbers ? formatNumber(v.value) : v.raw;
+    case 'enum':
+      if (v.value === 'T') return lang === 'hu' ? 'Igen' : 'Yes';
+      if (v.value === 'F') return lang === 'hu' ? 'Nem' : 'No';
+      if (v.value === 'U') return lang === 'hu' ? 'Ismeretlen' : 'Unknown';
+      return v.value;
+    case 'typed':
+      return v.inner.kind === 'number' ? formatNumber(v.inner.value) : v.inner.kind === 'typed' || v.inner.kind === 'ref' ? '—' : formatStepValue(v.inner, lang, true);
+    case 'list':
+      return v.items.length === 0 ? '—' : v.items.map((i) => formatStepValue(i, lang, plainNumbers)).join(', ');
+    default:
+      return '—';
+  }
+}
+
+/** Argument that holds the value of a property / quantity line of this type; -1 = a kind without a single value. */
+function valueArgOf(type: string): number {
+  switch (type) {
+    case 'IFCPROPERTYSINGLEVALUE':
+    case 'IFCPROPERTYLISTVALUE':
+    case 'IFCPROPERTYBOUNDEDVALUE':
+    case 'IFCPROPERTYENUMERATEDVALUE':
+      return 2;
+    case 'IFCQUANTITYLENGTH':
+    case 'IFCQUANTITYAREA':
+    case 'IFCQUANTITYVOLUME':
+    case 'IFCQUANTITYWEIGHT':
+    case 'IFCQUANTITYCOUNT':
+    case 'IFCQUANTITYTIME':
+    case 'IFCQUANTITYNUMBER':
+      return 3;
+    default:
+      return -1;
+  }
+}
+
+export interface TextPropertySets {
+  byElement: Map<number, IfcPropertySetInfo[]>;
+  /** Relations read. */
+  relations: number;
+}
+
+/**
+ * Property sets and quantity sets of every element (IfcRelDefinesByProperties), read from the file text.
+ * `pause` is awaited every few milliseconds of work with the fraction done.
+ */
+export async function readPropertySetsFromText(
+  index: StepIndex,
+  lang: Language,
+  pause?: (fraction: number) => Promise<void>,
+): Promise<TextPropertySets> {
+  const b = index.buffer;
+  const byElement = new Map<number, IfcPropertySetInfo[]>();
+  const items = new Map<string, { item: IfcPropertyItem | null; no: number }>(); // identical lines -> one object
+  const itemById = new Map<number, { item: IfcPropertyItem | null; no: number }>();
+  const sets = new Map<string, IfcPropertySetInfo>(); // identical sets -> one object
+  const setById = new Map<number, IfcPropertySetInfo | null>();
+  const refs: number[] = [];
+  let relations = 0;
+  let last = typeof performance !== 'undefined' ? performance.now() : 0;
+
+  const itemOf = (id: number) => {
+    let entry = itemById.get(id);
+    if (entry !== undefined) return entry;
+    const off = index.offsetOf(id);
+    if (off < 0) return null;
+    const key = rawLineAt(b, off);
+    entry = items.get(key);
+    if (entry === undefined) {
+      const type = typeAt(b, off);
+      const name = stringAt(b, argAt(b, off, 0));
+      let item: IfcPropertyItem | null = null;
+      if (name) {
+        const arg = valueArgOf(type);
+        const value = arg < 0 ? '—' : formatStepValue(valueAt(b, argAt(b, off, arg)), lang, arg === 3);
+        item = { name, value };
+      }
+      entry = { item, no: items.size };
+      items.set(key, entry);
+    }
+    itemById.set(id, entry);
+    return entry;
+  };
+
+  const setOf = (id: number): IfcPropertySetInfo | null => {
+    const known = setById.get(id);
+    if (known !== undefined) return known;
+    let result: IfcPropertySetInfo | null = null;
+    const off = index.offsetOf(id);
+    if (off >= 0) {
+      const type = typeAt(b, off);
+      const listArg = type === 'IFCPROPERTYSET' ? 4 : type === 'IFCELEMENTQUANTITY' ? 5 : -1;
+      refs.length = 0;
+      if (listArg >= 0 && refListAt(b, argAt(b, off, listArg), refs) && refs.length > 0) {
+        const name = stringAt(b, argAt(b, off, 2)) || `${lang === 'hu' ? 'Tulajdonságok' : 'Properties'} #${id}`;
+        const properties: IfcPropertyItem[] = [];
+        let key = name;
+        for (const ref of refs) {
+          const entry = itemOf(ref);
+          if (!entry || !entry.item) continue;
+          properties.push(entry.item);
+          key += '\u0001' + entry.no;
+        }
+        if (properties.length > 0) {
+          result = sets.get(key) ?? null;
+          if (!result) {
+            result = { name, properties };
+            sets.set(key, result);
+          }
+        }
+      }
+    }
+    setById.set(id, result);
+    return result;
+  };
+
+  const { count, offsets } = index;
+  const members: number[] = [];
+  for (let k = 0; k < count; k++) {
+    if ((k & 4095) === 0 && pause && typeof performance !== 'undefined' && performance.now() - last > 16) {
+      await pause(k / count);
+      last = performance.now();
+    }
+    const off = offsets[k];
+    if (b[off + 3] !== 82 /* R */ || !isKeyword(b, off, REL_DEFINES)) continue;
+    relations++;
+    const setId = refAt(b, argAt(b, off, 5));
+    if (setId < 0) continue;
+    members.length = 0;
+    if (!refListAt(b, argAt(b, off, 4), members)) continue;
+    const set = setOf(setId);
+    if (!set) continue;
+    for (const eid of members) {
+      const list = byElement.get(eid);
+      if (list) list.push(set);
+      else byElement.set(eid, [set]);
+    }
+  }
+  return { byElement, relations };
+}
+
+export interface TextElementHeader {
+  /** Upper-case entity name (`IFCWALL`). */
+  type: string;
+  name: string;
+  globalId: string;
+  objectType: string;
+}
+
+/** Entity name, Name, GlobalId and ObjectType of a product line (the first attributes of every IfcObject). */
+export function readElementHeader(index: StepIndex, id: number): TextElementHeader | null {
+  const off = index.offsetOf(id);
+  if (off < 0) return null;
+  const b = index.buffer;
+  return {
+    type: typeAt(b, off),
+    globalId: stringAt(b, argAt(b, off, 0)) ?? '',
+    name: stringAt(b, argAt(b, off, 2)) ?? '',
+    objectType: stringAt(b, argAt(b, off, 4)) ?? '',
+  };
+}
