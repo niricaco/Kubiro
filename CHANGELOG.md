@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.86.18] - 2026-12-23
+
+### Fixed
+- The macOS desktop start-up test crashed Electron itself (`--in-process-gpu` makes a failed graphics start fatal there); the flag is removed, so the app starts, opens its window and the test reports that drawing is not tested on that machine. Test setup only; the app is unchanged.
+
 ## [1.86.17] - 2026-12-23
 
 ### Fixed

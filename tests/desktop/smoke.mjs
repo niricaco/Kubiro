@@ -19,7 +19,7 @@ const app = await electron.launch({
     root,
     ...(process.platform === 'linux' ? ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader'] : []),
     // The macOS runner has no GPU (Metal/Vulkan fail to start): draw in software, as the Linux run does
-    ...(process.platform === 'darwin' ? ['--use-gl=angle', '--use-angle=swiftshader-webgl', '--in-process-gpu', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : []),
+    ...(process.platform === 'darwin' ? ['--use-gl=angle', '--use-angle=swiftshader-webgl', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : []),
   ],
   cwd: root,
   timeout: 90_000,
