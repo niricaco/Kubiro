@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## [1.89.0] - 2026-12-23
+## [1.90.0] - 2026-12-23
 
 Huge models (measured on two generated IFC files of 100,000 elements each, 235 MB together; every format benefits from the parts that are not about reading IFC).
 
@@ -16,6 +16,11 @@ Huge models (measured on two generated IFC files of 100,000 elements each, 235 M
 
 ### Fixed
 - Quantities: the volume of round parts of an IFC file (round columns, pipes, tubes, bars) was too low, because it was measured on the polygon the part is drawn with: 1.8 % low in small files, 3.8 % over 8 MB and 7.9 % over 30 MB (135 round columns gave 28.97 instead of 31.30 m³). A part that is round all along now gets the volume of the round part, in the CSV export, the command line `qto` and the MCP `quantities` tool. Parts that mix round and flat solids, and the surface area, are still measured on the mesh.
+
+## [1.88.1] - 2026-12-23
+
+### Fixed
+- Release and web deploy of 1.88.0 stopped before publishing: the new BCF schema test needs `xmllint`, which the GitHub runners do not have. The test workflows now install it (libxml2-utils) before the unit tests. Build setup only; the app is unchanged.
 
 ## [1.88.0] - 2026-12-23
 
