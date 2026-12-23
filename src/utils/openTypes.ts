@@ -4,8 +4,9 @@ export const MODEL_EXTENSIONS = [
   'las', 'laz', 'xyz', 'pts', 'pcd', 'skp', 'stp', 'step', 'igs', 'iges', 'brep', 'brp', 'dwg', 'dxf', 'rvt',
 ] as const;
 
-/** Everything a file dialog offers: the models, PDF (a drawing or a document) and the two formats that only get an explanation. */
-export const PICKER_EXTENSIONS = [...MODEL_EXTENSIONS.map((e) => `.${e}`), '.pdf', '.nwd', '.nwc'];
+/** Everything a file dialog offers: the models, PDF (a drawing or a document), BCF issue files (they go to the Issues tab)
+ * and the two formats that only get an explanation. */
+export const PICKER_EXTENSIONS = [...MODEL_EXTENSIONS.map((e) => `.${e}`), '.pdf', '.bcfzip', '.bcf', '.nwd', '.nwc'];
 
 /** Names the app opens (models and PDF). */
 export const OPENABLE_NAME_RE = new RegExp(`\\.(${[...MODEL_EXTENSIONS, 'pdf'].join('|')})$`, 'i');

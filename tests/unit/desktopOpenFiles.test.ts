@@ -49,5 +49,7 @@ describe('the lists of openable file types agree', () => {
     expect(OPENABLE_NAME_RE.test('a.nwd')).toBe(false);
     expect(OPENABLE_NAME_RE.test('a.txt')).toBe(false);
     expect(PICKER_EXTENSIONS).toEqual(expect.arrayContaining(['.pdf', '.nwd', '.nwc']));
+    // Open Models imports BCF issue files, so the file dialog must let the user pick them (1.86.22 offered only models)
+    expect(PICKER_EXTENSIONS).toEqual(expect.arrayContaining(['.bcfzip', '.bcf']));
   });
 });

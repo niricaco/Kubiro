@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.86.23] - 2026-12-23
+
+### Fixed
+- Open Models now offers BCF issue files (.bcfzip, .bcf) in the file dialog too. 1.86.22 imported them when they were dropped on the window, but the dialog's file type filter hid them, so they could not be picked there.
+
 ## [1.86.22] - 2026-12-23
 
 ### Added
