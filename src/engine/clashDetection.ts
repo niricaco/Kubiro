@@ -275,6 +275,10 @@ function growByInsideVertices(tris: WorldTri[], outer: ElementMesh[], outerBox: 
   }
 }
 
+// Time-based yielding: the clock is checked every so many steps and control is handed back after ~25 ms,
+// so cancel and progress stay responsive whatever the pair count or the triangle work per pair.
+const TIME_SLICE_MS = 25;
+
 /** Maximum number of clashes reported; the run stops and flags `truncated` beyond this. */
 export const MAX_CLASH_RESULTS = 5000;
 
@@ -302,16 +306,23 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
   const rules = groupCfg ? compileGroupRules(groupCfg) : null;
 
   const items: Item[] = [];
+  const pieceBox = new THREE.Box3();
+  let lastYieldAt = performance.now();
+  let steps = 0;
   for (const model of models) {
     model.group.updateMatrixWorld(true);
     for (const el of model.elements.values()) {
+      // collecting the elements of a huge model takes long enough to be felt: hand control back here as well
+      if (++steps % 1024 === 0 && performance.now() - lastYieldAt > TIME_SLICE_MS) {
+        yield 0;
+        lastYieldAt = performance.now();
+      }
       // Refresh worldBox to reflect any transform
       el.worldBox.makeEmpty();
       for (const m of el.meshes) {
         (m as Partial<THREE.Object3D>).updateWorldMatrix?.(true, false);
-        if (m.geometry.boundingBox) {
-          el.worldBox.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld));
-        }
+        const box = m.geometry.boundingBox;
+        if (box) el.worldBox.union(pieceBox.copy(box).applyMatrix4(m.matrixWorld));
       }
       if (visibleOnly && !isElementVisible(model, el, hiddenTypes, hiddenStoreys)) continue;
       if (el.worldBox.isEmpty()) continue;
@@ -336,11 +347,6 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
   let truncated = false;
 
   const sweep = new SweepAndPrune(items.map((i) => i.el.worldBox), clearanceM);
-  // Time-based yielding: check the clock every 64 steps and hand control back after ~25 ms,
-  // so cancel and progress stay responsive whatever the pair count or the triangle work per pair.
-  let lastYieldAt = performance.now();
-  let steps = 0;
-  const TIME_SLICE_MS = 25;
   yield 0;
   lastYieldAt = performance.now();
   let visited = 0;
