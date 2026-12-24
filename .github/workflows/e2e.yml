@@ -7,6 +7,9 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 concurrency:
   group: e2e-${{ github.ref }}
   cancel-in-progress: true
@@ -21,6 +24,8 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npx tsc --noEmit
+      # the BCF schema check (tests/unit/bcfSchema.test.ts) validates with xmllint, which the runner image lacks
+      - run: sudo apt-get update -q && sudo apt-get install -y -q libxml2-utils
       - run: npm test
       - run: npx playwright install --with-deps chromium
       - run: npm run build

@@ -6,14 +6,18 @@ export interface XmlNode {
   text: string;
 }
 
+/** A numeric character reference; one outside Unicode (or a control character XML forbids) becomes U+FFFD, never an error. */
+const charRef = (code: number): string =>
+  Number.isInteger(code) && code >= 0 && code <= 0x10ffff && !(code < 0x20 && code !== 9 && code !== 10 && code !== 13) ? String.fromCodePoint(code) : '\uFFFD';
+
 const decode = (s: string) =>
   s
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&#(\d+);/g, (_, n) => charRef(Number(n)))
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, n) => charRef(parseInt(n, 16)))
     .replace(/&amp;/g, '&');
 
 export function escapeXml(s: string): string {

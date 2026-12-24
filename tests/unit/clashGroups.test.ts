@@ -85,6 +85,12 @@ describe('serialize / parse', () => {
     const c = setPairEnabled(cfg, 'b1', 'mep', false);
     expect(parseGroupConfig(serializeGroupConfig(c))).toEqual(c);
   });
+  it('a rules file that is JSON but not an object gives empty rules, and a group id with the pair separator is dropped', () => {
+    for (const t of ['null', '5', '"x"', '[]']) expect(parseGroupConfig(t)).toEqual({ groups: [], disabledPairs: [] });
+    const out = parseGroupConfig(JSON.stringify({ groups: [{ id: 'a|b', name: 'bad', members: [] }, { id: 'c', name: 'ok', members: [] }], disabledPairs: ['a|b|c'] }));
+    expect(out.groups.map((g) => g.id)).toEqual(['c']);
+    expect(out.disabledPairs).toEqual([]);
+  });
   it('drops invalid groups, members and pairs', () => {
     const out = parseGroupConfig(JSON.stringify({
       groups: [

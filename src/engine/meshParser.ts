@@ -6,6 +6,7 @@ import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { ThreeMFLoader } from 'three/addons/loaders/3MFLoader.js';
 import { ColladaLoader } from 'three/addons/loaders/ColladaLoader.js';
 import {
+  ElementMesh,
   IfcElementRecord,
   IfcPropertyItem,
   LoadedIfcModel,
@@ -18,7 +19,6 @@ import { en } from '../i18n/en';
 import { hu } from '../i18n/hu';
 import { buildBatchesForPlacements, PendingPlacement } from './ifcParser';
 
-const _clashDummyMaterial = new THREE.MeshBasicMaterial();
 
 // Average colour (linear) of a texture, cached per texture. Null if unreadable.
 const _texAvgCache = new Map<string, THREE.Color | null>();
@@ -140,6 +140,48 @@ function sanitizeGeometry(source: THREE.BufferGeometry): THREE.BufferGeometry | 
   return clean;
 }
 
+/**
+ * Removes the triangles that have a corner with a non-finite coordinate (NaN, infinity) from these meshes and returns
+ * how many there were. One such vertex would turn the model's bounds, and so the camera, into NaN. A mesh left with no
+ * triangle is removed from its parent.
+ */
+export function dropInvalidTriangles(meshes: THREE.Mesh[]): number {
+  let dropped = 0;
+  for (const m of meshes) {
+    const g = m.geometry;
+    const pos = g.getAttribute('position');
+    if (!pos) continue;
+    let ok = true;
+    for (let i = 0; i < pos.count && ok; i++) ok = Number.isFinite(pos.getX(i) + pos.getY(i) + pos.getZ(i));
+    if (ok) continue;
+    const valid = (i: number) => Number.isFinite(pos.getX(i) + pos.getY(i) + pos.getZ(i));
+    const index = g.getIndex();
+    const triCount = Math.floor((index ? index.count : pos.count) / 3);
+    const kept: number[] = [];
+    for (let t = 0; t < triCount; t++) {
+      const a = index ? index.getX(3 * t) : 3 * t;
+      const b = index ? index.getX(3 * t + 1) : 3 * t + 1;
+      const c = index ? index.getX(3 * t + 2) : 3 * t + 2;
+      if (valid(a) && valid(b) && valid(c)) kept.push(a, b, c);
+      else dropped++;
+    }
+    // the vertices stay (other attributes keep their indices), the index now lists only the whole triangles
+    g.setIndex(kept);
+    // vertices left unused with NaN would still count in a bounding box: move them onto a vertex the mesh keeps (not to
+    // the origin, which would stretch the bounds of a far-away, georeferenced model all the way to 0,0,0)
+    const used = new Uint8Array(pos.count);
+    for (const i of kept) used[i] = 1;
+    const at = kept.length > 0 ? kept[0] : -1;
+    const [px, py, pz] = at >= 0 ? [pos.getX(at), pos.getY(at), pos.getZ(at)] : [0, 0, 0];
+    for (let i = 0; i < pos.count; i++) if (!used[i] && !valid(i)) pos.setXYZ(i, px, py, pz);
+    pos.needsUpdate = true;
+    g.computeBoundingBox();
+    g.computeBoundingSphere();
+    if (kept.length === 0) m.removeFromParent();
+  }
+  return dropped;
+}
+
 export async function parseMeshFile(
   buffer: Uint8Array,
   fileName: string,
@@ -148,7 +190,7 @@ export async function parseMeshFile(
   alignToSharedOrigin: boolean,
   lang: Language = 'en',
   options?: { loaderExt?: string; object?: THREE.Object3D }
-): Promise<{ model: LoadedIfcModel; modelOffset: THREE.Vector3 }> {
+): Promise<{ model: LoadedIfcModel; modelOffset: THREE.Vector3; notice?: string }> {
   const t = lang === 'hu' ? hu : en;
   const sourceExt = fileName.split('.').pop()?.toLowerCase() || '';
   // loaderExt lets converted formats (e.g. .skp -> GLB) reuse a loader
@@ -321,6 +363,11 @@ export async function parseMeshFile(
     }
   });
 
+  const invalidTriangles = dropInvalidTriangles(rawMeshes);
+  for (let i = rawMeshes.length - 1; i >= 0; i--) {
+    const idx = rawMeshes[i].geometry.getIndex();
+    if (invalidTriangles > 0 && idx && idx.count === 0) rawMeshes.splice(i, 1);
+  }
   if (rawMeshes.length === 0) {
     throw new Error(`${t.error.openIfcFailed} ${fileName}`);
   }
@@ -471,20 +518,10 @@ export async function parseMeshFile(
     modelWorldBox.union(elemBox);
 
     const elemName = m.name || `${sourceExt.toUpperCase()} Mesh #${expressID}`;
-    const globalId = `mesh_${Math.random().toString(36).slice(2, 10)}`;
+    // numbered in the order of the file, so the same file gives the same ids every time it is opened (BCF and modules name elements by it)
+    const globalId = `mesh_${expressID}`;
 
-    const clashMesh = new THREE.Mesh(cleanGeom, _clashDummyMaterial);
-    clashMesh.matrixAutoUpdate = false;
-    clashMesh.matrix.copy(finalMatrix);
-    clashMesh.matrixWorld.copy(finalMatrix);
-    clashMesh.userData = {
-      modelId,
-      expressID,
-      ifcType: typeName,
-      name: elemName,
-      globalId,
-      storeyName,
-    };
+    const clashMesh: ElementMesh = { geometry: cleanGeom, matrixWorld: finalMatrix };
 
     const props: IfcPropertyItem[] = [
       { name: lang === 'hu' ? 'Fájlnév' : 'File Name', value: fileName },
@@ -531,6 +568,7 @@ export async function parseMeshFile(
       a,
       hasColor: hasMatColor,
       isTransparent,
+      mesh: clashMesh,
     };
 
     if (isTransparent) {
@@ -589,7 +627,9 @@ export async function parseMeshFile(
     types: [...typeSet],
     storeys: [...storeyCounts].map(([name, count]) => ({ name, elevation: 0, count })),
     rawBuffer: buffer.byteLength <= 64 * 1024 * 1024 ? buffer : undefined,
+    ...(sourceExt === 'glb' || sourceExt === 'gltf' ? { lengthUnit: 1 } : {}), // the glTF specification says metres
   };
 
-  return { model, modelOffset: appliedOffset };
+  const notice = invalidTriangles > 0 ? t.error.meshInvalid.replace('{file}', fileName).replace('{n}', invalidTriangles.toLocaleString(lang === 'hu' ? 'hu-HU' : 'en-US')) : undefined;
+  return { model, modelOffset: appliedOffset, notice };
 }

@@ -1,76 +1,40 @@
-import { northFromRatios, northFromRotation } from '../utils/north';
 import * as THREE from 'three';
-import * as WebIFC from 'web-ifc';
+import type * as WebIFC from 'web-ifc';
 import {
-  GeoReference,
+  ElementMesh,
   IfcElementRecord,
-  IfcPropertyItem,
   IfcPropertySetInfo,
   LoadedIfcModel,
   ModelBatchEntry,
-  SpatialStructure,
 } from '../types/bim';
 import { getIfcCategoryMeta, MODEL_TINT_PALETTE } from '../utils/ifcCategories';
 import { en } from '../i18n/en';
 import { hu } from '../i18n/hu';
 import { Language } from '../i18n/LanguageContext';
 import { yieldNow } from '../utils/yieldNow';
+import { BatchGeometryView } from './batchGeometry';
+import { installBatchCulling, spatialOrder } from '../utils/batchCulling';
+import { createStepIndexer, type StepIndex } from './stepText';
+import { createRoundBodyTest, readElementHeader, readPropertySetsFromText } from './ifcText';
+import {
+  createIfcApi,
+  extractIfc,
+  type IfcEngineHeader,
+  type IfcExtractMessage,
+  type IfcExtractRequest,
+  type IfcGeometryChunk,
+  type IfcMeta,
+  type ParseProgressInfo,
+} from './ifcExtract';
+import type { IfcWorkerInput } from './ifcWorker';
+
+export { buildPropertySetLookup } from './ifcExtract';
+export type { ParseProgressInfo } from './ifcExtract';
 
 let ifcApiInstance: WebIFC.IfcAPI | null = null;
 let initPromise: Promise<WebIFC.IfcAPI> | null = null;
-const _clashDummyMaterial = new THREE.MeshBasicMaterial();
-
-export interface ParseProgressInfo {
-  percent: number;
-  stage: string;
-  detail?: string;
-}
 
 const yieldToMain = yieldNow;
-
-const SI_PREFIX: Record<string, number> = { EXA: 1e18, PETA: 1e15, TERA: 1e12, GIGA: 1e9, MEGA: 1e6, KILO: 1e3, HECTO: 1e2, DECA: 1e1, DECI: 1e-1, CENTI: 1e-2, MILLI: 1e-3, MICRO: 1e-6, NANO: 1e-9 };
-
-/** Metres per unit of an IfcSIUnit / IfcConversionBasedUnit length unit line, or undefined when it is not one. */
-function lengthUnitToMetre(api: WebIFC.IfcAPI, modelID: number, id: number, depth = 0): number | undefined {
-  if (depth > 4) return undefined;
-  const u = api.GetLine(modelID, id, false) as Record<string, { value?: unknown } | undefined> | undefined;
-  if (!u) return undefined;
-  if (u.Name?.value === 'METRE') {
-    const pre = u.Prefix?.value;
-    return typeof pre === 'string' ? (SI_PREFIX[pre] ?? 1) : 1;
-  }
-  // conversion based unit (foot, inch ...): ConversionFactor -> IfcMeasureWithUnit(ValueComponent, UnitComponent)
-  const cf = (u.ConversionFactor as { value?: number } | undefined)?.value;
-  if (typeof cf === 'number') {
-    const mw = api.GetLine(modelID, cf, false) as Record<string, { value?: unknown } | undefined> | undefined;
-    const v = mw?.ValueComponent?.value;
-    const uc = (mw?.UnitComponent as { value?: number } | undefined)?.value;
-    const base = typeof uc === 'number' ? lengthUnitToMetre(api, modelID, uc, depth + 1) : undefined;
-    if (typeof v === 'number' && base !== undefined) return v * base;
-  }
-  return undefined;
-}
-
-/** Metres per project length unit (IfcProject.UnitsInContext); 1 when it cannot be read. */
-function projectLengthUnitToMetre(api: WebIFC.IfcAPI, modelID: number): number {
-  try {
-    const projects = api.GetLineIDsWithType(modelID, WebIFC.IFCPROJECT);
-    if (projects.size() === 0) return 1;
-    const proj = api.GetLine(modelID, projects.get(0), false);
-    const ua = (proj?.UnitsInContext as { value?: number } | undefined)?.value;
-    if (typeof ua !== 'number') return 1;
-    const units = (api.GetLine(modelID, ua, false)?.Units ?? []) as { value?: number }[];
-    for (const ref of units) {
-      if (typeof ref?.value !== 'number') continue;
-      const u = api.GetLine(modelID, ref.value, false);
-      if (u?.UnitType?.value !== 'LENGTHUNIT') continue;
-      return lengthUnitToMetre(api, modelID, ref.value) ?? 1;
-    }
-  } catch {
-    /* unreadable units: assume metres */
-  }
-  return 1;
-}
 
 let wasmPathOverride: string | null = null;
 /** Folder of the web-ifc WASM files (ending in a slash); the command line tools (src/cli) point it next to their bundle. */
@@ -78,45 +42,20 @@ export function setIfcWasmPath(path: string): void {
   wasmPathOverride = path;
 }
 
+function ifcWasmPath(): string {
+  return wasmPathOverride ?? (typeof document !== 'undefined' ? new URL('wasm/', document.baseURI).href : 'public/wasm/');
+}
+
+/** The engine in the calling thread (command line tools, tests, a browser without workers). */
 export async function getIfcApi(): Promise<WebIFC.IfcAPI> {
   if (ifcApiInstance) return ifcApiInstance;
   if (!initPromise) {
-    initPromise = (async () => {
-      const api = new WebIFC.IfcAPI();
-      const wasmUrl = wasmPathOverride
-        ?? (typeof document !== 'undefined'
-          ? new URL('wasm/', document.baseURI).href
-          : 'public/wasm/');
-      api.SetWasmPath(wasmUrl, true);
-      await api.Init(undefined, true);
-      api.SetLogLevel(WebIFC.LogLevel.LOG_LEVEL_OFF);
+    initPromise = createIfcApi(ifcWasmPath()).then((api) => {
       ifcApiInstance = api;
       return api;
-    })();
+    });
   }
   return initPromise;
-}
-
-function unpackInterleavedVertices(
-  vertexData: Float32Array
-): { positions: Float32Array; normals: Float32Array } {
-  const stride = 6;
-  const count = Math.floor(vertexData.length / stride);
-  const positions = new Float32Array(count * 3);
-  const normals = new Float32Array(count * 3);
-
-  for (let i = 0; i < count; i++) {
-    const src = i * stride;
-    const dst = i * 3;
-    positions[dst] = vertexData[src];
-    positions[dst + 1] = vertexData[src + 1];
-    positions[dst + 2] = vertexData[src + 2];
-    normals[dst] = vertexData[src + 3];
-    normals[dst + 1] = vertexData[src + 4];
-    normals[dst + 2] = vertexData[src + 5];
-  }
-
-  return { positions, normals };
 }
 
 function createMirroredGeometry(source: THREE.BufferGeometry): THREE.BufferGeometry {
@@ -157,207 +96,6 @@ function createMirroredGeometry(source: THREE.BufferGeometry): THREE.BufferGeome
   return geom;
 }
 
-function formatIfcPropValue(val: unknown, lang: Language = 'en'): string {
-  if (val === null || val === undefined) return '—';
-  if (typeof val === 'object' && val !== null && 'value' in val) {
-    const inner = (val as { value: unknown }).value;
-    if (typeof inner === 'boolean') return inner ? (lang === 'hu' ? 'Igen' : 'Yes') : (lang === 'hu' ? 'Nem' : 'No');
-    if (typeof inner === 'number') return Number.isInteger(inner) ? String(inner) : inner.toFixed(3);
-    return String(inner);
-  }
-  if (typeof val === 'boolean') return val ? (lang === 'hu' ? 'Igen' : 'Yes') : (lang === 'hu' ? 'Nem' : 'No');
-  if (typeof val === 'number') return Number.isInteger(val) ? String(val) : val.toFixed(3);
-  return String(val);
-}
-
-/** Project > Site > Building above each storey, from IfcRelAggregates. Empty when the file has no such links. */
-function buildSpatialStructure(api: WebIFC.IfcAPI, modelID: number): SpatialStructure | undefined {
-  try {
-    const parentOf = new Map<number, number>();
-    const rels = api.GetLineIDsWithType(modelID, WebIFC.IFCRELAGGREGATES);
-    for (let i = 0; i < rels.size(); i++) {
-      const rel = api.GetLine(modelID, rels.get(i), false);
-      const parent = rel?.RelatingObject?.value;
-      if (typeof parent !== 'number' || !Array.isArray(rel?.RelatedObjects)) continue;
-      for (const c of rel.RelatedObjects) if (typeof c?.value === 'number') parentOf.set(c.value, parent);
-    }
-    const nameOf = (id: number | undefined): string => {
-      if (id === undefined) return '';
-      const l = api.GetLine(modelID, id, false);
-      return String(l?.Name?.value || l?.LongName?.value || '');
-    };
-    const typeOf = (id: number) => api.GetLineType(modelID, id);
-    let project = '';
-    const projects = api.GetLineIDsWithType(modelID, WebIFC.IFCPROJECT);
-    if (projects.size() > 0) project = nameOf(projects.get(0));
-    const levelPath: Record<string, [string, string]> = {};
-    const storeyIds = api.GetLineIDsWithType(modelID, WebIFC.IFCBUILDINGSTOREY);
-    for (let i = 0; i < storeyIds.size(); i++) {
-      const sid = storeyIds.get(i);
-      let building = '';
-      let site = '';
-      let cur = parentOf.get(sid);
-      for (let guard = 0; cur !== undefined && guard < 6; guard++) {
-        const ty = typeOf(cur);
-        if (ty === WebIFC.IFCBUILDING && !building) building = nameOf(cur) || 'Building';
-        else if (ty === WebIFC.IFCSITE && !site) site = nameOf(cur) || 'Site';
-        cur = parentOf.get(cur);
-      }
-      const sname = nameOf(sid);
-      if (sname) levelPath[sname] = [site, building];
-    }
-    return { project, levelPath };
-  } catch {
-    return undefined;
-  }
-}
-
-function buildStoreyLookup(
-  api: WebIFC.IfcAPI,
-  modelID: number,
-  lang: Language = 'en'
-): {
-  elementToStorey: Map<number, { id: number; name: string; elevation: number }>;
-  storeys: { id: number; name: string; elevation: number }[];
-} {
-  const elementToStorey = new Map<number, { id: number; name: string; elevation: number }>();
-  const storeys: { id: number; name: string; elevation: number }[] = [];
-  const storeyMap = new Map<number, { id: number; name: string; elevation: number }>();
-
-  try {
-    const storeyIds = api.GetLineIDsWithType(modelID, WebIFC.IFCBUILDINGSTOREY);
-    for (let i = 0; i < storeyIds.size(); i++) {
-      const sid = storeyIds.get(i);
-      const line = api.GetLine(modelID, sid, false);
-      const name =
-        line?.Name?.value || line?.LongName?.value || (lang === 'hu' ? `Szint #${sid}` : `Storey #${sid}`);
-      const elevation =
-        typeof line?.Elevation?.value === 'number' ? line.Elevation.value : 0;
-      const info = { id: sid, name: String(name), elevation };
-      storeyMap.set(sid, info);
-      storeys.push(info);
-    }
-
-    const relIds = api.GetLineIDsWithType(
-      modelID,
-      WebIFC.IFCRELCONTAINEDINSPATIALSTRUCTURE
-    );
-    for (let i = 0; i < relIds.size(); i++) {
-      const rid = relIds.get(i);
-      const rel = api.GetLine(modelID, rid, false);
-      const structureRef = rel?.RelatingStructure?.value;
-      const storeyInfo = storeyMap.get(structureRef);
-      if (!storeyInfo || !Array.isArray(rel?.RelatedElements)) continue;
-      for (const elemRef of rel.RelatedElements) {
-        if (typeof elemRef?.value === 'number') {
-          elementToStorey.set(elemRef.value, storeyInfo);
-        }
-      }
-    }
-  } catch {
-    // Some minimal IFC files lack spatial containment
-  }
-
-  storeys.sort((a, b) => a.elevation - b.elevation);
-  return { elementToStorey, storeys };
-}
-
-async function buildPropertySetLookup(
-  api: WebIFC.IfcAPI,
-  modelID: number,
-  onProgress?: (progress: ParseProgressInfo) => void,
-  lang: Language = 'en'
-): Promise<Map<number, IfcPropertySetInfo[]>> {
-  const t = lang === 'hu' ? hu : en;
-  const result = new Map<number, IfcPropertySetInfo[]>();
-
-  try {
-    const relIds = api.GetLineIDsWithType(
-      modelID,
-      WebIFC.IFCRELDEFINESBYPROPERTIES
-    );
-    const total = relIds.size();
-    let lastYield = typeof performance !== 'undefined' ? performance.now() : 0;
-
-    for (let i = 0; i < total; i++) {
-      if (i > 0 && i % 250 === 0) {
-        const now = typeof performance !== 'undefined' ? performance.now() : 0;
-        if (now - lastYield > 16) {
-          onProgress?.({
-            percent: 28 + Math.round((i / Math.max(1, total)) * 16),
-            stage: t.loading.readingProps,
-            detail: `${i.toLocaleString(lang === 'hu' ? 'hu-HU' : 'en-US')} / ${total.toLocaleString(lang === 'hu' ? 'hu-HU' : 'en-US')} ${lang === 'hu' ? 'reláció' : 'relations'}`,
-          });
-          await yieldToMain();
-          lastYield = typeof performance !== 'undefined' ? performance.now() : 0;
-        }
-      }
-
-      const rid = relIds.get(i);
-      const rel = api.GetLine(modelID, rid, false);
-      const psetId = rel?.RelatingPropertyDefinition?.value;
-      if (typeof psetId !== 'number' || !Array.isArray(rel?.RelatedObjects)) continue;
-
-      const psetLine = api.GetLine(modelID, psetId, false);
-      if (!psetLine) continue;
-      const psetName = psetLine?.Name?.value ? String(psetLine.Name.value) : `${lang === 'hu' ? 'Tulajdonságok' : 'Properties'} #${psetId}`;
-      const props: IfcPropertyItem[] = [];
-
-      if (Array.isArray(psetLine.HasProperties)) {
-        for (const propRef of psetLine.HasProperties) {
-          const propId = propRef?.value;
-          if (typeof propId !== 'number') continue;
-          const propLine = api.GetLine(modelID, propId, false);
-          if (!propLine) continue;
-          const pName = propLine?.Name?.value ? String(propLine.Name.value) : '';
-          const pVal = formatIfcPropValue(
-            propLine?.NominalValue ?? propLine?.ListValues ?? propLine?.UpperBoundValue,
-            lang
-          );
-          if (pName) props.push({ name: pName, value: pVal });
-        }
-      }
-
-      if (Array.isArray(psetLine.Quantities)) {
-        for (const qRef of psetLine.Quantities) {
-          const qId = qRef?.value;
-          if (typeof qId !== 'number') continue;
-          const qLine = api.GetLine(modelID, qId, false);
-          if (!qLine) continue;
-          const qName = qLine?.Name?.value ? String(qLine.Name.value) : '';
-          const qVal = formatIfcPropValue(
-            qLine?.LengthValue ??
-              qLine?.AreaValue ??
-              qLine?.VolumeValue ??
-              qLine?.WeightValue ??
-              qLine?.CountValue,
-            lang
-          );
-          if (qName) props.push({ name: qName, value: qVal });
-        }
-      }
-
-      if (props.length === 0) continue;
-      const psetInfo: IfcPropertySetInfo = { name: psetName, properties: props };
-
-      for (const objRef of rel.RelatedObjects) {
-        const eid = objRef?.value;
-        if (typeof eid !== 'number') continue;
-        const list = result.get(eid);
-        if (list) {
-          list.push(psetInfo);
-        } else {
-          result.set(eid, [psetInfo]);
-        }
-      }
-    }
-  } catch {
-    // Graceful fallback if property sets are absent
-  }
-
-  return result;
-}
-
 export interface ParseIfcResult {
   model: LoadedIfcModel;
   modelOffset: THREE.Vector3;
@@ -373,6 +111,8 @@ export interface PendingPlacement {
   a: number;
   hasColor: boolean;
   isTransparent: boolean;
+  /** The element piece this placement draws: once the batch holds the shape, the piece reads it from there. */
+  mesh?: ElementMesh;
 }
 
 interface PendingRawElement {
@@ -401,7 +141,26 @@ export async function buildBatchesForPlacements(
 
   const MAX_VERTS_PER_BATCH = 1_200_000;
   const MAX_INDICES_PER_BATCH = 2_400_000;
-  const MAX_INSTANCES_PER_BATCH = 28_000;
+  // Small enough that a batch is a compact piece of the model (whole batches fall in or out of the view, see
+  // utils/batchCulling), large enough that a million pieces are still only about a hundred draw calls.
+  const MAX_INSTANCES_PER_BATCH = 8_192;
+
+  // neighbours in space go into the same batch
+  if (placements.length > MAX_INSTANCES_PER_BATCH) {
+    const centers = new Float64Array(placements.length * 3);
+    for (let i = 0; i < placements.length; i++) {
+      const p = placements[i];
+      if (p.geometry.boundingBox === null) p.geometry.computeBoundingBox();
+      _tempCenter.copy(p.geometry.boundingBox!.min).add(p.geometry.boundingBox!.max).multiplyScalar(0.5).applyMatrix4(p.matrix);
+      centers[i * 3] = _tempCenter.x;
+      centers[i * 3 + 1] = _tempCenter.y;
+      centers[i * 3 + 2] = _tempCenter.z;
+    }
+    const order = spatialOrder(centers);
+    const sorted = new Array<PendingPlacement>(placements.length);
+    for (let i = 0; i < order.length; i++) sorted[i] = placements[order[i]];
+    placements = sorted;
+  }
 
   let cursor = 0;
   const total = placements.length;
@@ -455,14 +214,17 @@ export async function buildBatchesForPlacements(
     );
     batch.perObjectFrustumCulled = true;
     batch.sortObjects = isTransparent;
+    installBatchCulling(batch);
     batch.castShadow = false;
     batch.receiveShadow = false;
     batch.userData = { modelId, isTransparent };
 
     const geomIdMap = new Map<THREE.BufferGeometry, number>();
+    const views = new Map<THREE.BufferGeometry, BatchGeometryView>();
     for (const geom of uniqueGeoms.keys()) {
       const batchGeomId = batch.addGeometry(geom);
       geomIdMap.set(geom, batchGeomId);
+      views.set(geom, new BatchGeometryView(batch, batchGeomId));
     }
 
     const instanceToExpressId = new Map<number, number>();
@@ -475,6 +237,7 @@ export async function buildBatchesForPlacements(
       color.setRGB(p.r, p.g, p.b);
       batch.setColorAt(instanceId, color);
       instanceToExpressId.set(instanceId, p.expressID);
+      if (p.mesh) p.mesh.geometry = views.get(p.geometry)!;
 
       const rec = elements.get(p.expressID);
       if (rec) {
@@ -509,6 +272,112 @@ export async function buildBatchesForPlacements(
   }
 }
 
+/** How parseIfcFile reaches the engine: a web worker in the browser, the calling thread elsewhere. */
+export interface IfcExtractTransport {
+  start(
+    request: IfcExtractRequest,
+    onMessage: (message: IfcExtractMessage) => void
+  ): {
+    /** The answer to 'geometryDone': the element ids whose names and property sets the engine must read, or null. */
+    answer(ids: number[] | null): void;
+    stop(): void;
+  };
+}
+
+/** The engine in the calling thread, working in short slices. */
+export const inlineIfcTransport: IfcExtractTransport = {
+  start(request, onMessage) {
+    let answer!: (ids: number[] | null) => void;
+    const answered = new Promise<number[] | null>((resolve) => (answer = resolve));
+    let stopped = false;
+    void (async () => {
+      try {
+        const api = await getIfcApi();
+        await extractIfc(api, request, {
+          post: (message) => {
+            if (!stopped) onMessage(message);
+          },
+          enginePropertiesFor: () => answered,
+          pause: yieldToMain,
+        });
+      } catch (err) {
+        if (!stopped) onMessage({ type: 'error', reason: 'other', message: err instanceof Error ? err.message : String(err) });
+      } finally {
+        // web-ifc's WebAssembly memory only ever grows: after a big file it keeps the peak (a gigabyte for a 300 MB
+        // model) for as long as the engine lives. Dropping the engine lets it be freed; the next file starts a fresh one.
+        if (request.buffer.byteLength > 48 * 1024 * 1024) {
+          ifcApiInstance = null;
+          initPromise = null;
+        }
+      }
+    })();
+    return {
+      answer,
+      stop() {
+        stopped = true;
+        answer(null);
+      },
+    };
+  },
+};
+
+/** One worker per file; it is closed when the file is read, which also gives the engine's memory back. */
+function workerIfcTransport(): IfcExtractTransport | null {
+  if (typeof Worker === 'undefined' || typeof document === 'undefined') return null;
+  return {
+    start(request, onMessage) {
+      let finished = false;
+      const worker = new Worker(new URL('./ifcWorker.ts', import.meta.url), { type: 'module' });
+      const fail = (message: string) => {
+        if (finished) return;
+        finished = true;
+        worker.terminate();
+        onMessage({ type: 'error', reason: 'worker', message });
+      };
+      worker.onmessage = (ev: MessageEvent<IfcExtractMessage>) => {
+        if (finished) return;
+        const message = ev.data;
+        if (message.type === 'done' || message.type === 'error') {
+          finished = true;
+          worker.terminate();
+        }
+        onMessage(message);
+      };
+      worker.onerror = (e) => fail(e.message || 'IFC worker failed');
+      worker.onmessageerror = () => fail('IFC worker message could not be read');
+      // the worker gets its own copy: the page keeps the file for the text reader and for saving the model
+      const copy = request.buffer.slice();
+      const start: IfcWorkerInput = { type: 'start', request: { ...request, buffer: copy } };
+      worker.postMessage(start, [copy.buffer]);
+      return {
+        answer(ids) {
+          if (finished) return;
+          const reply: IfcWorkerInput = { type: 'engineProperties', ids };
+          worker.postMessage(reply);
+        },
+        stop() {
+          finished = true;
+          worker.terminate();
+        },
+      };
+    },
+  };
+}
+
+/** The engine could not be started in a worker at all (blocked by a policy, not supported): the caller reads in its own thread. */
+class IfcWorkerUnavailable extends Error {}
+
+/**
+ * A worker has to start its own engine first (a few tenths of a second), and a small file never holds the page for
+ * long: below this size the file is read in the calling thread.
+ */
+export const WORKER_MIN_BYTES = 2 * 1024 * 1024;
+
+export interface ParseIfcOptions {
+  /** 'worker': a web worker for files of WORKER_MIN_BYTES and more, where there is one (the default). 'inline': the calling thread. Or a transport of your own (tests). */
+  transport?: 'worker' | 'inline' | IfcExtractTransport;
+}
+
 export async function parseIfcFile(
   buffer: Uint8Array,
   fileName: string,
@@ -516,9 +385,44 @@ export async function parseIfcFile(
   sharedOffset: THREE.Vector3 | null,
   alignToSharedOrigin: boolean,
   onProgress?: (progress: ParseProgressInfo) => void,
-  lang: Language = 'en'
+  lang: Language = 'en',
+  options: ParseIfcOptions = {}
+): Promise<ParseIfcResult> {
+  const choice = options.transport ?? 'worker';
+  if (typeof choice === 'object') return parseIfcThrough(choice, buffer, fileName, modelIndex, sharedOffset, alignToSharedOrigin, onProgress, lang);
+  const worker = choice === 'worker' && buffer.byteLength >= WORKER_MIN_BYTES ? workerIfcTransport() : null;
+  if (worker) {
+    try {
+      return await parseIfcThrough(worker, buffer, fileName, modelIndex, sharedOffset, alignToSharedOrigin, onProgress, lang);
+    } catch (err) {
+      if (!(err instanceof IfcWorkerUnavailable)) throw err;
+    }
+  }
+  return parseIfcThrough(inlineIfcTransport, buffer, fileName, modelIndex, sharedOffset, alignToSharedOrigin, onProgress, lang);
+}
+
+async function parseIfcThrough(
+  transport: IfcExtractTransport,
+  buffer: Uint8Array,
+  fileName: string,
+  modelIndex: number,
+  sharedOffset: THREE.Vector3 | null,
+  alignToSharedOrigin: boolean,
+  onProgressRaw: ((progress: ParseProgressInfo) => void) | undefined,
+  lang: Language
 ): Promise<ParseIfcResult> {
   const t = lang === 'hu' ? hu : en;
+  const locale = lang === 'hu' ? 'hu-HU' : 'en-US';
+
+  // The engine and the text reader work side by side, so their reports are not in order: the bar never goes back.
+  let shownPercent = 0;
+  const onProgress = onProgressRaw
+    ? (progress: ParseProgressInfo) => {
+        if (progress.percent < shownPercent) return;
+        shownPercent = progress.percent;
+        onProgressRaw(progress);
+      }
+    : undefined;
 
   onProgress?.({
     percent: 6,
@@ -527,101 +431,228 @@ export async function parseIfcFile(
   });
   await yieldToMain();
 
-  const api = await getIfcApi();
-  const circleSegments =
-    buffer.byteLength > 30_000_000 ? 10 : buffer.byteLength > 8_000_000 ? 14 : 20;
+  // ---- what the engine sends ----
+  let meta: IfcMeta | null = null;
+  let gotAnyMessage = false;
+  let geometryDone = false;
+  let done = false;
+  let failure: Error | null = null;
+  let engineHeaders: Map<number, IfcEngineHeader> | null = null;
+  let enginePropertySets: Map<number, IfcPropertySetInfo[]> | null = null;
+  let wake: (() => void) | null = null;
+  const until = async (ready: () => boolean) => {
+    while (!ready() && !failure) await new Promise<void>((resolve) => (wake = resolve));
+    if (failure) throw failure;
+  };
 
-  onProgress?.({
-    percent: 14,
-    stage: t.loading.wasmOpen,
-    detail: `${(buffer.byteLength / (1024 * 1024)).toFixed(1)} MB`,
-  });
-  await yieldToMain();
+  const geomCachePos = new Map<number, THREE.BufferGeometry>();
+  const geomCacheNeg = new Map<number, THREE.BufferGeometry>();
+  const pendingElements: PendingRawElement[] = [];
+  const rawCenterXs: number[] = [];
+  const rawMinYs: number[] = [];
+  const rawCenterZs: number[] = [];
+  const rawBox = new THREE.Box3();
+  let totalTriangles = 0;
 
-  const modelID = api.OpenModel(buffer, {
-    COORDINATE_TO_ORIGIN: false,
-    CIRCLE_SEGMENTS: circleSegments,
-  });
-
-  if (modelID < 0) {
-    throw new Error(`${t.error.openIfcFailed} ${fileName}`);
-  }
-
-  let schema = 'IFC2X3';
-  try {
-    schema = api.GetModelSchema(modelID) || 'IFC2X3';
-  } catch {
-    schema = 'IFC2X3';
-  }
-
-  onProgress?.({
-    percent: 24,
-    stage: t.loading.hierarchyRead,
-  });
-  await yieldToMain();
-
-  let georef: GeoReference | undefined;
-  try {
-    const ids = api.GetLineIDsWithType(modelID, WebIFC.IFCMAPCONVERSION);
-    if (ids.size() > 0) {
-      const mc = api.GetLine(modelID, ids.get(0), false);
-      const num = (v: unknown) => {
-        const n = (v as { value?: unknown } | undefined)?.value;
-        return typeof n === 'number' && Number.isFinite(n) ? n : 0;
-      };
-      const ax = num(mc?.XAxisAbscissa);
-      const ay = num(mc?.XAxisOrdinate);
-      let crs: string | undefined;
-      const crsId = (mc?.TargetCRS as { value?: number } | undefined)?.value;
-      if (typeof crsId === 'number') {
-        const c = api.GetLine(modelID, crsId, false);
-        const name = c?.Name?.value;
-        if (typeof name === 'string' && name) crs = name;
-      }
-      const scale = mc?.Scale?.value;
-      // Units: viewer coordinates are metres (web-ifc applies the project length unit). Eastings / Northings /
-      // OrthogonalHeight are in the map unit (IfcProjectedCRS.MapUnit, or the project length unit when not given),
-      // and Scale maps project units to map units. Normalise everything to metres here.
-      const projUnit = projectLengthUnitToMetre(api, modelID);
-      let mapUnit = projUnit;
-      if (typeof crsId === 'number') {
-        const mu = (api.GetLine(modelID, crsId, false)?.MapUnit as { value?: number } | undefined)?.value;
-        if (typeof mu === 'number') mapUnit = lengthUnitToMetre(api, modelID, mu) ?? projUnit;
-      }
-      const s = typeof scale === 'number' && scale > 0 ? scale : 1;
-      georef = {
-        crs,
-        eastings: num(mc?.Eastings) * mapUnit,
-        northings: num(mc?.Northings) * mapUnit,
-        height: num(mc?.OrthogonalHeight) * mapUnit,
-        scale: (s * mapUnit) / projUnit,
-        rotation: ax === 0 && ay === 0 ? 0 : Math.atan2(ay, ax),
-      };
+  const takeGeometry = (chunk: IfcGeometryChunk) => {
+    for (const g of chunk.geometries) {
+      const created = new THREE.BufferGeometry();
+      created.setAttribute('position', new THREE.BufferAttribute(g.positions, 3));
+      created.setAttribute('normal', new THREE.BufferAttribute(g.normals, 3));
+      created.setIndex(new THREE.BufferAttribute(g.indices, 1));
+      created.computeBoundingBox();
+      created.computeBoundingSphere();
+      geomCachePos.set(g.id, created);
     }
-  } catch {
-    georef = undefined; // IFC2X3 has no map conversion
-  }
+    const count = chunk.ids.length / 2;
+    let current: PendingRawElement | null = null;
+    for (let i = 0; i < count; i++) {
+      const expressID = chunk.ids[i * 2];
+      const geomExprId = chunk.ids[i * 2 + 1];
+      const baseGeom = geomCachePos.get(geomExprId);
+      if (!baseGeom) continue;
 
-  // north: the map conversion's rotation when there is one, else the representation context's TrueNorth
-  let north: [number, number] | undefined = georef ? northFromRotation(georef.rotation) : undefined;
-  if (!georef) {
+      const idxAttr = baseGeom.getIndex();
+      totalTriangles += idxAttr
+        ? Math.floor(idxAttr.count / 3)
+        : Math.floor(baseGeom.getAttribute('position').count / 3);
+
+      const rawMatrix = new THREE.Matrix4().fromArray(chunk.matrices, i * 16);
+      let geomToUse = baseGeom;
+      let positiveMatrix = rawMatrix;
+
+      if (rawMatrix.determinant() < 0) {
+        let mirrored = geomCacheNeg.get(geomExprId);
+        if (!mirrored) {
+          mirrored = createMirroredGeometry(baseGeom);
+          geomCacheNeg.set(geomExprId, mirrored);
+        }
+        geomToUse = mirrored;
+        positiveMatrix = rawMatrix.clone().multiply(_negXScale);
+      }
+
+      const hasColor = chunk.hasColor[i] === 1;
+      let r = chunk.colors[i * 4];
+      let g = chunk.colors[i * 4 + 1];
+      let b = chunk.colors[i * 4 + 2];
+      const a = chunk.colors[i * 4 + 3];
+
+      if (hasColor && r < 0.08 && g < 0.08 && b < 0.08) {
+        r = 0.22;
+        g = 0.24;
+        b = 0.27;
+      }
+
+      if (geomToUse.boundingBox) {
+        _tempBox.copy(geomToUse.boundingBox).applyMatrix4(positiveMatrix);
+        rawBox.union(_tempBox);
+        _tempBox.getCenter(_tempCenter);
+        rawCenterXs.push(_tempCenter.x);
+        rawMinYs.push(_tempBox.min.y);
+        rawCenterZs.push(_tempCenter.z);
+      }
+
+      // the pieces of one element arrive together
+      if (!current || current.expressID !== expressID) {
+        current = { expressID, placements: [] };
+        pendingElements.push(current);
+      }
+      current.placements.push({
+        expressID,
+        geometry: geomToUse,
+        matrix: positiveMatrix,
+        r,
+        g,
+        b,
+        a,
+        hasColor,
+        isTransparent: hasColor && a < 0.96,
+      });
+    }
+    onProgress?.({
+      percent: 46 + Math.round((chunk.doneElements / Math.max(1, chunk.totalElements)) * 10),
+      stage: t.loading.extractGeom,
+      detail: `${chunk.doneElements.toLocaleString(locale)} / ${chunk.totalElements.toLocaleString(locale)} ${lang === 'hu' ? 'elem' : 'elements'}`,
+    });
+  };
+
+  const session = transport.start({ buffer, lang, wasmPath: ifcWasmPath() }, (message) => {
+    if (failure) return;
     try {
-      const cids = api.GetLineIDsWithType(modelID, WebIFC.IFCGEOMETRICREPRESENTATIONCONTEXT);
-      for (let i = 0; i < cids.size() && !north; i++) {
-        const c = api.GetLine(modelID, cids.get(i), false);
-        const dirId = (c?.TrueNorth as { value?: number } | undefined)?.value;
-        if (typeof dirId !== 'number') continue;
-        const d = api.GetLine(modelID, dirId, false);
-        north = northFromRatios((d?.DirectionRatios as { value?: number }[] | undefined)?.map((v) => Number(v?.value)));
+      switch (message.type) {
+        case 'meta':
+          meta = message.meta;
+          break;
+        case 'geometry':
+          takeGeometry(message.chunk);
+          break;
+        case 'geometryDone':
+          geometryDone = true;
+          break;
+        case 'engineProperties':
+          enginePropertySets = message.propertySets;
+          engineHeaders = new Map(message.headers.map((h) => [h[0], h]));
+          break;
+        case 'progress':
+          onProgress?.(message.progress);
+          break;
+        case 'done':
+          done = true;
+          break;
+        case 'error':
+          failure =
+            message.reason === 'open'
+              ? new Error(`${t.error.openIfcFailed} ${fileName}`)
+              : message.reason === 'worker' && !gotAnyMessage
+                ? new IfcWorkerUnavailable(message.message)
+                : new Error(message.message);
+          break;
       }
-    } catch {
-      north = undefined;
+    } catch (err) {
+      failure = err instanceof Error ? err : new Error(String(err));
     }
-  }
+    gotAnyMessage = true;
+    const w = wake;
+    wake = null;
+    w?.();
+  });
 
-  const { elementToStorey, storeys } = buildStoreyLookup(api, modelID, lang);
-  const spatial = buildSpatialStructure(api, modelID);
-  const psetLookup = await buildPropertySetLookup(api, modelID, onProgress, lang);
+  let stepIndex: StepIndex | null = null;
+  let psetLookup: Map<number, IfcPropertySetInfo[]> | null = null;
+  let known: IfcMeta;
+  try {
+    onProgress?.({
+      percent: 14,
+      stage: t.loading.wasmOpen,
+      detail: `${(buffer.byteLength / (1024 * 1024)).toFixed(1)} MB`,
+    });
+    await yieldToMain();
+
+    // Property sets and element names come straight from the file text (about ten times faster than a web-ifc line
+    // read per property), while the engine works on the shapes. The text index is trusted only when it found exactly
+    // the lines web-ifc found.
+    let built: StepIndex | null = null;
+    try {
+      const indexer = createStepIndexer(buffer);
+      while (!indexer.advance(8 * 1024 * 1024)) {
+        if (failure) throw failure;
+        onProgress?.({ percent: 24 + Math.round(indexer.progress() * 4), stage: t.loading.hierarchyRead });
+        await yieldToMain();
+      }
+      built = indexer.finish();
+    } catch {
+      built = null;
+    }
+    await until(() => meta !== null);
+    known = meta!;
+    onProgress?.({
+      percent: 24,
+      stage: t.loading.hierarchyRead,
+    });
+    if (built && built.count > 0 && built.count === known.lineCount) stepIndex = built;
+
+    if (stepIndex) {
+      try {
+        psetLookup = (
+          await readPropertySetsFromText(stepIndex, lang, async (fraction) => {
+            if (failure) throw failure;
+            onProgress?.({ percent: 28 + Math.round(fraction * 16), stage: t.loading.readingProps, detail: `${Math.round(fraction * 100).toLocaleString(locale)} %` });
+            await yieldToMain();
+          })
+        ).byElement;
+      } catch {
+        // whatever the text reader tripped over must not stop the file from opening: the engine reads it instead
+        stepIndex = null;
+        psetLookup = null;
+      }
+    }
+
+    onProgress?.({
+      percent: 46,
+      stage: t.loading.extractGeom,
+      detail: t.loading.geomSharing,
+    });
+    await until(() => geometryDone);
+    session.answer(stepIndex ? null : pendingElements.map((e) => e.expressID));
+    await until(() => done);
+  } catch (err) {
+    session.stop();
+    throw err;
+  }
+  if (!psetLookup) psetLookup = enginePropertySets ?? new Map<number, IfcPropertySetInfo[]>();
+  const headersFromEngine = engineHeaders as Map<number, IfcEngineHeader> | null;
+
+  const schema = known.schema;
+  const georef = known.georef;
+  const north = known.north;
+  const spatial = known.spatial;
+  const lengthUnit = known.lengthUnit;
+  const storeys = known.storeys;
+  const elementToStorey = new Map<number, { id: number; name: string; elevation: number }>();
+  for (let i = 0; i + 1 < known.elementStorey.length; i += 2) {
+    const storey = storeys[known.elementStorey[i + 1]];
+    if (storey) elementToStorey.set(known.elementStorey[i], storey);
+  }
 
   const modelId = `model_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const tintColor = MODEL_TINT_PALETTE[modelIndex % MODEL_TINT_PALETTE.length];
@@ -636,137 +667,9 @@ export async function parseIfcFile(
     storeyCounts.set(st.name, { name: st.name, elevation: st.elevation, count: 0 });
   }
 
-  const geomCachePos = new Map<number, THREE.BufferGeometry | null>();
-  const geomCacheNeg = new Map<number, THREE.BufferGeometry | null>();
-
-  const pendingElements: PendingRawElement[] = [];
-  const rawCenterXs: number[] = [];
-  const rawMinYs: number[] = [];
-  const rawCenterZs: number[] = [];
-  const rawBox = new THREE.Box3();
-
-  let totalTriangles = 0;
-
-  onProgress?.({
-    percent: 46,
-    stage: t.loading.extractGeom,
-    detail: t.loading.geomSharing,
-  });
-  await yieldToMain();
-
-  api.StreamAllMeshes(
-    modelID,
-    (flatMesh: WebIFC.FlatMesh) => {
-      const expressID = flatMesh.expressID;
-      const elementPlacements: PendingPlacement[] = [];
-      const count = flatMesh.geometries.size();
-
-      for (let i = 0; i < count; i++) {
-        const placed = flatMesh.geometries.get(i);
-        if (placed.geomType !== WebIFC.GEOM_TRIANGLES) continue;
-
-        const geomExprId = placed.geometryExpressID;
-        let baseGeom = geomCachePos.get(geomExprId);
-        if (baseGeom === undefined) {
-          const geomData = api.GetGeometry(modelID, geomExprId);
-          const rawIndices = api.GetIndexArray(
-            geomData.GetIndexData(),
-            geomData.GetIndexDataSize()
-          );
-          const rawVertices = api.GetVertexArray(
-            geomData.GetVertexData(),
-            geomData.GetVertexDataSize()
-          );
-
-          if (rawIndices.length === 0 || rawVertices.length === 0) {
-            if (typeof (geomData as { delete?: () => void }).delete === 'function') {
-              geomData.delete();
-            }
-            geomCachePos.set(geomExprId, null);
-            continue;
-          }
-
-          const { positions, normals } = unpackInterleavedVertices(rawVertices);
-          const indices = new Uint32Array(rawIndices);
-          if (typeof (geomData as { delete?: () => void }).delete === 'function') {
-            geomData.delete();
-          }
-
-          const created = new THREE.BufferGeometry();
-          created.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-          created.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-          created.setIndex(new THREE.BufferAttribute(indices, 1));
-          created.computeBoundingBox();
-          created.computeBoundingSphere();
-          geomCachePos.set(geomExprId, created);
-          baseGeom = created;
-        }
-
-        if (!baseGeom) continue;
-
-        const idxAttr = baseGeom.getIndex();
-        totalTriangles += idxAttr
-          ? Math.floor(idxAttr.count / 3)
-          : Math.floor(baseGeom.getAttribute('position').count / 3);
-
-        const rawMatrix = new THREE.Matrix4().fromArray(placed.flatTransformation);
-        let geomToUse = baseGeom;
-        let positiveMatrix = rawMatrix;
-
-        if (rawMatrix.determinant() < 0) {
-          let mirrored = geomCacheNeg.get(geomExprId);
-          if (!mirrored) {
-            mirrored = createMirroredGeometry(baseGeom);
-            geomCacheNeg.set(geomExprId, mirrored);
-          }
-          geomToUse = mirrored;
-          positiveMatrix = rawMatrix.clone().multiply(_negXScale);
-        }
-
-        let r = placed.color.x;
-        let g = placed.color.y;
-        let b = placed.color.z;
-        const a = placed.color.w;
-
-        if (placed.hasColor && r < 0.08 && g < 0.08 && b < 0.08) {
-          r = 0.22;
-          g = 0.24;
-          b = 0.27;
-        }
-
-        if (geomToUse.boundingBox) {
-          _tempBox.copy(geomToUse.boundingBox).applyMatrix4(positiveMatrix);
-          rawBox.union(_tempBox);
-          _tempBox.getCenter(_tempCenter);
-          rawCenterXs.push(_tempCenter.x);
-          rawMinYs.push(_tempBox.min.y);
-          rawCenterZs.push(_tempCenter.z);
-        }
-
-        elementPlacements.push({
-          expressID,
-          geometry: geomToUse,
-          matrix: positiveMatrix,
-          r,
-          g,
-          b,
-          a,
-          hasColor: placed.hasColor,
-          isTransparent: placed.hasColor && a < 0.96,
-        });
-      }
-
-      if (elementPlacements.length > 0) {
-        pendingElements.push({ expressID, placements: elementPlacements });
-      }
-
-      if (typeof (flatMesh as { delete?: () => void }).delete === 'function') {
-        flatMesh.delete();
-      }
-    },
-    true
-  );
-
+  // the engine draws a circle as a polygon of one side less than the setting (9, 13 or 19 sides)
+  const isRoundBody = stepIndex ? createRoundBodyTest(stepIndex) : null;
+  const roundSides = known.circleSegments - 1;
   const opaquePlacements: PendingPlacement[] = [];
   const transparentPlacements: PendingPlacement[] = [];
   let lastYield = typeof performance !== 'undefined' ? performance.now() : 0;
@@ -778,7 +681,7 @@ export async function parseIfcFile(
         onProgress?.({
           percent: 56 + Math.round((i / Math.max(1, pendingElements.length)) * 20),
           stage: t.loading.procElements,
-          detail: `${i.toLocaleString(lang === 'hu' ? 'hu-HU' : 'en-US')} / ${pendingElements.length.toLocaleString(lang === 'hu' ? 'hu-HU' : 'en-US')} ${lang === 'hu' ? 'elem' : 'elements'}`,
+          detail: `${i.toLocaleString(locale)} / ${pendingElements.length.toLocaleString(locale)} ${lang === 'hu' ? 'elem' : 'elements'}`,
         });
         await yieldToMain();
         lastYield = typeof performance !== 'undefined' ? performance.now() : 0;
@@ -789,32 +692,38 @@ export async function parseIfcFile(
     const expressID = item.expressID;
 
     let ifcType = 'IFCBUILDINGELEMENTPROXY';
-    try {
-      const typeCode = api.GetLineType(modelID, expressID);
-      ifcType = api.GetNameFromTypeCode(typeCode) || ifcType;
-    } catch {
-      // ignore
-    }
-
-    let elemName = `${ifcType} #${expressID}`;
+    let elemName = '';
     let globalId = '';
-    try {
-      const line = api.GetLine(modelID, expressID, false);
-      if (line?.Name?.value) elemName = String(line.Name.value);
-      if (line?.GlobalId?.value) globalId = String(line.GlobalId.value);
-      const objType = line?.ObjectType?.value
-        ? String(line.ObjectType.value).toUpperCase()
-        : '';
-      if (
-        ifcType === 'IFCFLOWSEGMENT' &&
-        (objType === 'IFCPIPESEGMENT' ||
-          objType === 'IFCDUCTSEGMENT' ||
-          objType === 'IFCCABLECARRIERSEGMENT')
-      ) {
-        ifcType = objType;
+    let objType = '';
+    let header: ReturnType<typeof readElementHeader> = null;
+    if (stepIndex) {
+      try {
+        header = readElementHeader(stepIndex, expressID);
+      } catch {
+        header = null; // this element keeps the default name
       }
-    } catch {
-      // ignore
+    }
+    if (header) {
+      // the entity name in web-ifc's spelling (IfcWall), as the rest of the app knows it
+      ifcType = known.typeNames[header.type] || ifcType;
+      elemName = header.name;
+      globalId = header.globalId;
+      objType = header.objectType.toUpperCase();
+    } else {
+      const h = headersFromEngine?.get(expressID);
+      if (h) {
+        ifcType = h[1] || ifcType;
+        elemName = h[2];
+        globalId = h[3];
+        objType = h[4].toUpperCase();
+      }
+    }
+    if (!elemName) elemName = `${ifcType} #${expressID}`;
+    if (
+      ifcType === 'IFCFLOWSEGMENT' &&
+      (objType === 'IFCPIPESEGMENT' || objType === 'IFCDUCTSEGMENT' || objType === 'IFCCABLECARRIERSEGMENT')
+    ) {
+      ifcType = objType;
     }
     typeSet.add(ifcType);
 
@@ -826,7 +735,7 @@ export async function parseIfcFile(
     }
 
     const fallbackColor = new THREE.Color(getIfcCategoryMeta(ifcType).defaultHex);
-    const elementMeshes: THREE.Mesh[] = [];
+    const elementMeshes: ElementMesh[] = [];
 
     for (const placement of item.placements) {
       if (!placement.hasColor) {
@@ -841,22 +750,13 @@ export async function parseIfcFile(
       if (placement.isTransparent) transparentPlacements.push(placement);
       else opaquePlacements.push(placement);
 
-      const mesh = new THREE.Mesh(placement.geometry, _clashDummyMaterial);
-      mesh.matrixAutoUpdate = false;
-      mesh.matrix.copy(placement.matrix);
-      mesh.matrixWorld.copy(placement.matrix);
-      mesh.userData = {
-        modelId,
-        expressID,
-        ifcType,
-        name: elemName,
-        globalId,
-        storeyName,
-      };
+      // the placement's own matrix is the piece's place in the world (the origin shift below moves both at once)
+      const mesh: ElementMesh = { geometry: placement.geometry, matrixWorld: placement.matrix };
+      placement.mesh = mesh;
       elementMeshes.push(mesh);
     }
 
-    elements.set(expressID, {
+    const record: IfcElementRecord = {
       id: `${modelId}:${expressID}`,
       modelId,
       expressID,
@@ -869,15 +769,13 @@ export async function parseIfcFile(
       renderInstances: [],
       worldBox: new THREE.Box3(),
       propertySets: psetLookup.get(expressID) ?? [],
-    });
-  }
-
-  api.CloseModel(modelID);
-  // web-ifc's WebAssembly memory only ever grows: after a big file it keeps the peak (a gigabyte for a 300 MB model)
-  // for as long as the engine lives. Dropping the engine lets the browser free it; the next file starts a fresh one.
-  if (buffer.byteLength > 48 * 1024 * 1024) {
-    ifcApiInstance = null;
-    initPromise = null;
+    };
+    try {
+      if (isRoundBody?.(expressID)) record.roundSides = roundSides;
+    } catch {
+      // unreadable shape description: the quantities stay those of the mesh
+    }
+    elements.set(expressID, record);
   }
 
   let ownOffset = new THREE.Vector3(0, 0, 0);
@@ -928,8 +826,6 @@ export async function parseIfcFile(
   for (const record of elements.values()) {
     record.worldBox.makeEmpty();
     for (const mesh of record.meshes) {
-      applyOffsetToMatrix(mesh.matrix);
-      mesh.matrixWorld.copy(mesh.matrix);
       if (mesh.geometry.boundingBox) {
         _tempBox.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
         record.worldBox.union(_tempBox);
@@ -1030,6 +926,7 @@ export async function parseIfcFile(
     georef,
     north,
     spatial,
+    lengthUnit,
   };
 
   return { model, modelOffset: appliedOffset };

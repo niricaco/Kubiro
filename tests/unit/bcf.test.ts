@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildBcfZip, parseBcfZip, cameraBasis, toBcf, fromBcf, type BcfTopic } from '../../src/engine/bcf';
 import { parseXml } from '../../src/engine/xmlLite';
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8, unzipSync, zipSync } from 'fflate';
 
 const topic = (): BcfTopic => ({
   guid: '11111111-1111-4111-8111-111111111111',
@@ -94,5 +94,54 @@ describe('BCF', () => {
     const back = parseBcfZip(buildBcfZip([t], '2.1'))[0].viewpoints[0];
     expect(back.hidden?.map((c) => c.ifcGuid ?? c.authoringToolId)).toEqual(['3ABC', 'a.step|7']);
     expect(parseBcfZip(buildBcfZip([topic()], '2.1'))[0].viewpoints[0].hidden).toBeUndefined();
+  });
+});
+
+describe('BCF import limits', () => {
+  it('refuses a file that unpacks to far more than an issue list needs, before unpacking it', () => {
+    const zip = zipSync({ 'bcf.version': new Uint8Array(1), 'a/markup.bcf': new Uint8Array(9), 'b/markup.bcf': new Uint8Array(9) }, { level: 0 });
+    // The zip only says that each file is 200 MB (size field of the central directory): really packing that much takes seconds.
+    const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+    let entries = 0;
+    for (let at = 0; at + 28 <= zip.length; at++) {
+      if (view.getUint32(at, true) !== 0x02014b50) continue;
+      view.setUint32(at + 24, 200 * 1024 * 1024, true);
+      entries++;
+    }
+    expect(entries).toBe(3);
+    expect(() => parseBcfZip(zip)).toThrow(/too large/i);
+  });
+});
+
+describe('files that are odd but readable', () => {
+  it('a numeric character reference outside Unicode becomes a replacement character, not an error', () => {
+    const n = parseXml('<a x="&#99999999;">&#x110000;&#1;&#65;</a>');
+    expect(n.attrs.x).toBe('\uFFFD');
+    expect(n.text).toBe('\uFFFD\uFFFDA');
+  });
+
+  it('GUIDs read from a file cannot break the XML or the zip paths of what is exported again', () => {
+    const t = topic();
+    t.guid = 'g"><x/../y';
+    t.comments[0].guid = '<c>';
+    t.viewpoints[0].guid = '..';
+    t.comments[0].viewpointGuid = '..';
+    const zip = buildBcfZip([t]);
+    // what Kubiro itself wrote before the fix could contain such values: write them out as a foreign tool might have
+    const back = parseBcfZip(zip);
+    for (const b of back) {
+      expect(b.guid).toMatch(/^[A-Za-z0-9_${}.-]+$/);
+      for (const c of b.comments) expect(c.guid).toMatch(/^[A-Za-z0-9_${}.-]+$/);
+      for (const v of b.viewpoints) expect(v.guid).toMatch(/^[A-Za-z0-9_${}.-]+$/);
+    }
+    const again = unzipSync(buildBcfZip(back));
+    expect(Object.keys(again).every((k) => !k.includes('..') && !k.includes('"') && !k.includes('<'))).toBe(true);
+  });
+
+  it('keeps ordinary UUIDs as they are', () => {
+    const back = parseBcfZip(buildBcfZip([topic()]));
+    expect(back[0].guid).toBe('11111111-1111-4111-8111-111111111111');
+    expect(back[0].viewpoints[0].guid).toBe('33333333-3333-4333-8333-333333333333');
+    expect(back[0].comments[0].viewpointGuid).toBe('33333333-3333-4333-8333-333333333333');
   });
 });

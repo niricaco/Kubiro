@@ -2,6 +2,254 @@
 
 ## Unreleased
 
+## [1.95.2] - 2026-12-24
+
+### Fixed
+- A clash picture for modules draws only the corner of the canvas it needs, in the shape asked for, so it costs a fraction of a full frame. Pictures of other shapes than the viewport are no longer cropped from it: the camera is set for that shape.
+
+## [1.95.1] - 2026-12-24
+
+### Fixed
+- Clash detection: a part that only touches another element around its edges is no longer reported as a hard clash. A stiffener between the flanges and the web of a beam, or a wall standing in the corner of a slab with an upstand, used to be reported with its whole thickness as the depth, for example 200 mm for a 20 cm wall.
+- Clash detection finds two kinds of clash it missed: a piece of an element that lies wholly inside another element while the rest of it stands outside (the plate of a railing post in a slab), and a part that ends less than a millimetre short of the far face of the element it goes into.
+
+## [1.95.0] - 2026-12-24
+
+### Changed
+- X-ray and faded models draw every batch once per frame instead of twice, which halves the drawing work. Real glass is still drawn back faces first.
+- Clash detection works through the triangles of touching elements without making an object for every corner, and leaves a pair of triangles as soon as one lies clear of the other's plane. A complete run of everything against everything on 200,000 generated elements (450,000 overlapping pairs) takes 6.4 s instead of 9.8 s. Very detailed elements (5,000 triangles each) are tested twice as fast, and with a clearance distance about ten times as fast: triangles further apart than the clearance are no longer measured. The clashes, depths and places are the same.
+
+### Fixed
+- A beam or pipe straight through a flat part thinner than 5 mm (a steel plate, a pane) was taken for two faces that only touch and was not reported. It is now a hard clash. Parts that lie against each other, touch only along their edges (a stiffener in a beam) or sit in a groove are still left out.
+
+## [1.94.1] - 2026-12-24
+
+### Fixed
+- A clash picture for modules no longer makes the viewer compile its shaders again: what is in front of the overlap is cut away with the camera's near plane instead of a clipping plane. The page was held for about 1.7 s by the pictures of a short list; this is what let the 1.93.0 desktop release fail its own test.
+
+## [1.94.0] - 2026-12-24
+
+### Changed
+- IFC files of 2 MB and more are read by the engine in a web worker, next to the page instead of inside it, while the page reads names and property sets from the file text at the same time. One file of 100,000 elements (117 MB) opens in 15.7 s instead of 19.6 s, the page is held for 5.9 s in all instead of 8.5 s, and the single call that opened the file (1.5 s without a break) no longer runs in the page. The worker is closed after each file, which gives the engine's memory back. Smaller files, the command line tools and browsers without workers read in the calling thread as before; the model is the same either way.
+
+### Fixed
+- A start-up load that the user's own files had replaced could put its loading screen back over the work when its current file finished late. Its reports are now ignored from the moment it is replaced.
+
+## [1.93.0] - 2026-12-24
+
+### Added
+- Module API, one optional addition (API version stays 1): `host.clash.snapshot(id, { width?, height? })` gives a PNG picture of one clash as the viewer shows it, with the two elements highlighted, the camera on the overlap and everything in front of it cut away so walls do not hide it. The user's camera and active clash are put back right after each picture (the picture is drawn before the page paints, so the view does not jump), pictures are taken one at a time with a moment for the page to draw between them, and a viewer without it simply has no `snapshot`. The script command `kubiro.clashSnapshot` returns the same picture as a data URL. Sections and hidden elements stay as the user has them.
+
+## [1.91.0] - 2026-12-23
+
+### Changed
+- The first view after a load, "zoom to extents" and "focus" frame a model by its own size. A 100 mm part now fills the view and the grid follows it, for every format; before, the view was never closer than about 2.5 m, so small parts looked like dots. Models of building size keep the view they had.
+
+### Fixed
+- Saving markup is five times faster once the stored markup nears its size limit: a save no longer writes the whole store out again for every old file it drops, and an unchanged file's text is reused. A pen stroke on a full store took about 50 ms of page time.
+
+
+## [1.90.0] - 2026-12-23
+
+Huge models (measured on two generated IFC files of 100,000 elements each, 235 MB together; every format benefits from the parts that are not about reading IFC).
+
+### Changed
+- Opening big IFC files: 38 s became 24 s for the pair, and the page stays responsive meanwhile (main thread blocked 18 s before, 9 s now). Property sets and element names are read straight from the file text instead of one engine call per property, and the shapes are asked for in blocks of elements instead of in one call. The text reading is used only when it finds exactly the lines the engine found; otherwise the old path runs.
+- Memory of a loaded model is less than half: 1.2 GB became 0.55 GB for the pair. An element's shape is read from the batch that draws it instead of a second copy, there is no object per piece any more, and identical property sets are kept once.
+- A click recolours only the elements it changes (it used to walk all of them), and typing in the search box no longer rebuilds every edge line at each key; the search itself runs in short slices and can be overtaken by the next key.
+- Drawing: pieces that are neighbours in the building share a batch, and a batch that is completely in view is no longer tested piece by piece on every frame (13.6 ms a frame became 0.1 ms for 200,000 pieces). Picking and snapping skip the batches the ray misses (30 ms became 12 ms a pick).
+- Clash detection between two big models: 10 s became 2.4 s. The first step asks a tree of boxes which elements can touch at all, instead of sweeping along one axis, where every storey and every long beam or pipe run overlaps most of the building. The pairs found and their order are unchanged.
+- Property values that are lists, enumerations, logicals or times are shown as their content where the old reader gave an empty or raw value.
+
+### Fixed
+- Quantities: the volume of round parts of an IFC file (round columns, pipes, tubes, bars) was too low, because it was measured on the polygon the part is drawn with: 1.8 % low in small files, 3.8 % over 8 MB and 7.9 % over 30 MB (135 round columns gave 28.97 instead of 31.30 m³). A part that is round all along now gets the volume of the round part, in the CSV export, the command line `qto` and the MCP `quantities` tool. Parts that mix round and flat solids, and the surface area, are still measured on the mesh.
+
+## [1.89.0] - 2026-12-23
+
+### Added
+- Module API, four optional additions (API version stays 1; old modules are not affected, new ones check that a member exists):
+  - `models.list()` entries carry `lengthUnit`, the metres per length unit of the file, when the format states one: IFC project units, a drawing's `$INSUNITS`, glTF. Property values come as the file has them, so a module needs this to read stated lengths.
+  - `viewport.setCamera({ position, target })` (and the script command `kubiro.setCamera`) puts the camera where a module asks, with the usual smooth move; bad values throw and move nothing. The automatic framing after a load leaves it alone, like any camera move by the user.
+  - `models.geometry(id, { maxTriangles })` gives the triangles of one element in viewer space, as a copy, for every format; null for elements without surfaces or above the limit.
+  - `host.clash` (`results()`, `truncated()`, `onChange`) and the script command `kubiro.clashes` give the results of the viewer's last clash run, with element ids in the form `models.element` takes.
+
+## [1.88.1] - 2026-12-23
+
+### Fixed
+- Release and web deploy of 1.88.0 stopped before publishing: the new BCF schema test needs `xmllint`, which the GitHub runners do not have. The test workflows now install it (libxml2-utils) before the unit tests. Build setup only; the app is unchanged.
+
+## [1.88.0] - 2026-12-23
+
+### Added
+- FreeCAD documents (`.FCStd`) open like every other format: selection, properties, layers, measuring, section planes, clash detection, BCF, and the command line / assistant tools. Each object that FreeCAD shows becomes one element, named by its label, listed under its kind (`Pad`, `Wall` for Arch objects ...) and the group it sits in; hidden objects, sketches without a shape and the features inside a PartDesign Body (the Body draws its Tip) are left out. Read with Open CASCADE (the reader that already opens STEP and BREP); nothing new is added to the app. Not read: colours and materials, `App::Link` instances, and objects whose shape FreeCAD does not store.
+
+## [1.87.1] - 2026-12-23
+
+### Fixed
+- BCF files written by Kubiro are now valid against the official buildingSMART schemas (2.1 and 3.0), checked with `xmllint` in a new unit test. Found and fixed: an empty `<Selection/>` when nothing was selected (both versions), an empty `<Description/>` or `<Priority/>` and an empty priority in the BCF 3.0 extensions list, and, for topics read from other programs that had none, an empty title, status, author or comment text (a stand-in is written: "(untitled)", "Open", "unknown", "-"). Other programs that validate strictly no longer reject the file.
+- Element ids of mesh files (STEP, OBJ, STL ...) were random at every opening; they are now numbered in file order (`mesh_<n>`), so the same file gives the same ids. Modules (`guid`) and anything that names elements get a stable id for the same file.
+
+## [1.87.0] - 2026-12-23
+
+### Added
+- Module API: elements carry an optional `guid`, the element's own id in its file (IFC GlobalId, a drawing entity's handle; made up per session for meshes and point clouds), in `models.element(id)` and in `models.elements`. Modules can recognise an element in another version of a file and name it to other programs. The API version stays 1; old modules are not affected.
+
+## [1.86.23] - 2026-12-23
+
+### Fixed
+- Open Models now offers BCF issue files (.bcfzip, .bcf) in the file dialog too. 1.86.22 imported them when they were dropped on the window, but the dialog's file type filter hid them, so they could not be picked there.
+
+## [1.86.22] - 2026-12-23
+
+### Added
+- A BCF file (`.bcfzip` / `.bcf`) given to Open Models, dropped on the window or opened with the app now imports its issues and shows the Issues tab, instead of being refused as an unknown format. Mixed with models, the models open as usual.
+- Deleting an issue shows a bar with Undo for ten seconds; the issue returns to its old place with its comments and views. Before, one wrong click lost it for good.
+
+### Fixed
+- The macOS start-up test (no graphics there) looked at the page right after it was parsed, before the app had drawn anything, and reported an empty window. It now waits for the app to draw. Test setup only.
+- A dialog took part in Escape and took the keyboard focus only in a passive effect, a moment after it appeared: a fast Escape right after it opened was ignored (it made the Escape test flaky once). The dialog now registers when it is put on screen.
+
+## [1.86.21] - 2026-12-23
+
+### Fixed
+- Importing a clash rules file that is valid JSON but not an object (for example `null`) failed with an engine error; it now gives empty rules. A group id containing `|` (the separator inside a switched-off pair) is dropped instead of silently losing the switched-off pairs that name it.
+
+## [1.86.20] - 2026-12-23
+
+### Fixed
+- MCP `find_clashes`: `overwrite: true` now also replaces an existing clash CSV (1.86.19 refused it even when asked), and both output paths are checked before anything is written, so a refused BCF file no longer leaves a new CSV behind. The `quantities` tool lists the `overwrite` switch in its description too, so an assistant can find it.
+
+## [1.86.19] - 2026-12-23
+
+### Fixed
+- The command-line / assistant (MCP) tools `find_clashes` and `convert_models` silently replaced an existing file at the output path although they are marked as not destructive. They now refuse and say so, unless `overwrite: true` is passed.
+- The release gate failed on slow runners (5 s waits right after a page load or reload in the app and phone tests). Every navigation in those two test files now waits once, up to 40 s, for the header, like the other specs (`openApp` / `reloadApp` in `tests/e2e/camera.ts`); the checks themselves are unchanged. Test setup only.
+
+## [1.86.18] - 2026-12-23
+
+### Fixed
+- The macOS desktop start-up test crashed Electron itself (`--in-process-gpu` makes a failed graphics start fatal there); the flag is removed, so the app starts, opens its window and the test reports that drawing is not tested on that machine. Test setup only; the app is unchanged.
+
+## [1.86.17] - 2026-12-23
+
+### Fixed
+- The file dialog did not offer `.brp` files (three separate lists of openable formats had drifted apart); they now come from one list, and a unit test keeps the app, the desktop file associations, the link check and the dialog equal.
+- The desktop-size test that clicks the middle of the picture failed now and then on a slow machine: it clicked before the framing after the load had finished. It now waits for the framing, like the other pixel-aimed tests (the shared wait moved to `tests/e2e/camera.ts`).
+
+## [1.86.16] - 2026-12-23
+
+### Changed
+- When the browser cannot start 3D drawing (WebGL is blocked, or the machine is a remote desktop or virtual machine without graphics), the start screen now says what to do (hardware acceleration, driver, another browser or the desktop app) instead of showing the engine's message.
+
+### Fixed
+- A very short negative length in feet and inches read `-0"`; it now reads `0"`.
+
+## [1.86.15] - 2026-12-23
+
+### Fixed
+- A model far from the origin (georeferenced coordinates) with one invalid point: the corner of the left-out triangle was moved to 0,0,0, so the model's bounds stretched to the origin and the view framed a box hundreds of kilometres wide around a dot. The left-out corner now sits on one of the model's own points (1.86.14 only).
+
+## [1.86.14] - 2026-12-23
+
+Found in a review of the whole viewer (odd files and odd saved data).
+
+### Fixed
+- A model or scan with a point that has no valid coordinates (NaN or infinite, as depth scanners write for a failed measurement) turned the camera into NaN: the view stayed blank until the page was reloaded. Such points and triangles are now left out (point clouds, OBJ, STL, PLY, 3MF and the other mesh formats, STEP included) and a notice tells how many.
+- A BCF file with a character reference outside Unicode (for example `&#99999999;`) stopped the whole import with a raw error; it now reads as a replacement character.
+- GUIDs read from a BCF file are checked: one with quotes, `<` or `..` could break the XML or the zip paths when the issues were exported again. Such a value gets a new GUID; ordinary ones stay as they are.
+- Saved data of the right JSON but the wrong shape no longer stops the app: a colour setting of `null` showed the error screen at every start, and stored issues that are not issues (or lack parts) are cleaned instead of breaking the Issues tab; the same for the Drive settings.
+
+## [1.86.13] - 2026-12-22
+
+### Changed
+- The desktop start-up test on macOS now tries `--in-process-gpu` too. Where the machine cannot create a WebGL context at all (the macOS test VM), the test checks that the packaged app starts and opens its window, says that drawing is not tested there, and is strict again; Windows and Linux still open a model, a STEP file and a PDF. Test setup only; the app is unchanged.
+
+## [1.86.12] - 2026-12-22
+
+### Fixed
+- Three end-to-end tests (broken links, phone header buttons, unit switch) failed in the release gate on a slow machine: they gave the app only 5 s to show its header after loading the page. They now wait up to 40 s, as the other start-up waits do; the checks themselves are unchanged, and an error screen would still fail them.
+
+### Changed
+- The desktop start-up test on macOS tries another software-drawing setting, and that job no longer turns the whole run red while the macOS virtual machine cannot create a WebGL context (Windows and Linux stay strict).
+
+## [1.86.11] - 2026-12-22
+
+### Fixed
+- Walking with W, A, S, D, Q, E, C, Space or the arrow keys now counts as moving the view yourself, so the framing that follows opening a file no longer overrides a walk that began while the file was loading. Only the unit test covers the framing rule; the end-to-end test cannot reach that moment.
+
+### Changed
+- The test that checks the view survives a reload now waits for the file card's name, not for text that the loading card also shows.
+
+## [1.86.10] - 2026-12-22
+
+### Fixed
+- The desktop start-up test on macOS could not start 3D drawing (the test machine has no graphics hardware, so no WebGL context was created). It now asks for software drawing there, as the Linux run does. Test setup only; the app is unchanged.
+
+## [1.86.9] - 2026-12-22
+
+### Fixed
+- The automatic framing that follows opening a file no longer overrides the view you set meanwhile: if you dragged, zoomed or pressed a view button after the file was opened, the view stays as you left it. On a slow computer with a large model the framing can come more than a second late, and the view used to jump while you were working.
+
+## [1.86.8] - 2026-12-22
+
+### Fixed
+- Release gate: the desktop start-up test now waits for the STEP and PDF model cards, not just the file name. A failure message names the file too, so a STEP file that did not open passed the check before.
+
+## [1.86.7] - 2026-12-22
+
+### Fixed
+- Four end-to-end tests failed when the machine was busy (the drawing-line snap, the property links, the zoomed-in line pick, and the per-format select-and-measure test for STEP): they aimed at the model (or pressed "zoom to extents") while the automatic framing after a load was still on its way, which then moved the view away from where the test aimed. The tests now wait for that framing to finish first and then for the camera to be at rest. (In the app the same order is possible only within the first second after opening a file; the later framing is the same kind of view, so nothing is lost for a user.)
+
+### Changed
+- The release gate now also runs the command line tool tests, and starts the real desktop app (Linux) which opens a 3D model, a STEP file and a PDF before anything is published.
+
+## [1.86.6] - 2026-12-22
+
+### Fixed
+- The command line tool could not open STEP files ("Failed to fetch the STEP engine"), which stopped the website deploy: the check for the STEP engine's download now runs only in a browser on http(s), not in the command line tool and not in the desktop app (which loads from file: addresses). The same holds for the scale reader's check.
+- The build step that copies the unbundled assets follows `--outDir` instead of a fixed `dist` folder.
+
+## [1.86.5] - 2026-12-22
+
+### Changed
+- Tests: Google Drive links are tested in the browser against a mocked Google API (a folder with a sub-folder, a refused key, a file that is not shared). The test builds its own copy of the site with a dummy key.
+
+## [1.86.4] - 2026-12-22
+
+### Changed
+- Tests: the BCF size limit is checked with a small prepared file, so the test no longer runs into its time limit on slower machines. No change in the program.
+
+## [1.86.3] - 2026-12-22
+
+### Fixed
+- Clash statuses kept between runs: an Approved (or Fix) clash whose overlap changed, for example in a new version of a file, now comes back as Open instead of staying Approved without a word. The same element id that names another element (other name or type) no longer inherits the status either. Statuses saved by 1.86.1 had no such check and are not reused.
+- The "file looks cut off" note no longer appears for whole IFC/STEP files that end with blank lines, NUL padding or a lower-case END-ISO-10303-21.
+- When a second open arrives while files are still loading, the message naming a file that failed stays on screen instead of being wiped by the next open.
+
+## [1.86.2] - 2026-12-22
+
+### Changed
+- BCF import: a file that would unpack to more than 256 MB is refused with a message before it is unpacked.
+- Release workflow: only the job that publishes the release may write to the repository, and the release action is pinned to an exact commit. A unit test keeps both that way.
+
+## [1.86.1] - 2026-12-22
+
+### Fixed
+- An IFC file cut off during download is no longer shown as if it were complete: a notice names the file and the number of elements that arrived.
+- Files opened one after the other while the demo building is shown (the desktop app's "Open with", quick opens) are loaded one after the other, so all of them arrive, not only one.
+- Removing a model after a clash run no longer reports "No clashes found" for models that were not checked again; the Clash tab goes back to "not run".
+- A clash keeps its status (Approved, To fix) when the check runs again and after a reload (same two elements of the same two files).
+- Files opened right after the start no longer end up apart: a start-up load that the user's files replaced could write the sample project's origin shift into their workspace (the second model landed 100 m away, or a real 0.5 m offset vanished). Each load now keeps its own shared origin and only the current one publishes it.
+- Wrong files get a message a person can act on, with the file name, instead of engine errors ("reading 'arguments'", "not valid JSON"); when several files fail every one is named; files of an unsupported type in a mixed selection are listed as not opened.
+- Without a network, the first STEP/IGES file or PDF says that its engine needs a connection once (it no longer hangs or raises an uncaught error); the PDF worker is now part of the offline cache and the scale reader stays quiet when it cannot load.
+- Shortcuts keep working after a checkbox or slider was used (only text fields take the keys); Space on a focused button no longer also flies the camera; W/A/S/D and the other shortcuts do nothing behind an open dialog.
+- Dialogs take the keyboard focus when they open, keep Tab inside, give the focus back when they close, and the help and cloud-link dialogs are announced as dialogs.
+- On a phone, tapping a clash, an issue or a saved view closes the full-screen panel so the camera move can be seen.
+- A half-written issue comment no longer moves to the next issue that is opened.
+- BCF export of clashes: the topic ids are made from the two elements, so exporting again updates the topics in other tools instead of duplicating them.
+- When the browser has no room left for the issues, a message says so (they would be gone after a reload).
+- Desktop start-up test: on failure it prints the renderer log, the window state and WebGL support.
+
 ### Changed
 - Tests: scenarios of different users (BIM coordinator, phone, keyboard only, offline, damaged files, misuse) in `tests/e2e/personas.spec.ts`. Reproduced bugs that are still open are marked `test.fail` with the reason; the fix removes the mark.
 

@@ -11,11 +11,14 @@ import { angleAt, polygonArea, polygonCentroid, polygonPerimeter } from '../util
 import { buildClipPlane } from '../utils/clipping';
 import { EdgeBudget, edgeCaps, shouldBuildMeshEdges, sortLargestFirst } from '../utils/edgePlan';
 import { applyEdgeLod, EDGE_LOD_MIN_PX, maxScale, partThickness, type EdgeLodUniforms } from '../utils/edgeLod';
+import { batchesOnRay } from '../utils/batchCulling';
 import { resolveInstanceColor } from '../utils/colorDecision';
 import { pointLod } from '../engine/pointLod';
 import { patchAdaptiveFragment } from '../utils/adaptiveLine';
 import { declutterLabels, shouldShowLabel } from '../utils/labelDeclutter';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { autoFrameAllowed, markUserCamera, moveKeyHeld } from '../utils/userCamera';
+import { dialogOpen, isPressable, isTextEntry } from '../utils/keyTargets';
 import { focusSplitViews, type SplitSceneApi } from './SplitViews';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { useTranslation } from '../i18n/useTranslation';
@@ -26,6 +29,7 @@ import {
   ActiveTool,
   CameraPreset,
   ClashRecord,
+  ElementGeometry,
   IfcElementRecord,
   LoadedIfcModel,
   MeasurementRecord,
@@ -52,6 +56,8 @@ export interface CameraCommand {
   keepView?: boolean;
   /** top only: frame the whole scene (a fresh load) instead of keeping the current target and distance. */
   refit?: boolean;
+  /** The framing after a file load: skipped when the user moved the camera since this time (performance.now()). */
+  autoSince?: number;
   seq: number;
 }
 
@@ -107,6 +113,8 @@ interface BimViewportProps {
   onToggleMeasure?: () => void;
   /** Filled by the viewport: a small JPEG snapshot of the current view (issues). */
   snapshotGetterRef?: React.MutableRefObject<(() => string | null) | null>;
+  /** Filled by the viewport: one picture from a given camera (clash pictures for modules); null when it cannot be drawn. */
+  clashShotRef?: React.MutableRefObject<((shot: ClashShotView) => HTMLCanvasElement | null) | null>;
   /** Filled by the viewport: the current view as a full-resolution PNG data URL (export). */
   pngGetterRef?: React.MutableRefObject<(() => string | null) | null>;
   /** Filled by the viewport: projection, picking and frame hooks for the markup layer. */
@@ -218,6 +226,21 @@ const _tmpColor = new THREE.Color();
 const _hsl = { h: 0, s: 0, l: 0 };
 
 export { formatDistance };
+
+/** Where and how big a picture of a clash is taken: the camera looks at `center` from far enough to fit `radius`. */
+export interface ClashShotView {
+  center: [number, number, number];
+  radius: number;
+  width?: number;
+  height?: number;
+  /** Everything closer to the camera than this many metres in front of `center` is cut away, so walls do not hide the subject. */
+  cut?: number;
+}
+
+/** Smallest radius (m) a view is framed for: a part of 3 cm fills the screen. Smaller things are not framed tighter. */
+const MIN_FIT_RADIUS = 0.03;
+/** Closest distance (m) the zoom-extents command moves the camera to. */
+const MIN_FIT_DISTANCE = 0.05;
 
 
 /** On-screen walk joystick for touch devices. Drives the same key handlers as WASD / Q / E. */
@@ -367,6 +390,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   cameraStateGetterRef,
   snapshotGetterRef,
   pngGetterRef,
+  clashShotRef,
   annotationApiRef,
   extensionViewportRef,
   splitApiRef,
@@ -522,14 +546,16 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     walkYaw: number;
     walkPitch: number;
     edgeMat: THREE.LineBasicMaterial;
-    edgeGeomCache: WeakMap<THREE.BufferGeometry, Float32Array>;
+    edgeGeomCache: WeakMap<ElementGeometry, Float32Array>;
     /** Edges only where they help: per-part size on every edge, hidden by the GPU when the part is tiny on screen. */
     edgeLod: EdgeLodUniforms;
     /** "edges only" display mode shows every edge (surfaces are hidden there, so nothing else shows the part). */
     edgeLodOff: boolean;
-    thicknessCache: WeakMap<THREE.BufferGeometry, number>;
+    thicknessCache: WeakMap<ElementGeometry, number>;
     requestRender: () => void;
     renderNow: () => void;
+    /** One picture from a given camera; the user's own camera is put back before anything is drawn on screen. */
+    captureFrom: (shot: ClashShotView) => HTMLCanvasElement | null;
     applyCameraCommand: (cmd: Omit<CameraCommand, 'seq'>) => void;
     syncSceneScale: () => void;
   } | null>(null);
@@ -1271,21 +1297,10 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       const s = stateRef.current;
       const ref = sceneRefs.current;
 
-      const hasMoveKey =
-        keys.has('KeyW') ||
-        keys.has('KeyS') ||
-        keys.has('KeyA') ||
-        keys.has('KeyD') ||
-        keys.has('KeyQ') ||
-        keys.has('KeyE') ||
-        keys.has('Space') ||
-        keys.has('KeyC') ||
-        keys.has('ArrowUp') ||
-        keys.has('ArrowDown') ||
-        keys.has('ArrowLeft') ||
-        keys.has('ArrowRight');
+      const hasMoveKey = moveKeyHeld(keys);
 
       if (hasMoveKey && ref) {
+        markUserCamera(); // walking is the user's own move: the framing after a load must not override it
         transition.active = false;
         transition.keepOrientation = false;
         needsMore = true;
@@ -1397,6 +1412,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     };
 
     const applyCameraCommand = (cmd: Omit<CameraCommand, 'seq'>) => {
+      if (cmd.autoSince !== undefined) {
+        if (!autoFrameAllowed(cmd.autoSince)) return;
+      } else markUserCamera();
       syncSceneScale();
       const center = new THREE.Vector3();
       const size = new THREE.Vector3();
@@ -1419,7 +1437,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       } else if (cmd.type === 'focus-box' && cmd.box) {
         cmd.box.getCenter(center);
         cmd.box.getSize(size);
-        const radius = Math.max(size.length() * 0.5, 1.5);
+        // focusing a small element of a building keeps its 1.5 m floor; in a small model the floor shrinks with the model
+        const radius = Math.max(size.length() * 0.5, Math.min(1.5, Math.max(MIN_FIT_RADIUS, sceneRadius * 0.05)));
         const fovRad = THREE.MathUtils.degToRad(camera.fov);
         const fitV = radius / Math.sin(fovRad / 2);
         const fitH = fitV / Math.max(camera.aspect, 0.5);
@@ -1531,7 +1550,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           }
 
           // 8% margin padding so visible elements fit nicely like AutoCAD/Revit
-          fitDistance = Math.max(maxRequiredDist * 1.08, 1.5);
+          fitDistance = Math.max(maxRequiredDist * 1.08, MIN_FIT_DISTANCE);
         } else {
           const orthoCam = camera as unknown as THREE.OrthographicCamera;
           const viewWidth = Math.abs(orthoCam.right - orthoCam.left);
@@ -1550,8 +1569,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             if (z > maxZ) maxZ = z;
           }
 
-          const zoomX = (viewWidth / 2) / (Math.max(maxHalfX, 0.1) * 1.08);
-          const zoomY = (viewHeight / 2) / (Math.max(maxHalfY, 0.1) * 1.08);
+          const zoomX = (viewWidth / 2) / (Math.max(maxHalfX, MIN_FIT_RADIUS) * 1.08);
+          const zoomY = (viewHeight / 2) / (Math.max(maxHalfY, MIN_FIT_RADIUS) * 1.08);
           orthoCam.zoom = Math.min(zoomX, zoomY);
           orthoCam.updateProjectionMatrix();
 
@@ -1567,7 +1586,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         const sceneBox = computeVisibleSceneBox();
         sceneBox.getCenter(center);
         sceneBox.getSize(size);
-        const radius = Math.max(size.length() * 0.5, 2.5);
+        // a part of a few centimetres fills the view like a building does: only a model that is a point gets a floor
+        const radius = Math.max(size.length() * 0.5, MIN_FIT_RADIUS);
         const fovRad = THREE.MathUtils.degToRad(camera.fov);
         const fitV = radius / Math.sin(fovRad / 2);
         const fitH = fitV / Math.max(camera.aspect, 0.5);
@@ -1683,6 +1703,81 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       thicknessCache: new WeakMap(),
       requestRender,
       renderNow: renderFrame,
+      captureFrom: (shot) => {
+        const w = renderer.domElement.width;
+        const h = renderer.domElement.height;
+        if (!w || !h || !renderer.domElement.clientWidth) return null;
+        const saved = {
+          pos: camera.position.clone(),
+          quat: camera.quaternion.clone(),
+          up: camera.up.clone(),
+          fov: camera.fov,
+          near: camera.near,
+          far: camera.far,
+          zoom: camera.zoom,
+          aspect: camera.aspect,
+        };
+        const wasOrtho = stateRef.current.orthoMode;
+        const savedViewport = renderer.getViewport(new THREE.Vector4());
+        stateRef.current.orthoMode = false; // the parallel-projection upkeep would move this camera back
+        try {
+          // looking at a part from close by: the field of view of a normal perspective camera, whatever the user has now
+          camera.fov = PERSP_FOV;
+          camera.zoom = 1;
+          const outW = Math.max(1, Math.min(4096, Math.round(shot.width ?? Math.min(w, 1280))));
+          const outH = Math.max(1, Math.min(4096, Math.round(shot.height ?? (outW * h) / w)));
+          const outAspect = outW / outH;
+          const r = Math.max(shot.radius, 1e-3);
+          const dist = (r / Math.sin(THREE.MathUtils.degToRad(PERSP_FOV) / 2)) * 1.15 * Math.max(1, 1 / Math.max(outAspect, 0.5));
+          const center = new THREE.Vector3(...shot.center);
+          const dir = new THREE.Vector3(0.68, 0.52, 0.68).normalize();
+          camera.position.copy(center).addScaledVector(dir, dist);
+          camera.lookAt(center);
+          // everything closer than `cut` in front of the centre is cut away by the near plane (a clipping plane would
+          // make every material compile its shaders again, twice per picture)
+          camera.near = shot.cut !== undefined ? Math.max(1e-3, dist - shot.cut) : Math.max(1e-3, Math.min(saved.near, dist * 0.02));
+          camera.far = Math.max(saved.far, dist + sceneRadius * 3);
+          camera.aspect = outAspect;
+          camera.updateProjectionMatrix();
+          camera.updateMatrixWorld(true);
+          // Only the corner of the canvas the picture needs is drawn (a small picture costs far less than a full frame),
+          // in the picture's own shape; a picture larger than the canvas is drawn as large as fits and scaled up.
+          const k = Math.min(1, w / outW, h / outH);
+          const rw = Math.max(1, Math.round(outW * k));
+          const rh = Math.max(1, Math.round(outH * k));
+          const pr = renderer.getPixelRatio();
+          renderer.setViewport(0, 0, rw / pr, rh / pr);
+          renderer.setScissor(0, 0, rw / pr, rh / pr);
+          renderer.setScissorTest(true);
+          grid.visible = grid.userData.wanted !== false;
+          updateGrid();
+          updateBoxVisual();
+          applyMarkerScale(camera, rh / pr);
+          renderer.render(scene, camera);
+          const out = document.createElement('canvas');
+          out.width = outW;
+          out.height = outH;
+          const g = out.getContext('2d');
+          if (!g) return null;
+          g.drawImage(renderer.domElement, 0, h - rh, rw, rh, 0, 0, outW, outH);
+          return out;
+        } finally {
+          stateRef.current.orthoMode = wasOrtho;
+          renderer.setScissorTest(false);
+          renderer.setViewport(savedViewport);
+          camera.aspect = saved.aspect;
+          camera.position.copy(saved.pos);
+          camera.quaternion.copy(saved.quat);
+          camera.up.copy(saved.up);
+          camera.fov = saved.fov;
+          camera.near = saved.near;
+          camera.far = saved.far;
+          camera.zoom = saved.zoom;
+          camera.updateProjectionMatrix();
+          camera.updateMatrixWorld(true);
+          renderFrameCore(); // the buffer shows the user's view again before the page paints
+        }
+      },
       applyCameraCommand,
       syncSceneScale,
     };
@@ -1695,6 +1790,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       requestRender();
     });
     controls.addEventListener('start', () => {
+      markUserCamera();
       transition.active = false;
       transition.keepOrientation = false;
       pointLod.moving = true;
@@ -1705,16 +1801,15 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       requestRender();
     });
 
-    const isTextInputFocused = () => {
-      const el = document.activeElement;
-      if (!el) return false;
-      const tag = el.tagName.toLowerCase();
-      return tag === 'input' || tag === 'textarea' || tag === 'select';
-    };
+    const isTextInputFocused = () => isTextEntry(document.activeElement);
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Alt') altDown = true;
       if (isTextInputFocused()) return;
+      // a dialog is in front: the keys are for it (Escape is handled by the dialog)
+      if (dialogOpen() && e.code !== 'Escape') return;
+      // Space presses the focused button; it must not also fly the camera up
+      if (e.code === 'Space' && isPressable(document.activeElement)) return;
       if ((e.code === 'Enter' || e.code === 'NumpadEnter') && stateRef.current.activeTool === 'measure' && s_kind() === 'area' && (sceneRefs.current?.multiPts.length ?? 0) >= 3) {
         e.preventDefault();
         finishMulti();
@@ -2017,14 +2112,15 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       raycaster.setFromCamera(pointerNdc, vcam());
 
       const batchLookup = new Map<THREE.Object3D, { model: LoadedIfcModel; entry: ModelBatchEntry }>();
-      const batchMeshes: THREE.Object3D[] = [];
+      const allBatches: THREE.BatchedMesh[] = [];
       for (const m of stateRef.current.models) {
         if (!m.visible) continue;
         for (const entry of m.batches) {
-          batchMeshes.push(entry.mesh);
+          allBatches.push(entry.mesh);
           batchLookup.set(entry.mesh, { model: m, entry });
         }
       }
+      const batchMeshes = batchesOnRay(raycaster, allBatches);
 
       if (batchMeshes.length === 0) return null;
       const hits = raycaster.intersectObjects(batchMeshes, false);
@@ -3234,6 +3330,15 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           }
           requestRender();
         },
+        setCamera: (view) => {
+          const num3 = (a: unknown): a is [number, number, number] => Array.isArray(a) && a.length === 3 && a.every((n) => typeof n === 'number' && Number.isFinite(n));
+          if (!view || !num3(view.position) || !num3(view.target)) throw new Error('setCamera expects { position: [x, y, z], target: [x, y, z] } with finite numbers');
+          if (Math.hypot(view.position[0] - view.target[0], view.position[1] - view.target[1], view.position[2] - view.target[2]) < 1e-9) {
+            throw new Error('setCamera needs a position that differs from the target');
+          }
+          applyCameraCommand({ type: 'viewpoint', position: view.position, target: view.target });
+          requestRender();
+        },
         raycast: (origin, direction, maxDistance) => {
           const dir = new THREE.Vector3(direction[0], direction[1], direction[2]);
           if (dir.lengthSq() < 1e-18) return null;
@@ -3241,7 +3346,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           extRay.near = 0;
           extRay.far = maxDistance ?? Infinity;
           const lookup = new Map<THREE.Object3D, { model: LoadedIfcModel; entry: ModelBatchEntry }>();
-          const meshes: THREE.Object3D[] = [];
+          const meshes: THREE.BatchedMesh[] = [];
           for (const m of stateRef.current.models) {
             if (!m.visible) continue;
             for (const entry of m.batches) {
@@ -3249,7 +3354,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
               lookup.set(entry.mesh, { model: m, entry });
             }
           }
-          const hit = extRay.intersectObjects(meshes, false)[0];
+          const hit = extRay.intersectObjects(batchesOnRay(extRay, meshes), false)[0];
           extRay.far = Infinity;
           if (!hit) return null;
           const meta = lookup.get(hit.object);
@@ -3552,6 +3657,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   }, [showGrid, sectionEnabled, sectionPlanes, sectionBox, models, activeSheets]);
 
   // Sync BatchedMesh visibility, instance colors, X-Ray, tint, opacity, edges, selection & clashes
+  const lastSyncRef = useRef<{ inputs: unknown[]; selectedId: string | null | undefined; activeClashId: string | null | undefined } | null>(null);
   useEffect(() => {
     const ref = sceneRefs.current;
     if (!ref) return;
@@ -3589,6 +3695,26 @@ export const BimViewport: React.FC<BimViewportProps> = ({
 
     let selectedRecord: IfcElementRecord | null = null;
 
+    // A click or a step in the clash list changes two or four elements: only those are recoloured then. Everything
+    // else (layers, colours, a new clash run, search hits...) walks every element as before.
+    const syncInputs: unknown[] = [models, hiddenTypes, hiddenStoreys, hiddenElementIds, colorByCategory, colorOverrideAll, categoryColors, clashes, isolateClashes, focusIds, focusIsolate];
+    const prevSync = lastSyncRef.current;
+    const onlySelectionChanged = !!prevSync && prevSync.inputs.length === syncInputs.length && prevSync.inputs.every((v, i) => v === syncInputs[i]);
+    const dirtyIds = new Set<string>();
+    if (onlySelectionChanged) {
+      for (const id of [prevSync!.selectedId, selectedElementId]) if (id) dirtyIds.add(id);
+      for (const cid of [prevSync!.activeClashId, activeClashId]) {
+        const c = cid ? clashes.find((x) => x.id === cid) : null;
+        if (c) {
+          dirtyIds.add(`${c.modelAId}:${c.elementAExpressID}`);
+          dirtyIds.add(`${c.modelBId}:${c.elementBExpressID}`);
+        }
+      }
+    }
+    lastSyncRef.current = { inputs: syncInputs, selectedId: selectedElementId, activeClashId };
+    const canvasData = ref.renderer.domElement.dataset;
+    if (!onlySelectionChanged) canvasData.fullSyncs = String(Number(canvasData.fullSyncs ?? 0) + 1);
+
     for (const model of models) {
       const tintHex = new THREE.Color(model.tintColor).getHex();
 
@@ -3606,6 +3732,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         mat.opacity = nextOpacity;
         mat.transparent = nextTransparent;
         mat.depthWrite = !nextTransparent;
+        // X-ray or a faded model: three.js would draw every see-through batch twice (back faces, then front faces) and
+        // look its shader up again each time. Only real glass keeps that; for a whole model it doubled the work.
+        mat.forceSinglePass = origOpacity >= 0.99;
         mat.clippingPlanes = nextClipPlanes;
         mat.clipShadows = nextClipPlanes.length > 0;
         mat.wireframe = displayMode === 'wireframe';
@@ -3627,7 +3756,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         if (changed) lm.needsUpdate = true;
       }
 
-      for (const el of model.elements.values()) {
+      const syncElement = (el: IfcElementRecord) => {
         const layerHidden =
           hiddenTypes.has(el.ifcType) || hiddenStoreys.has(el.storeyName) || !!hiddenElementIds?.has(el.id);
         const clashRole = clashRoleMap.get(el.id);
@@ -3674,6 +3803,16 @@ export const BimViewport: React.FC<BimViewportProps> = ({
 
           inst.batch.setColorAt(inst.instanceId, _tmpColor);
         }
+      };
+      if (onlySelectionChanged) {
+        const prefix = `${model.id}:`;
+        for (const id of dirtyIds) {
+          if (!id.startsWith(prefix)) continue;
+          const el = model.elements.get(Number(id.slice(prefix.length)));
+          if (el && el.id === id) syncElement(el);
+        }
+      } else {
+        for (const el of model.elements.values()) syncElement(el);
       }
     }
 
@@ -3708,7 +3847,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         clippingPlanes: ref.activeClipPlanes,
       });
       for (const m of selectedRecord.meshes) {
-        const edges = new THREE.EdgesGeometry(m.geometry, 24);
+        const edges = new THREE.EdgesGeometry(m.geometry as THREE.BufferGeometry, 24);
         const line = new THREE.LineSegments(edges, selMat.clone());
         line.matrixAutoUpdate = false;
         line.matrix.copy(m.matrixWorld);
@@ -3810,6 +3949,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   const clashIsolationKey =
     isolateClashes && clashes.length > 0 ? `${clashes.length}:${clashes[0].id}:${clashes[clashes.length - 1].id}` : '';
   const edgeKey = models.map((m) => `${m.id}:${m.visible ? 1 : 0}${m.flat ? 'f' : ''}`).join('|');
+  // search hits and box selections are only highlighted (colours): the edges change when the view is isolated to them
+  const edgeFocus = focusIsolate && focusIds && focusIds.size > 0 ? focusIds : null;
 
   // Merged CAD-style edges (one draw call). Built in time slices so huge models never freeze the UI;
   // runs separately from colour/selection sync because edges depend only on geometry and visibility.
@@ -3827,6 +3968,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     };
 
     const build = async () => {
+      ref.renderer.domElement.dataset.edgeBuilds = String(Number(ref.renderer.domElement.dataset.edgeBuilds ?? 0) + 1);
       if (!showEdges) {
         setEdgesLimited(false);
         clearEdges();
@@ -3841,7 +3983,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           clashIds.add(`${c.modelBId}:${c.elementBExpressID}`);
         }
       }
-      if (focusIsolate && focusIds && focusIds.size > 0) for (const id of focusIds) clashIds.add(id);
+      if (edgeFocus) for (const id of edgeFocus) clashIds.add(id);
       // Lower cap on touch devices (memory); largest elements are processed first so the cap
       // drops only small details (bolts, fittings) instead of an arbitrary part of the model.
       // The cap is on input triangles (CPU time, spread over time slices) and on output floats (memory).
@@ -3928,7 +4070,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
 
             let localEdges = ref.edgeGeomCache.get(m.geometry);
             if (!localEdges) {
-              const eg = new THREE.EdgesGeometry(m.geometry, 18);
+              const eg = new THREE.EdgesGeometry(m.geometry as THREE.BufferGeometry, 18);
               const ePos = eg.getAttribute('position') as THREE.BufferAttribute;
               localEdges = new Float32Array(ePos.array);
               ref.edgeGeomCache.set(m.geometry, localEdges);
@@ -3990,7 +4132,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [edgeKey, hiddenTypes, hiddenStoreys, hiddenElementIds, showEdges, clashIsolationKey, focusIds, focusIsolate]);
+  }, [edgeKey, hiddenTypes, hiddenStoreys, hiddenElementIds, showEdges, clashIsolationKey, edgeFocus]);
 
   // Exploded view: every level (storey / top-level group, whatever the format provides) is lifted by its rank
   // times a step. Done by moving the BatchedMesh instances, so picking, layers and sections keep working.
@@ -4180,6 +4322,14 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       cameraStateGetterRef.current = null;
     };
   }, [cameraStateGetterRef]);
+
+  useEffect(() => {
+    if (!clashShotRef) return;
+    clashShotRef.current = (shot) => sceneRefs.current?.captureFrom(shot) ?? null;
+    return () => {
+      clashShotRef.current = null;
+    };
+  }, [clashShotRef]);
 
   useEffect(() => {
     if (!pngGetterRef) return;

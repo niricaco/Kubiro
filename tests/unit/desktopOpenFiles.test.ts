@@ -35,3 +35,21 @@ describe('desktop: files the OS hands to the app', () => {
     expect(filesFromArgv([], exists)).toEqual([]);
   });
 });
+
+describe('the lists of openable file types agree', () => {
+  it('the app, the desktop association, the link check and the file dialog open the same formats', async () => {
+    const { MODEL_EXTENSIONS, PICKER_EXTENSIONS, OPENABLE_NAME_RE } = await import('../../src/utils/openTypes');
+    expect([...MODEL_EXTENSIONS]).toEqual(OPEN_EXTENSIONS);
+    for (const e of MODEL_EXTENSIONS) {
+      expect(SUPPORTED_NAME_RE.test(`m.${e}`), e).toBe(true);
+      expect(PICKER_EXTENSIONS, e).toContain(`.${e}`); // the dialog must offer it (.brp was missing)
+      expect(OPENABLE_NAME_RE.test(`M.${e.toUpperCase()}`), e).toBe(true);
+    }
+    expect(OPENABLE_NAME_RE.test('a.pdf')).toBe(true);
+    expect(OPENABLE_NAME_RE.test('a.nwd')).toBe(false);
+    expect(OPENABLE_NAME_RE.test('a.txt')).toBe(false);
+    expect(PICKER_EXTENSIONS).toEqual(expect.arrayContaining(['.pdf', '.nwd', '.nwc']));
+    // Open Models imports BCF issue files, so the file dialog must let the user pick them (1.86.22 offered only models)
+    expect(PICKER_EXTENSIONS).toEqual(expect.arrayContaining(['.bcfzip', '.bcf']));
+  });
+});

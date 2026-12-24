@@ -4,6 +4,7 @@ import {
   bcfSummary, clashBcf, countElements, elementDetails, findElement, listElements, quantityRows, runClash, summarize,
 } from '../../src/cli/queries';
 import { createKubiroTools, handleMcpMessage } from '../../src/cli/mcp';
+import { elementGeometry } from '../../src/extensions/host';
 import { parseBcfZip } from '../../src/engine/bcf';
 import type { LoadedIfcModel } from '../../src/types/bim';
 
@@ -71,6 +72,68 @@ describe('CLI model queries', () => {
     const s = bcfSummary(topics, models);
     expect(s.every((t) => t.components.length === 2 && t.components.every((c) => c.ref))).toBe(true);
   });
+
+  it('clash BCF topics keep their ids from one export to the next (other BCF tools update, not duplicate)', async () => {
+    const r = await runClash(models);
+    const a = parseBcfZip(clashBcf(models, r.clashes));
+    const b = parseBcfZip(clashBcf(models, r.clashes));
+    expect(a.map((t) => t.guid).sort()).toEqual(b.map((t) => t.guid).sort());
+    expect(new Set(a.map((t) => t.guid)).size, 'every clash its own id').toBe(a.length);
+    expect(a.every((t) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/.test(t.guid))).toBe(true);
+  });
+});
+
+describe('element geometry for modules (the same for every format)', () => {
+  const volume = (g: { positions: Float32Array; index?: Uint32Array }) => {
+    const n = g.index ? g.index.length : g.positions.length / 3;
+    const p = (i: number) => {
+      const k = (g.index ? g.index[i] : i) * 3;
+      return [g.positions[k], g.positions[k + 1], g.positions[k + 2]];
+    };
+    let v = 0;
+    for (let t = 0; t < n; t += 3) {
+      const [a, b, c] = [p(t), p(t + 1), p(t + 2)];
+      v += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+    }
+    return Math.abs(v);
+  };
+  it('gives every element its triangles in viewer space, inside its own box, for IFC, OBJ and STL', () => {
+    for (const m of models) {
+      for (const el of m.elements.values()) {
+        const g = elementGeometry(el)!;
+        expect(g, `${m.fileName} ${el.name}`).not.toBeNull();
+        expect(g.positions.length % 9 === 0 || !!g.index).toBe(true);
+        const box = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
+        for (let i = 0; i < g.positions.length; i += 3) {
+          for (let k = 0; k < 3; k++) {
+            box.min[k] = Math.min(box.min[k], g.positions[i + k]);
+            box.max[k] = Math.max(box.max[k], g.positions[i + k]);
+          }
+        }
+        const wb = el.worldBox;
+        const eps = 1e-3;
+        expect(box.min[0]).toBeGreaterThanOrEqual(wb.min.x - eps);
+        expect(box.max[0]).toBeLessThanOrEqual(wb.max.x + eps);
+        expect(box.min[1]).toBeGreaterThanOrEqual(wb.min.y - eps);
+        expect(box.max[1]).toBeLessThanOrEqual(wb.max.y + eps);
+        expect(box.min[2]).toBeGreaterThanOrEqual(wb.min.z - eps);
+        expect(box.max[2]).toBeLessThanOrEqual(wb.max.z + eps);
+      }
+    }
+  });
+  it('gives the volume of a closed solid, a copy that cannot change the model, and null above the triangle limit', () => {
+    const stl = models[2];
+    const el = [...stl.elements.values()][0];
+    const g = elementGeometry(el)!;
+    const size = el.worldBox.max.clone().sub(el.worldBox.min);
+    expect(volume(g)).toBeCloseTo(size.x * size.y * size.z, 3); // box.stl is a plain box
+    const keep = Float32Array.from(g.positions);
+    g.positions.fill(0);
+    expect(Array.from(elementGeometry(el)!.positions)).toEqual(Array.from(keep));
+    expect(elementGeometry(el, 5)).toBeNull(); // 12 triangles
+    expect(elementGeometry(el, 12)).not.toBeNull();
+    expect(elementGeometry({ ...el, meshes: [] })).toBeNull();
+  });
 });
 
 describe('MCP server', () => {
@@ -111,6 +174,52 @@ describe('MCP server', () => {
     expect(el.result.structuredContent.name).toBe('Wall B');
     const unknown = (await handleMcpMessage({ jsonrpc: '2.0', id: 7, method: 'nope' }, tools, { version: 't' })) as { error: { code: number } };
     expect(unknown.error.code).toBe(-32601);
+  });
+
+  it('never replaces a file that exists unless told to (the tools are marked as not destructive)', async () => {
+    const fs = await import('node:fs');
+    const os = await import('node:os');
+    const dir = fs.mkdtempSync(`${os.tmpdir()}/kubiro-mcp-`);
+    try {
+      await call(30, 'open_models', { paths: [fx('storeys.ifc')] });
+      const out = `${dir}/out.stl`;
+      const first = (await call(31, 'convert_models', { out_path: out })) as { result: { isError: boolean } };
+      expect(first.result.isError, JSON.stringify(first)).toBe(false);
+      const marker = fs.readFileSync(out);
+      fs.writeFileSync(out, 'my own file');
+      const second = (await call(32, 'convert_models', { out_path: out })) as { result: { isError: boolean; content: { text: string }[] } };
+      expect(second.result.isError).toBe(true);
+      expect(second.result.content[0].text).toMatch(/already exists/);
+      expect(fs.readFileSync(out, 'utf8')).toBe('my own file');
+      const third = (await call(33, 'convert_models', { out_path: out, overwrite: true })) as { result: { isError: boolean } };
+      expect(third.result.isError).toBe(false);
+      expect(fs.readFileSync(out).byteLength).toBe(marker.byteLength);
+      const csv = `${dir}/c.csv`;
+      fs.writeFileSync(csv, 'keep');
+      const clash = (await call(34, 'find_clashes', { csv_path: csv })) as { result: { isError: boolean } };
+      expect(clash.result.isError).toBe(true);
+      expect(fs.readFileSync(csv, 'utf8')).toBe('keep');
+      // overwrite: true is honoured for the clash CSV too
+      const replaced = (await call(35, 'find_clashes', { csv_path: csv, overwrite: true })) as { result: { isError: boolean } };
+      expect(replaced.result.isError, JSON.stringify(replaced)).toBe(false);
+      expect(fs.readFileSync(csv, 'utf8')).not.toBe('keep');
+      // a refused BCF leaves no new CSV behind
+      const bcf = `${dir}/c.bcfzip`;
+      fs.writeFileSync(bcf, 'mine');
+      const fresh = `${dir}/new.csv`;
+      const refused = (await call(36, 'find_clashes', { csv_path: fresh, bcf_path: bcf })) as { result: { isError: boolean } };
+      expect(refused.result.isError).toBe(true);
+      expect(fs.existsSync(fresh)).toBe(false);
+      expect(fs.readFileSync(bcf, 'utf8')).toBe('mine');
+      // the quantities tool offers the same switch
+      const list = (await handleMcpMessage({ jsonrpc: '2.0', id: 37, method: 'tools/list' }, tools, { version: 't' })) as {
+        result: { tools: { name: string; inputSchema: { properties: Record<string, unknown> } }[] };
+      };
+      for (const name of ['quantities', 'find_clashes', 'convert_models'])
+        expect(list.result.tools.find((x) => x.name === name)!.inputSchema.properties, name).toHaveProperty('overwrite');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('answers every tool call with a well-formed result, even with empty or wrong arguments (K-15)', async () => {

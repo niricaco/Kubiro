@@ -30,6 +30,17 @@ type Store = Record<string, { t: number; items: Annotation[] }>;
 
 export const annotationKey = (name: string, size: number): string => `${name}|${size}`;
 
+/** The text this module stored last, with its parsed entries and the text of each, so a save need not parse and write it all again. */
+let last: { raw: string; store: Store; part: Map<string, string> } | null = null;
+
+const readRaw = (storage: Pick<Storage, 'getItem'>): string | null => {
+  try {
+    return storage.getItem(KEY);
+  } catch {
+    return null;
+  }
+};
+
 const read = (storage: Pick<Storage, 'getItem'> | undefined): Store => {
   try {
     const raw = storage?.getItem(KEY);
@@ -66,23 +77,43 @@ export function saveAnnotations(
   storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = globalThis.localStorage,
 ): boolean {
   if (!storage) return false;
-  const store = read(storage);
+  // The store is up to 3.5 MB, and a pen stroke saves it again. When the stored text is the one this module wrote last,
+  // reuse what it knows of it (the entries and their text) so only the changed file is written out again.
+  const raw = readRaw(storage);
+  const known = raw !== null && raw === last?.raw ? last : null;
+  const store: Store = known ? { ...known.store } : read(storage);
+  const part = known ? new Map(known.part) : new Map<string, string>();
+  if (!known) part.clear();
   if (items.length === 0) delete store[key];
   else store[key] = { t: Date.now(), items: items.map(compact) };
   // keep the most recently used files only
   const keys = Object.keys(store).sort((a, b) => store[b].t - store[a].t);
   for (const k of keys.slice(MAX_FILES)) delete store[k];
-  let json = JSON.stringify(store);
-  while (json.length > MAX_BYTES) {
-    const oldest = Object.keys(store)
-      .filter((k) => k !== key)
-      .sort((a, b) => store[a].t - store[b].t)[0];
-    if (!oldest) return false;
-    delete store[oldest];
-    json = JSON.stringify(store);
+  for (const k of [...part.keys()]) if (!(k in store)) part.delete(k);
+  // The stored text is `{"k":entry,"k2":entry2}`: write each changed entry out once, drop the oldest until it fits, and
+  // join the pieces, instead of writing the whole store out again after every removal.
+  for (const k of Object.keys(store)) {
+    if (known && k !== key && part.has(k)) continue;
+    part.set(k, `${JSON.stringify(k)}:${JSON.stringify(store[k])}`);
   }
+  let total = 1;
+  for (const text of part.values()) total += text.length + 1;
+  if (total > MAX_BYTES) {
+    const oldestFirst = Object.keys(store)
+      .filter((k) => k !== key)
+      .sort((a, b) => store[a].t - store[b].t);
+    for (const k of oldestFirst) {
+      if (total <= MAX_BYTES) break;
+      total -= (part.get(k)?.length ?? 0) + 1;
+      part.delete(k);
+      delete store[k];
+    }
+    if (total > MAX_BYTES) return false;
+  }
+  const json = `{${[...part.values()].join(',')}}`;
   try {
     storage.setItem(KEY, json);
+    last = { raw: json, store, part };
     return true;
   } catch {
     return false;

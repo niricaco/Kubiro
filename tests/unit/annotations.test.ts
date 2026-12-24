@@ -51,6 +51,16 @@ describe('markup storage', () => {
     expect(loadAnnotations("f39", s).length).toBe(1);
     expect(loadAnnotations('f0', s).length).toBe(0);
   });
+  it('saves quickly even when the store is full, and keeps it under the size limit', () => {
+    const s = mem();
+    for (let i = 0; i < 40; i++) saveAnnotations(`f${i}`, [mark('a', 12000)], s);
+    const t0 = performance.now();
+    // a small stroke on a full store: each save used to write the whole store out again for every file it dropped
+    for (let i = 0; i < 40; i++) saveAnnotations('g', [mark(`s${i}`)], s);
+    expect(performance.now() - t0).toBeLessThan(1000);
+    expect((s.getItem('kubiro_annotations') ?? '').length).toBeLessThanOrEqual(3_500_000);
+    expect(loadAnnotations('g', s).map((x) => x.id)).toEqual(['s39']);
+  });
 });
 
 describe('markup geometry', () => {

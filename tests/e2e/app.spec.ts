@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { lnk } from "../helpers/lnk";
+import { afterFraming, cameraAtRest, openApp, reloadApp } from "./camera";
+import { writeFileSync } from "node:fs";
 
 // Requires a production build (`npm run build`); see playwright.config.ts.
 const main = (page: Page) => page.getByRole("main");
@@ -19,7 +21,7 @@ test.beforeEach(async ({ page }) => {
       // ignore
     }
   });
-  await page.goto("/");
+  await openApp(page);
 });
 
 test("opens a GLB file and lists it", async ({ page }) => {
@@ -156,7 +158,7 @@ test("edges stay on after a big model is restored from storage (reload)", async 
   const edges = main(page).getByRole("button", { name: "Edges", exact: true });
   await expect(edges).toHaveAttribute("aria-pressed", "true");
   await page.waitForTimeout(1500); // let the model reach IndexedDB
-  await page.reload();
+  await reloadApp(page);
   await expect(page.getByText("many.obj").first()).toBeVisible({
     timeout: 60_000,
   });
@@ -450,7 +452,7 @@ test("sidebar can be resized by dragging its edge", async ({ page }) => {
   await page.mouse.up();
   const after = (await aside.boundingBox())!.width;
   expect(after).toBeGreaterThan(before + 80);
-  await page.reload();
+  await reloadApp(page);
   expect(
     (await page.locator("aside").first().boundingBox())!.width,
   ).toBeGreaterThan(before + 80);
@@ -555,12 +557,12 @@ test("two tabs keep separate models across reloads", async ({
   });
   await other.waitForTimeout(1000);
 
-  await page.reload();
+  await reloadApp(page);
   await expect(page.getByText("red-box.glb").first()).toBeVisible({
     timeout: 30_000,
   });
   await expect(page.getByText("layers.dxf")).toHaveCount(0);
-  await other.reload();
+  await reloadApp(other);
   await expect(other.getByText("layers.dxf").first()).toBeVisible({
     timeout: 30_000,
   });
@@ -663,7 +665,7 @@ test("view state survives a reload: section planes and the saved camera", async 
   page,
 }) => {
   await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
-  await expect(page.getByText("red-box.glb").first()).toBeVisible({
+  await expect(page.getByTestId("file-name").filter({ hasText: "red-box.glb" }).first()).toBeVisible({
     timeout: 20_000,
   });
   const section = main(page).getByRole("button", {
@@ -678,8 +680,8 @@ test("view state survives a reload: section planes and the saved camera", async 
   );
   expect(saved.sectionEnabled).toBe(true);
   expect(saved.camera).not.toBeNull();
-  await page.reload();
-  await expect(page.getByText("red-box.glb").first()).toBeVisible({
+  await reloadApp(page);
+  await expect(page.getByTestId("file-name").filter({ hasText: "red-box.glb" }).first()).toBeVisible({
     timeout: 30_000,
   });
   await expect(
@@ -711,7 +713,7 @@ test("cloud-opened files are listed in Storage with an expiry, can be deleted on
     route.fulfill({ status: 200, body, headers: { "access-control-allow-origin": "*", "content-type": "model/stl" } }),
   );
   page.on("dialog", (d) => void d.accept());
-  await page.goto("/?open=" + encodeURIComponent("https://files.example.com/shared/box.stl"));
+  await openApp(page, "/?open=" + encodeURIComponent("https://files.example.com/shared/box.stl"));
   await expect(page.getByText("box.stl").first()).toBeVisible({ timeout: 30_000 });
   await page.getByText("Storage", { exact: true }).click();
   // no manual refresh: the entry appears once the model has been stored
@@ -756,7 +758,7 @@ test("pre-session saved models move into the first tab session", async ({
         };
       }),
   );
-  await page.goto("/");
+  await openApp(page);
   await expect(page.getByText("legacy.obj").first()).toBeVisible({
     timeout: 30_000,
   });
@@ -947,9 +949,9 @@ const at = async (
 
 // Zoom extents (double middle click) gives a deterministic framing for pixel-aimed tests.
 const fitView = async (page: Page) => {
-  await page.waitForTimeout(1500);
+  await afterFraming(page);
   await page.mouse.dblclick(900, 500, { button: "middle" });
-  await page.waitForTimeout(2800);
+  await cameraAtRest(page);
 };
 
 // General rule, part 2: layers list, selection, properties and measuring work for every mesh format.
@@ -960,6 +962,7 @@ for (const fixture of [
   "two-boxes.dae",
   "two-boxes.3mf",
   "box.step",
+  "two-parts.FCStd",
   "box.ply",
   "box.wrl",
   "plan.svg",
@@ -977,7 +980,7 @@ for (const fixture of [
     await expect(page.getByText(fixture).first()).toBeVisible({
       timeout: 30_000,
     });
-    await page.waitForTimeout(2000);
+    await afterFraming(page);
     const box = await canvasBox(page);
     // two distinct points on the model, found by selecting
     const hits: { x: number; y: number }[] = [];
@@ -1059,13 +1062,13 @@ test("unit switch next to the language switch, remembered", async ({
   page,
 }) => {
   const sw = page.getByTestId("unit-switch");
-  await expect(sw).toHaveText("m");
+  await expect(sw).toHaveText("m", { timeout: 40_000 }); // start-up on a busy machine
   await sw.click();
   await expect(sw).toHaveText("ft·in");
   expect(
     await page.evaluate(() => localStorage.getItem("kubiro_unit_system")),
   ).toBe("ft");
-  await page.reload();
+  await reloadApp(page);
   await expect(page.getByTestId("unit-switch")).toHaveText("ft·in");
 });
 
@@ -1273,12 +1276,12 @@ test("?open=<link> downloads a public file and shows it; blocked links give a cl
     asked.push(d.message());
     void d.accept();
   });
-  await page.goto("/?open=" + encodeURIComponent("https://files.example.com/shared/box.stl"));
+  await openApp(page, "/?open=" + encodeURIComponent("https://files.example.com/shared/box.stl"));
   await expect(page.getByText("box.stl").first()).toBeVisible({ timeout: 30_000 });
   expect(page.url()).not.toContain("open=");
   expect(asked.join(" ")).toContain("files.example.com");
   // a link the browser cannot fetch
-  await page.goto("/?open=" + encodeURIComponent("https://blocked.example.com/x.ifc"));
+  await openApp(page, "/?open=" + encodeURIComponent("https://blocked.example.com/x.ifc"));
   await expect(page.getByText(/did not allow the browser/)).toBeVisible({ timeout: 15_000 });
 });
 
@@ -1300,6 +1303,27 @@ test("cloud link dialog builds a Kubiro link and warns when Drive has no key", a
   await expect(page.getByText(/folders work too/)).toBeVisible();
   await page.getByTestId("cloud-share-input").fill("javascript:alert(1)");
   await expect(page.getByText("This is not a valid http(s) link.").first()).toBeVisible();
+});
+
+test("the automatic framing after a load does not override a view the user has set meanwhile", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  const read = () => page.locator("main canvas").first().evaluate((c) => c.dataset.camDist ?? "");
+  await page.setInputFiles("input[type=file]", "tests/fixtures/layers.dxf");
+  const box = await canvasBox(page);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  // zoom in the moment the canvas takes the wheel: from then on the view is the user's
+  const before = await read();
+  await expect
+    .poll(async () => {
+      await page.mouse.wheel(0, -400);
+      await page.waitForTimeout(50);
+      return (await read()) !== before;
+    }, { timeout: 30_000 })
+    .toBe(true);
+  await cameraAtRest(page);
+  const dist = Number(await read());
+  await page.waitForTimeout(3000);
+  expect(Number(await read())).toBeCloseTo(dist, 3);
 });
 
 test("measuring still finds drawing lines after zooming in a lot (pick radius follows the drawing depth)", async ({
@@ -1518,6 +1542,66 @@ test("wheel zoom never gets stuck close to the model (zoom out recovers quickly)
   expect(await dist()).toBeGreaterThan(close * 2);
 });
 
+test("modules see the length unit a file states: IFC project units, a drawing's INSUNITS, glTF", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  const modelsOf = () =>
+    page.evaluate(async () => {
+      const k = (window as unknown as { kubiro: { run: (n: string, a?: object) => Promise<unknown> } }).kubiro;
+      return (await k.run("kubiro.models")) as { fileName: string; lengthUnit?: number }[];
+    });
+  const unitOf = async (fixture: string) => {
+    await page.setInputFiles("input[type=file]", `tests/fixtures/${fixture}`);
+    await expect(page.getByText(fixture).first()).toBeVisible({ timeout: 30_000 });
+    // the module list follows the viewer's own list a moment later
+    await expect.poll(async () => (await modelsOf()).some((m) => m.fileName === fixture), { timeout: 15_000 }).toBe(true);
+    const m = (await modelsOf()).find((x) => x.fileName === fixture)!;
+    return "lengthUnit" in m ? m.lengthUnit : "absent";
+  };
+  expect(await unitOf("geo.ifc")).toBe(1);
+  expect(await unitOf("geo_mm.ifc")).toBeCloseTo(0.001, 6);
+  expect(await unitOf("layers.dxf")).toBe(1); // $INSUNITS 6 = metres
+  expect(await unitOf("annotated.dxf")).toBeCloseTo(0.001, 6); // $INSUNITS 4 = millimetres
+  expect(await unitOf("red-box.glb")).toBe(1);
+  expect(await unitOf("two-boxes.obj"), "OBJ states no unit").toBe("absent");
+});
+
+test("modules can set the camera: it lands where it was asked to, and a bad request moves nothing", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/two-boxes.obj");
+  await expect(page.getByText("two-boxes.obj").first()).toBeVisible({ timeout: 30_000 });
+  await afterFraming(page);
+  const run = (name: string, args?: object) =>
+    page.evaluate(
+      async ([n, a]) => {
+        const k = (window as unknown as { kubiro: { run: (n: string, a?: object) => Promise<unknown> } }).kubiro;
+        try {
+          return { ok: await k.run(n, (a ?? undefined) as object | undefined) };
+        } catch (e) {
+          return { error: String((e as Error).message) };
+        }
+      },
+      [name, args ?? null] as [string, object | null],
+    );
+  type Cam = { position: number[]; target: number[] };
+  const cam = async () => ((await run("kubiro.camera")) as { ok: Cam }).ok;
+  const position = [12, 7, -9];
+  const target = [1, 0.5, 0];
+  expect(await run("kubiro.setCamera", { position, target })).toEqual({ ok: { ok: true } });
+  await cameraAtRest(page);
+  const c = await cam();
+  for (let i = 0; i < 3; i++) {
+    expect(c.position[i]).toBeCloseTo(position[i], 1);
+    expect(c.target[i]).toBeCloseTo(target[i], 1);
+  }
+  for (const bad of [{ position: [1, 2, NaN], target }, { position: [1, 2], target }, { position: target, target }]) {
+    const r = (await run("kubiro.setCamera", bad)) as { error?: string };
+    expect(r.error, JSON.stringify(bad)).toBeTruthy();
+  }
+  await cameraAtRest(page);
+  const after = await cam();
+  for (let i = 0; i < 3; i++) expect(after.position[i]).toBeCloseTo(c.position[i], 3);
+});
+
 test("STEP assembly structure shows up as layers (parts as categories, assembly as level)", async ({
   page,
 }) => {
@@ -1644,7 +1728,7 @@ test("shared view link: copy it, open it in a new tab, load the file and the vie
     });
   });
   const page = await context.newPage();
-  await page.goto("/");
+  await openApp(page);
   await page.setInputFiles("input[type=file]", "tests/fixtures/assembly.step");
   await expect(page.getByText("assembly.step").first()).toBeVisible({
     timeout: 30_000,
@@ -1662,7 +1746,9 @@ test("shared view link: copy it, open it in a new tab, load the file and the vie
   const page2 = await context.newPage();
   await page2.goto(link);
   // links carry no file names by default: the notice asks to load the same files (or the view is already applied)
-  await expect(page2.getByTestId("info-toast")).toContainText(/Load the same files|Shared view applied/);
+  await expect(page2.getByTestId("info-toast")).toContainText(/Load the same files|Shared view applied/, {
+    timeout: 30_000, // a second page of the app has to start first, slower on a busy runner
+  });
   if ((await page2.getByText("assembly.step").count()) === 0) {
     await page2.setInputFiles("input[type=file]", "tests/fixtures/assembly.step");
   }
@@ -1724,17 +1810,17 @@ test("map conversion of a millimetre IFC is shown in metres", async ({ page }) =
 });
 
 test("?lang= opens the app in that language for the visit only; an explicit pick is remembered and wins", async ({ page }) => {
-  await page.goto("/?lang=hu");
+  await openApp(page, "/?lang=hu");
   await expect(page.getByRole("button", { name: "Minta projekt betöltése" })).toBeVisible({ timeout: 20_000 });
   expect(await page.evaluate(() => localStorage.getItem("kubiro_lang_user"))).toBeNull();
   // without the parameter the default is English again
-  await page.goto("/");
+  await openApp(page);
   await expect(page.getByRole("button", { name: "Load Sample Project" })).toBeVisible({ timeout: 20_000 });
   // an explicit pick in the header is stored and beats a link's language
   await page.getByRole("button", { name: "HU", exact: true }).click();
   await expect(page.getByRole("button", { name: "Minta projekt betöltése" })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("kubiro_lang_user"))).toBe("hu");
-  await page.goto("/?lang=en");
+  await openApp(page, "/?lang=en");
   await expect(page.getByRole("button", { name: "Minta projekt betöltése" })).toBeVisible({ timeout: 20_000 });
 });
 
@@ -1758,7 +1844,7 @@ for (const [w, h] of [
   for (const lang of ["en", "hu"]) {
     test(`laptop screen ${w}x${h} (${lang}): toolbar, header and side panel fit without hidden parts`, async ({ page }) => {
       await page.setViewportSize({ width: w, height: h });
-      await page.goto("/?lang=" + lang);
+      await openApp(page, "/?lang=" + lang);
       await expect(page.getByTestId("main-dock")).toBeVisible({ timeout: 30_000 });
       await page.waitForTimeout(500);
       const m = await page.evaluate(() => {
@@ -1776,7 +1862,7 @@ for (const [w, h] of [
 
 test("a toolbar that cannot fit shows fade arrows instead of silently scrolling", async ({ page }) => {
   await page.setViewportSize({ width: 720, height: 800 });
-  await page.goto("/?lang=en");
+  await openApp(page, "/?lang=en");
   await expect(page.getByTestId("main-dock")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("dock-scroll-right")).toBeVisible();
   await page.getByTestId("dock-scroll-right").click();
@@ -1791,7 +1877,7 @@ test("opening a ?open= link shows the download full screen and never loads the s
     await route.fulfill({ status: 200, body, headers: { "access-control-allow-origin": "*", "content-type": "model/stl" } });
   });
   page.on("dialog", (d) => void d.accept());
-  await page.goto("/?open=" + encodeURIComponent("https://files.example.com/shared/box.stl"));
+  await openApp(page, "/?open=" + encodeURIComponent("https://files.example.com/shared/box.stl"));
   const overlay = page.getByTestId("cloud-progress");
   await expect(overlay).toBeVisible({ timeout: 15_000 });
   // full-screen loading card, not the small bar at the bottom
@@ -1830,14 +1916,14 @@ test("running clash detection again keeps the camera where the user left it", as
 
 test("a model opened from disk is not copied into the browser unless the user opts in", async ({ page }) => {
   await page.evaluate(() => sessionStorage.setItem("e2e_default_storage", "1"));
-  await page.reload();
+  await reloadApp(page);
   await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
   await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
   await page.waitForTimeout(800);
   await page.getByText("Storage", { exact: true }).click();
   await expect(page.getByTestId("storage-panel")).toContainText("0 ×");
   await expect(page.getByTestId("keep-models")).not.toBeChecked();
-  await page.reload();
+  await reloadApp(page);
   await expect(page.getByText("red-box.glb")).toHaveCount(0);
   // opting in keeps the bytes and the model survives a reload
   await page.getByText("Storage", { exact: true }).click();
@@ -1845,7 +1931,7 @@ test("a model opened from disk is not copied into the browser unless the user op
   await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
   await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
   await page.waitForTimeout(800);
-  await page.reload();
+  await reloadApp(page);
   await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 30_000 });
 });
 
@@ -1860,7 +1946,7 @@ test("saving a cloud-opened model to the computer removes the browser copy", asy
     (window as unknown as { showSaveFilePicker?: unknown }).showSaveFilePicker = undefined;
   });
   page.on("dialog", (d) => void d.accept());
-  await page.goto("/?open=" + encodeURIComponent("https://files.example.com/shared/box.stl"));
+  await openApp(page, "/?open=" + encodeURIComponent("https://files.example.com/shared/box.stl"));
   await expect(page.getByText("box.stl").first()).toBeVisible({ timeout: 30_000 });
   await page.getByText("Storage", { exact: true }).click();
   await expect(page.getByTestId("cloud-stored-item")).toContainText("box.stl", { timeout: 15_000 });
@@ -1869,7 +1955,7 @@ test("saving a cloud-opened model to the computer removes the browser copy", asy
   await download;
   await expect(page.getByTestId("info-toast")).toContainText("Downloaded");
   await expect(page.getByTestId("cloud-stored-item")).toHaveCount(0, { timeout: 10_000 });
-  await page.reload();
+  await reloadApp(page);
   await expect(page.getByText("box.stl")).toHaveCount(0);
 });
 
@@ -1888,7 +1974,7 @@ test("a model referenced by file handle waits for permission and is kept until i
       proto.requestPermission = async () => "granted";
     }
   });
-  await page.reload();
+  await reloadApp(page);
   const fs = await import("node:fs");
   const bytes = [...fs.readFileSync("tests/fixtures/red-box.glb")];
   await page.evaluate(async (b) => {
@@ -1904,12 +1990,12 @@ test("a model referenced by file handle waits for permission and is kept until i
   await page.getByText("Storage", { exact: true }).click();
   await expect(page.getByTestId("disk-model-item")).toContainText("red-box.glb");
   // permission granted (as for OPFS): restored without asking
-  await page.reload();
+  await reloadApp(page);
   await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 30_000 });
   // permission has to be asked again: a Reopen bar, and the reference survives reloads until the user clicks it
   await page.evaluate(() => sessionStorage.setItem("e2e_perm", "prompt"));
   for (let i = 0; i < 2; i++) {
-    await page.reload();
+    await reloadApp(page);
     await expect(page.getByTestId("reopen-bar")).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId("reopen-bar")).toContainText("1");
   }
@@ -2074,7 +2160,7 @@ test("loading several files keeps going when the tab is in the background", asyn
     window.requestAnimationFrame = () => 0;
     Object.defineProperty(document, "hidden", { get: () => true });
   });
-  await page.goto("/?lang=en");
+  await openApp(page, "/?lang=en");
   const box = (n: number) =>
     Buffer.from(
       "o b\n" +
@@ -2092,13 +2178,23 @@ test("measuring an uncalibrated PDF offers its scale once, with the measured len
   await expect(page.getByTestId("scale-control")).toBeVisible({ timeout: 30_000 });
   await page.waitForTimeout(1500);
   const canvas = page.locator("canvas").first();
+  await afterFraming(page);
   const b = (await canvas.boundingBox())!;
-  // the fixture's top and bottom walls lie at about 29 % and 71 % of the canvas height, from 30 % to 70 % of its width
-  const measure = async (fy: number) => {
+  // The wall box corners on screen, from the model (not from fixed pixels, which depend on how the view is framed).
+  // The model box is the two walls: the top wall at v=0 and the bottom wall at v=1.
+  const corners = await page.evaluate(async () => {
+    const k = (window as unknown as { kubiro: { run: (n: string, a?: object) => Promise<unknown> } }).kubiro;
+    const [m] = (await k.run("kubiro.models")) as { box: { min: number[]; max: number[] } }[];
+    const tl = (await k.run("kubiro.project", { point: [m.box.min[0], 0, m.box.min[2]] })) as { x: number; y: number };
+    const br = (await k.run("kubiro.project", { point: [m.box.max[0], 0, m.box.max[2]] })) as { x: number; y: number };
+    return { tl, br };
+  });
+  const at = (u: number, v: number): [number, number] => [b.x + corners.tl.x + (corners.br.x - corners.tl.x) * u, b.y + corners.tl.y + (corners.br.y - corners.tl.y) * v];
+  const measure = async (v: number) => {
     await page.keyboard.press("Escape");
     await page.getByTestId("main-dock").getByRole("button", { name: /^Measure$/ }).click();
-    for (const fx of [0.38, 0.62]) {
-      const p: [number, number] = [b.x + b.width * fx, b.y + b.height * fy];
+    for (const u of [0.2, 0.8]) {
+      const p = at(u, v);
       await page.mouse.move(...p);
       await page.waitForTimeout(250);
       await page.mouse.click(...p);
@@ -2106,7 +2202,7 @@ test("measuring an uncalibrated PDF offers its scale once, with the measured len
     }
   };
   await page.getByRole("complementary").getByRole("button", { name: /^Measure/ }).click();
-  await measure(217 / 752);
+  await measure(0);
   // the Files tab opens with the scale block and the length field focused
   const actual = page.getByLabel("Actual length");
   await expect(actual).toBeFocused({ timeout: 10_000 });
@@ -2114,7 +2210,7 @@ test("measuring an uncalibrated PDF offers its scale once, with the measured len
   // a second measurement leaves the panel and the keyboard alone
   await page.getByRole("complementary").getByRole("button", { name: /^Measure/ }).click();
   await canvas.click({ position: { x: 5, y: 5 }, button: "right" }).catch(() => undefined);
-  await measure(533 / 752);
+  await measure(1);
   await page.waitForTimeout(800);
   await expect(page.getByText(/M-2/).first()).toBeVisible();
   await expect(page.getByLabel("Actual length")).toHaveCount(0);
@@ -2257,7 +2353,7 @@ test("file cards can be reordered by dragging the grip (mouse) and with the arro
   await expect.poll(names).toEqual([start[0], start[2], start[1]]);
   await expect(page.getByTestId("file-drag-handle").nth(1)).toBeFocused();
   // kept for the session (reload restores the same order)
-  await page.reload();
+  await reloadApp(page);
   await expect(page.getByTestId("file-name")).toHaveCount(3, { timeout: 30_000 });
   await expect.poll(names).toEqual([start[0], start[2], start[1]]);
 });
@@ -2277,7 +2373,7 @@ test("cancel on the loading screen drops the files still loading and keeps the o
   expect((await names()).length).toBeLessThan(6);
   expect(await names()).toContain("red-box.glb");
   await page.waitForTimeout(1200);
-  await page.reload();
+  await reloadApp(page);
   await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 30_000 });
 });
 
@@ -2423,7 +2519,7 @@ test("markup safety net: pending badge, history, a kept copy of every export, sh
       configurable: true,
     });
   });
-  await page.reload(); // the init script above only runs on the next page load
+  await reloadApp(page); // the init script above only runs on the next page load
   await page.setViewportSize({ width: 1100, height: 800 });
   await page.setInputFiles("input[type=file]", "tests/fixtures/plan.pdf");
   await expect(page.getByTestId("scale-control")).toBeVisible({ timeout: 30_000 });
@@ -2490,7 +2586,7 @@ test("markup: a closed share sheet keeps the markup marked as not exported, and 
       configurable: true,
     });
   });
-  await page.reload();
+  await reloadApp(page);
   await page.setViewportSize({ width: 1100, height: 800 });
   await page.setInputFiles("input[type=file]", "tests/fixtures/plan.pdf");
   await expect(page.getByTestId("scale-control")).toBeVisible({ timeout: 30_000 });
@@ -2598,10 +2694,10 @@ test("a module installed from a file gets a panel, picks on the model and surviv
   expect((res.models as { fileName: string }[])[0]!.fileName).toBe("red-box.glb");
   // where the viewer put the file's coordinates: viewer = file + originOffset
   expect((res.models as { originOffset?: number[] }[])[0]!.originOffset).toHaveLength(3);
-  await page.reload();
+  await reloadApp(page);
   await expect(page.getByTestId("module-panel-p")).toBeVisible({ timeout: 20_000 });
   // ?safe starts without installed modules
-  await page.goto("/?safe");
+  await openApp(page, "/?safe");
   await page.waitForTimeout(3000);
   await expect(page.getByTestId("module-panel-p")).toHaveCount(0);
 });
@@ -2779,7 +2875,7 @@ test("module workspaces: header switch, hidden parts, regions, owned shortcuts, 
   const info = await page.evaluate(() => (window as unknown as { kubiro: { run: (n: string) => Promise<{ active: string }> } }).kubiro.run("kubiro.workspaces"));
   expect(info.active).toBe("e2e-ws.draw");
   // reload: the workspace is entered again once the module registers it
-  await page.reload();
+  await reloadApp(page);
   await expect(page.getByTestId("workspace-left")).toHaveText("LEFT", { timeout: 30_000 });
   // back to the viewer: everything returns and the region is cleaned up
   await page.getByTestId("workspace-viewer").click();
@@ -2947,7 +3043,7 @@ test("full screen: pressing Shift+F again quickly is not undone by the browser's
       return Promise.resolve();
     };
   });
-  await page.goto("/");
+  await openApp(page);
   await page.setViewportSize({ width: 1400, height: 800 });
   await page.setInputFiles("input[type=file] >> nth=0", "tests/fixtures/storeys.ifc");
   await expect(page.getByText("storeys.ifc").first()).toBeVisible({ timeout: 30_000 });
@@ -2999,7 +3095,7 @@ test("removing a model (even by a double click) never leaves a released batch in
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text());
   });
-  await page.goto("/");
+  await openApp(page);
   await page.setInputFiles("input[type=file] >> nth=0", ["tests/fixtures/red-box.glb", "tests/fixtures/storeys.ifc"]);
   await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("storeys.ifc").first()).toBeVisible({ timeout: 30_000 });
@@ -3085,7 +3181,7 @@ test("replacing and removing models gives every GPU buffer back", async ({ page 
       };
     }
   });
-  await page.goto("/");
+  await openApp(page);
   await page.waitForSelector("canvas", { timeout: 30_000 });
   const live = async () => {
     await page.waitForTimeout(2500);
@@ -3116,7 +3212,7 @@ test("replacing and removing models gives every GPU buffer back", async ({ page 
 });
 
 test("Escape closes the dialog that opened last, also when help opens over another dialog", async ({ page }) => {
-  await page.goto("/");
+  await openApp(page);
   await page.getByTestId("nav-modules").click();
   await expect(page.getByTestId("installed-modules")).toBeVisible();
   await page.evaluate(() => document.querySelector<HTMLButtonElement>('[data-testid="nav-help"]')!.click()); // behind the overlay: a script click
@@ -3152,4 +3248,154 @@ test("clashes export as BCF and come back as issues that jump to the clash", asy
   await first.getByRole("button", { name: /^Clash/ }).click();
   await expect(first.getByRole("textbox", { name: /escription/ })).toHaveValue(/ mm\. /); // the clash text travels with the issue
   await expect(page.getByText("Bounding Box").first()).toBeVisible({ timeout: 10_000 });
+});
+
+test("modules read the same clash results as the panel shows, and each element id resolves", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.getByRole("button", { name: "Load Sample Project" }).click();
+  await expect(page.getByText(/IFC2X3|IFC4/).first()).toBeVisible({ timeout: 60_000 });
+  const clashes = () =>
+    page.evaluate(async () => {
+      const k = (window as unknown as { kubiro: { run: (n: string, a?: object) => Promise<unknown> } }).kubiro;
+      const r = (await k.run("kubiro.clashes")) as { clashes: { a: { elementId: string }; b: { elementId: string }; id: string }[]; truncated: boolean };
+      const resolved: boolean[] = [];
+      for (const c of r.clashes.slice(0, 5)) {
+        resolved.push((await k.run("kubiro.element", { id: c.a.elementId })) !== null, (await k.run("kubiro.element", { id: c.b.elementId })) !== null);
+      }
+      return { count: r.clashes.length, truncated: r.truncated, resolved };
+    });
+  expect((await clashes()).count, "before the first run").toBe(0);
+  const side = page.getByRole("complementary");
+  await side.getByRole("button", { name: /^Clash/ }).click();
+  await page.getByRole("button", { name: /Run clash detection|Run/i }).first().click();
+  await expect(page.getByTestId("clash-export-bcf")).toBeVisible({ timeout: 60_000 });
+  const panel = Number((await side.getByRole("button", { name: /^Clash \d+/ }).first().innerText()).match(/\d+/)![0]);
+  const seen = await clashes();
+  expect(seen.count).toBe(panel);
+  expect(seen.resolved.length).toBeGreaterThan(0);
+  expect(seen.resolved.every(Boolean)).toBe(true);
+});
+
+test("modules get a picture of one clash; the user's view, selection and active clash are put back, and a long list does not freeze the page", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.getByRole("button", { name: "Load Sample Project" }).click();
+  await expect(page.getByText(/IFC2X3|IFC4/).first()).toBeVisible({ timeout: 60_000 });
+  const side = page.getByRole("complementary");
+  await side.getByRole("button", { name: /^Clash/ }).click();
+  await page.getByRole("button", { name: /Run clash detection|Run/i }).first().click();
+  await expect(page.getByTestId("clash-export-bcf")).toBeVisible({ timeout: 60_000 });
+  await afterFraming(page);
+  // a run makes its first clash the active one
+  const activeBefore = await page.locator('[data-active-clash="true"]').innerText();
+  const result = await page.evaluate(async () => {
+    const k = (window as unknown as { kubiro: { run: (n: string, a?: object) => Promise<unknown> } }).kubiro;
+    const list = ((await k.run("kubiro.clashes")) as { clashes: { id: string }[] }).clashes;
+    const cam = async () => (await k.run("kubiro.camera")) as { position: number[]; target: number[] };
+    const before = await cam();
+    // a timer that keeps ticking while the pictures are taken shows that the page is not blocked for long
+    let worst = 0;
+    let last = performance.now();
+    const tick = window.setInterval(() => {
+      const now = performance.now();
+      worst = Math.max(worst, now - last);
+      last = now;
+    }, 10);
+    const pics: ({ width: number; height: number; dataUrl: string } | null)[] = [];
+    for (const c of list.slice(0, 6)) pics.push((await k.run("kubiro.clashSnapshot", { id: c.id, width: 400, height: 300 })) as never);
+    const wide = (await k.run("kubiro.clashSnapshot", { id: list[0].id, width: 600, height: 200 })) as { width: number; height: number } | null;
+    window.clearInterval(tick);
+    const missing = await k.run("kubiro.clashSnapshot", { id: "no-such-clash" });
+    const after = await cam();
+    return { count: list.length, before, after, pics, wide, missing, worst };
+  });
+  expect(result.count).toBeGreaterThan(1);
+  for (const p of result.pics) {
+    expect(p).not.toBeNull();
+    expect([p!.width, p!.height]).toEqual([400, 300]);
+    expect(p!.dataUrl.startsWith("data:image/png;base64,")).toBe(true);
+    expect(p!.dataUrl.length).toBeGreaterThan(3000); // not an empty picture
+  }
+  expect(new Set(result.pics.map((p) => p!.dataUrl)).size, "different clashes give different pictures").toBeGreaterThan(1);
+  expect([result.wide!.width, result.wide!.height]).toEqual([600, 200]);
+  expect(result.missing).toBeNull();
+  for (let i = 0; i < 3; i++) {
+    expect(result.after.position[i]).toBeCloseTo(result.before.position[i], 6);
+    expect(result.after.target[i]).toBeCloseTo(result.before.target[i], 6);
+  }
+  // the clash that was active is active again
+  await expect(page.locator('[data-active-clash="true"]')).toHaveCount(1);
+  expect(await page.locator('[data-active-clash="true"]').innerText()).toBe(activeBefore);
+  expect(result.worst, "the page was never blocked for a long time").toBeLessThan(1500);
+  // with a clash chosen in the list, a picture of another one leaves that choice (and the camera it set) alone
+  await page.locator("[data-testid=clash-status]").first().locator("xpath=ancestor::div[contains(@class,'cursor-pointer')]").click();
+  const chosen = page.locator('[data-active-clash="true"]');
+  await expect(chosen).toHaveCount(1);
+  const chosenText = await chosen.innerText();
+  await afterFraming(page);
+  const camBefore = await page.evaluate(async () => (await (window as any).kubiro.run("kubiro.camera")) as { position: number[] });
+  const other = await page.evaluate(async () => {
+    const k = (window as any).kubiro;
+    const list = (await k.run("kubiro.clashes")).clashes as { id: string }[];
+    return (await k.run("kubiro.clashSnapshot", { id: list[list.length - 1].id, width: 320, height: 240 })) !== null;
+  });
+  expect(other).toBe(true);
+  await expect(chosen).toHaveCount(1);
+  expect(await chosen.innerText()).toBe(chosenText);
+  const camAfter = await page.evaluate(async () => (await (window as any).kubiro.run("kubiro.camera")) as { position: number[] });
+  for (let i = 0; i < 3; i++) expect(camAfter.position[i]).toBeCloseTo(camBefore.position[i], 6);
+});
+
+test("the first view frames a model by its own size: a 100 mm part fills the view like a building does", async ({ page, browser }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  const ratio = async (page: Page) => {
+    await afterFraming(page);
+    return page.evaluate(async () => {
+      const k = (window as unknown as { kubiro: { run: (n: string, a?: object) => Promise<unknown> } }).kubiro;
+      const cam = (await k.run("kubiro.camera")) as { position: number[]; target: number[] };
+      const models = (await k.run("kubiro.models")) as { box: { min: number[]; max: number[] } }[];
+      const lo = [Infinity, Infinity, Infinity];
+      const hi = [-Infinity, -Infinity, -Infinity];
+      for (const m of models) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], m.box.min[i]); hi[i] = Math.max(hi[i], m.box.max[i]); }
+      const diag = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+      const dist = Math.hypot(cam.position[0] - cam.target[0], cam.position[1] - cam.target[1], cam.position[2] - cam.target[2]);
+      return { diag, dist, ratio: dist / diag };
+    });
+  };
+  await page.getByRole("button", { name: "Load Sample Project" }).click();
+  await expect(page.getByText(/IFC2X3|IFC4/).first()).toBeVisible({ timeout: 60_000 });
+  const building = await ratio(page);
+  expect(building.diag, "the sample is a building").toBeGreaterThan(10);
+  // a second, empty browser (the first view is not taken from the saved one)
+  const other = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 1400, height: 800 } });
+  let part: { diag: number; dist: number; ratio: number };
+  try {
+    const p2 = await other.newPage();
+    await p2.goto("/");
+    await p2.waitForSelector("canvas", { timeout: 30_000 });
+    await p2.setInputFiles("input[type=file]", "tests/fixtures/small-part.obj");
+    await expect(p2.getByText("small-part.obj").first()).toBeVisible({ timeout: 30_000 });
+    part = await ratio(p2);
+  } finally {
+    await other.close();
+  }
+  expect(part.diag, "the part is 100 mm").toBeLessThan(0.3);
+  // the distance follows the size in both cases: the same few diagonals away, never a fixed floor of metres
+  for (const r of [building.ratio, part.ratio]) {
+    expect(r).toBeGreaterThan(0.8);
+    expect(r).toBeLessThan(3.5);
+  }
+  expect(part.dist, "a 100 mm part is looked at from a short distance").toBeLessThan(0.6);
+});
+
+test("a file that fails stays named when another open follows right after it", async ({ page }, testInfo) => {
+  const bad = testInfo.outputPath("broken.ifc");
+  writeFileSync(bad, "ISO-10303-21;\nHEADER;" + "x".repeat(5000));
+  await page.waitForSelector("canvas", { timeout: 30_000 });
+  // the second open arrives while the first one is still loading, and waits for it
+  await page.setInputFiles("input[type=file] >> nth=0", ["tests/fixtures/two-boxes.obj", bad]);
+  await page.setInputFiles("input[type=file] >> nth=0", "tests/fixtures/storeys.ifc");
+  await expect(page.getByText("storeys.ifc").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("two-boxes.obj").first()).toBeVisible();
+  await expect(page.locator("div.fixed.inset-0.z-50.backdrop-blur-sm")).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.getByText(/broken\.ifc/).first(), "the failed file is still named").toBeVisible();
 });

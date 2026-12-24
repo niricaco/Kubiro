@@ -37,6 +37,9 @@ const ocrAssets = (base: string) => ({
   },
 });
 
+// the folder the build writes to (the copy plugin below follows --outDir)
+let outDirResolved = "";
+
 export default defineConfig(() => {
   const isElectron = process.env.ELECTRON === 'true';
   const basePath = isElectron ? './' : (process.env.VITE_BASE_PATH || '/');
@@ -103,7 +106,7 @@ export default defineConfig(() => {
         },
         workbox: {
           maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,wasm,woff,woff2}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,wasm,mjs,woff,woff2}'],
           // The 8 MB LibreDWG WASM (DWG/DXF import) is cached on first use instead of at install time.
           globIgnores: ['**/libredwg-web-*.wasm', '**/occt-import-js-*.wasm', '**/rvt_wasm_bg-*.wasm', '**/ocr/**'],
           // New builds take over at once and old caches are removed, so a reload always gets the latest version.
@@ -188,11 +191,14 @@ export default defineConfig(() => {
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
+        configResolved(config): void {
+          outDirResolved = path.resolve(config.root, config.build.outDir);
+        },
         closeBundle(error?: Error): void {
           if (error) {
             return;
           }
-          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const distDir = outDirResolved || path.resolve(import.meta.dirname, 'dist');
           const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {

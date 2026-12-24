@@ -71,6 +71,8 @@ test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   test("layout phone 390x844: start, model loaded and the panel opened again", async ({ page }, info) => {
     await gotoApp(page);
+    // on a phone the panel closes once the sample project is there: on a slow machine that is later than "settled"
+    await expect(page.getByTestId("inspector-aside")).toBeHidden({ timeout: 40_000 });
     await check(page, "phone 390x844 start", info);
     await loadModel(page);
     await expect(page.getByTestId("inspector-aside")).toBeHidden({ timeout: 20_000 });

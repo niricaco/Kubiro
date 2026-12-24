@@ -87,7 +87,7 @@ Minden **helyben, a böngészőben** fut (semmi sem töltődik fel). A nehéz é
 | BIM | `.ifc` (IFC2X3, IFC4, IFC4X3) | Tulajdonságok, szintek, kategóriák. |
 | BIM | `.rvt` (**béta**) | Revit 2023–2025 geometria, ahol dekódolható ([rvt-rs](https://github.com/DrunkOnJava/rvt-rs)); különben érthető üzenet. A Revitből exportált IFC továbbra is a jobb út. |
 | CAD rajzok | `.dwg`, `.dxf` | Rétegek, szöveg, méretvonal, blokk-attribútumok (LibreDWG, GPL-3.0-or-later). |
-| CAD testek | `.step`/`.stp`, `.iges`/`.igs`, `.brep` | Open CASCADE (occt-import-js). |
+| CAD testek | `.step`/`.stp`, `.iges`/`.igs`, `.brep`/`.brp`, `.FCStd` (FreeCAD) | Open CASCADE (occt-import-js). FreeCAD: a megjelenített objektumok, címkéjükkel, egy elem objektumonként. |
 | Hálók | `.gltf`/`.glb`, `.obj`, `.stl`, `.fbx`, `.3mf`, `.dae`, `.ply`, `.3ds`, `.wrl`/`.vrml`, `.skp` | SketchUp: OpenSKP. |
 | 2D | `.pdf` (vektoros rajz, szken, szöveges dokumentum), `.svg` | PDF méretarány-kalibráció; a szöveges PDF jobb oldali dokumentum-panelben nyílik. |
 | Pontfelhők | `.las`, `.laz`, `.xyz`, `.pts`, `.pcd`, `.ply` (csak pontok) | Pontméret, színezés RGB / intenzitás / magasság / osztályozás szerint; a LAS osztályok rétegek; a nagy fájlok egyenletesen ritkítva (max. 6 millió pont); a láb méterre átváltva. |

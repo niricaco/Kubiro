@@ -26,6 +26,38 @@ export interface RawCloud {
   unitNote?: string;
 }
 
+/**
+ * The points with finite coordinates only. A scanner marks a failed measurement as NaN (PCD files do so on purpose);
+ * one such point would turn the cloud's bounds, and so the camera, into NaN. Returns the cloud and how many were left out.
+ */
+export function withoutInvalidPoints(raw: RawCloud): { raw: RawCloud; dropped: number } {
+  const n = raw.count;
+  let bad = 0;
+  for (let i = 0; i < n; i++) if (!Number.isFinite(raw.pos[3 * i] + raw.pos[3 * i + 1] + raw.pos[3 * i + 2])) bad++;
+  if (bad === 0) return { raw, dropped: 0 };
+  const keep = n - bad;
+  const pos = new Float32Array(3 * keep);
+  const rgb = raw.rgb ? new Uint8Array(3 * keep) : undefined;
+  const intensity = raw.intensity ? new Uint16Array(keep) : undefined;
+  const cls = raw.cls ? new Uint8Array(keep) : undefined;
+  let k = 0;
+  for (let i = 0; i < n; i++) {
+    if (!Number.isFinite(raw.pos[3 * i] + raw.pos[3 * i + 1] + raw.pos[3 * i + 2])) continue;
+    pos[3 * k] = raw.pos[3 * i];
+    pos[3 * k + 1] = raw.pos[3 * i + 1];
+    pos[3 * k + 2] = raw.pos[3 * i + 2];
+    if (rgb && raw.rgb) {
+      rgb[3 * k] = raw.rgb[3 * i];
+      rgb[3 * k + 1] = raw.rgb[3 * i + 1];
+      rgb[3 * k + 2] = raw.rgb[3 * i + 2];
+    }
+    if (intensity && raw.intensity) intensity[k] = raw.intensity[i];
+    if (cls && raw.cls) cls[k] = raw.cls[i];
+    k++;
+  }
+  return { raw: { ...raw, pos, rgb, intensity, cls, count: keep, total: Math.max(keep, raw.total - bad) }, dropped: bad };
+}
+
 // ---------------------------------------------------------------------------------------------
 // growable point store (thins itself by half whenever it is full: keeps an even sample)
 // ---------------------------------------------------------------------------------------------
@@ -525,6 +557,8 @@ export async function buildPointCloudModel(
 ): Promise<{ model: LoadedIfcModel; modelOffset: THREE.Vector3; notice?: string }> {
   const t = lang === 'hu' ? hu : en;
   const isHu = lang === 'hu';
+  const cleaned = withoutInvalidPoints(raw);
+  raw = cleaned.raw;
   if (raw.count === 0) throw new Error(t.error.pointCloudEmpty.replace('{file}', fileName));
   const n = raw.count;
   const hasRgb = !!raw.rgb;
@@ -804,6 +838,7 @@ export async function buildPointCloudModel(
         .replace('{total}', raw.total.toLocaleString())
     );
   }
+  if (cleaned.dropped > 0) parts.push(t.error.pointCloudInvalid.replace('{file}', fileName).replace('{n}', cleaned.dropped.toLocaleString(lang === 'hu' ? 'hu-HU' : 'en-US')));
   if (raw.unitNote) parts.push(t.error.pointCloudUnits.replace('{file}', fileName).replace('{unit}', raw.unitNote));
   return { model, modelOffset: appliedOffset, notice: parts.length ? parts.join(' ') : undefined };
 }

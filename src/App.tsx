@@ -1,12 +1,14 @@
 import { readMeasureLabelSize, writeMeasureLabelSize } from './utils/measureLabelSetting';
 import { setModelFlat } from './utils/flatten';
 import { releaseGoneModels } from './utils/releaseModels';
+import { recalledClashStatus, rememberClashStatus } from './utils/clashStatusMemory';
+import { looksCutOff } from './utils/stepComplete';
 import { CategoryColorMap, loadCategoryColors, saveCategoryColors } from './utils/categoryColors';
 import { SearchPanel } from './components/SearchPanel';
 import { TreePanel } from './components/TreePanel';
 import { hiddenKeys, resolveHiddenKeys } from './utils/hiddenElements';
 import { TourControls, type TourSource } from './components/TourControls';
-import { searchElements } from './utils/elementSearch';
+import { searchElementsAsync, type SearchOutcome } from './utils/elementSearch';
 import { viewerToFile } from './utils/coords';
 import { decodeSharedView, encodeSharedView, type SharedView } from './utils/viewLink';
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -15,7 +17,7 @@ import { Blocks, Box, Camera, LayoutGrid, Maximize2, Minimize2, Cloud, Table2, M
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { ShortcutDialog, type ShortcutEntry } from './components/ShortcutDialog';
 import { baseName, shortcutBridge, shortcutPathsFromDrop, shortcutTarget } from './utils/shortcuts';
-import { BimViewport, CameraCommand, formatDistance } from './components/BimViewport';
+import { BimViewport, CameraCommand, ClashShotView, formatDistance } from './components/BimViewport';
 import { BottomDock } from './components/BottomDock';
 import { supportUrl, googleApiKey, DEFAULT_SUPPORT_URL, GITHUB_SPONSORS_URL } from './config';
 import { initialViewportBg, storeViewportBg } from './utils/viewportBackground';
@@ -48,11 +50,13 @@ import { deliverFile } from './utils/exportFile';
 import { fileAccept } from './utils/platform';
 import { AnnotationLayer, type MarkupBcf } from './components/AnnotationLayer';
 import type { AnnotationApi } from './utils/annotations';
+import { dialogOpen, isTextEntry } from './utils/keyTargets';
 import { clashTopics } from './cli/queries';
 import { buildBcfZip, newGuid, parseBcfZip, type BcfComponent, type BcfTopic, type BcfVersion, type BcfViewpointData, type V3 } from './engine/bcf';
 import { loadAuthor, loadIssues, saveAuthor, saveIssues } from './utils/issueStorage';
 import { DocPanel, DocItem, DOC_DEFAULT_WIDTH, clampDocWidth } from './components/DocPanel';
 import { cadSolidsToObject } from './engine/occtConverter';
+import { fcstdToObject } from './engine/fcstdParser';
 import { skpToGlb } from './engine/skpConverter';
 import { parsePointCloudFile, plyHasFaces } from './engine/pointCloudParser';
 import { rvtToIfc, RvtNoGeometryError, RvtUnreadableError, type RvtInfo } from './engine/rvtConverter';
@@ -102,6 +106,7 @@ import { AccountChip } from './components/AccountChip';
 import { RecorderBar } from './components/RecorderBar';
 import { ExtraView, SplitCanvas, SplitProvider, type SplitMode, type SplitSceneApi } from './components/SplitViews';
 import { debugRecorder } from './utils/debugRecorder';
+import { OPENABLE_NAME_RE, PICKER_EXTENSIONS } from './utils/openTypes';
 import { WorkspaceRegions, WorkspaceSwitch } from './components/WorkspaceUi';
 import { authUser, onAuthChange } from './utils/authRuntime';
 import { ExtensionPanels } from './components/ExtensionPanels';
@@ -117,6 +122,18 @@ interface LoadingProgressState {
 }
 
 const waitForPaint = yieldForPaint;
+const BCF_NAME_RE = /\.bcf(zip)?$/i;
+
+/** A message a person can act on, with the file name: engine errors ("reading 'arguments'", "not valid JSON") say nothing to them. */
+function describeLoadFailure(err: unknown, fileName: string, e: { unreadableFile: string; needsNetwork: string; parseFailed: string }): string {
+  const raw = err instanceof Error ? err.message : String(err ?? '');
+  let text = raw;
+  if (!raw.trim()) text = `${e.parseFailed} ${fileName}`;
+  else if (/NetworkError|failed to fetch|fake worker|load failed|Aborted\(/i.test(raw)) text = e.needsNetwork;
+  else if (/undefined|null|typed array|JSON|DataView|outside the bounds|is not a function|Unexpected|Invalid (array|string)|RangeError|out of range/i.test(raw)) text = e.unreadableFile;
+  return raw.includes(fileName) ? text : `${fileName}: ${text}`;
+}
+
 /** The browser cache is optional: a storage call that never answers must not keep the loading screen up. */
 const STORAGE_PATIENCE_MS = 12000;
 const withinPatience = <T,>(work: Promise<T>, fallback: T): Promise<T> =>
@@ -341,7 +358,18 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchIsolate, setSearchIsolate] = useState(false);
   const deferredSearchQuery = useDeferredValue(searchQuery);
-  const searchRes = useMemo(() => searchElements(models, deferredSearchQuery), [models, deferredSearchQuery]);
+  // The search runs in short slices (a model of a million elements must not freeze the page at every key press);
+  // the previous hits stay on the screen until the new ones are complete.
+  const [searchRes, setSearchRes] = useState<SearchOutcome>(() => ({ results: [], total: 0, ids: new Set() }));
+  useEffect(() => {
+    const signal = { cancelled: false };
+    void searchElementsAsync(models, deferredSearchQuery, { signal }).then((r) => {
+      if (r && !signal.cancelled) setSearchRes((prev) => (prev.total === 0 && r.total === 0 ? prev : r));
+    });
+    return () => {
+      signal.cancelled = true;
+    };
+  }, [models, deferredSearchQuery]);
   const [measurements, setMeasurements] = useState<MeasurementRecord[]>([]);
   const [measureLabelSize, setMeasureLabelSize] = useState<number>(() => readMeasureLabelSize());
   const changeMeasureLabelSize = (px: number) => {
@@ -434,6 +462,8 @@ export default function App() {
     loadGenRef.current++;
     setLoadCancelling(true);
   }, []);
+  // the loading screen as every load may set it; a load works through its own guarded copy (see loadFilesBuffers)
+  const showLoadingState = setLoadingState;
   const loadFilesBuffers = useCallback(
     async (
       entries: {
@@ -448,16 +478,29 @@ export default function App() {
       persistAction: 'none' | 'replace' | 'append' = 'none',
       /** Start-up loads pass the epoch they began in; a later user load makes them stale and they are dropped. */
       epoch?: number,
+      /** An open queued behind another one keeps the messages of the earlier one (which file failed) on the screen. */
+      keepErrors = false,
     ) => {
       if (epoch === undefined) loadEpochRef.current++;
       const gen = loadGenRef.current;
       setLoadCancelling(false);
-      setErrorMsg(null);
-      if (resetExisting) {
-        sharedOffsetRef.current = null;
-      }
+      if (!keepErrors) setErrorMsg(null);
+      // This call works with its own copy of the shared origin shift: a start-up load that the user's files replaced must not
+      // write the sample project's shift into the workspace of the files that came after it (the models ended up far apart).
+      let localShared: THREE.Vector3 | null = resetExisting ? null : sharedOffsetRef.current;
+      const stillCurrent = () => loadGenRef.current === gen && (epoch === undefined || epoch === loadEpochRef.current);
+      // A start-up load that the user's own files replaced keeps running until its current file is read (the engine works
+      // in the background and reports late): it must not put its loading screen back over the user's work.
+      const setLoadingState: typeof showLoadingState = (state) => {
+        if (epoch !== undefined && epoch !== loadEpochRef.current) return;
+        showLoadingState(state);
+      };
+      if (resetExisting && stillCurrent()) sharedOffsetRef.current = null;
 
+      const loadStartedAt = performance.now();
       const newlyLoaded: LoadedIfcModel[] = [];
+      const loadNotes: string[] = [];
+      const loadFailures: string[] = [];
       const baseIndex = resetExisting ? 0 : models.length;
       let anyPersisted = false;
 
@@ -501,7 +544,7 @@ export default function App() {
               buf,
               entry.fileName,
               baseIndex + i,
-              sharedOffsetRef.current,
+              localShared,
               alignToSharedOrigin,
               (p: ParseProgressInfo) => {
                 setLoadingState({
@@ -515,6 +558,10 @@ export default function App() {
             );
             model = res.model;
             modelOffset = res.modelOffset;
+            // a STEP/IFC file ends with END-ISO-10303-21; a download that stopped half way does not, and its parts look whole
+            if (looksCutOff(buf)) {
+              loadNotes.push(t.error.ifcCutOff.replace('{name}', entry.fileName).replace('{n}', String(model.elements.size)));
+            }
           } else if (lowerName.endsWith('.rvt')) {
             setLoadingState({ title, stage: t.loading.rvtDecoding, percent: 15 });
             await waitForPaint();
@@ -540,7 +587,7 @@ export default function App() {
               converted.ifc,
               entry.fileName,
               baseIndex + i,
-              sharedOffsetRef.current,
+              localShared,
               alignToSharedOrigin,
               (p: ParseProgressInfo) => {
                 setLoadingState({ title, stage: p.stage, detail: p.detail, percent: p.percent });
@@ -562,7 +609,7 @@ export default function App() {
               buf,
               entry.fileName,
               baseIndex + i,
-              sharedOffsetRef.current,
+              localShared,
               alignToSharedOrigin,
               lang,
             );
@@ -580,7 +627,7 @@ export default function App() {
               buf,
               entry.fileName,
               baseIndex + i,
-              sharedOffsetRef.current,
+              localShared,
               alignToSharedOrigin,
               lang,
               (p) =>
@@ -593,24 +640,25 @@ export default function App() {
             model = res.model;
             modelOffset = res.modelOffset;
             if (res.notice) setInfoMsg(res.notice);
-          } else if (/\.(stp|step|igs|iges|brep|brp)$/.test(lowerName)) {
+          } else if (/\.(stp|step|igs|iges|brep|brp|fcstd)$/.test(lowerName)) {
             setLoadingState({
               title,
               stage: t.loading.extractGeom,
               percent: 20,
             });
             await waitForPaint();
-            const solids = await cadSolidsToObject(buf, lowerName.split('.').pop() ?? 'step');
+            const solids = lowerName.endsWith('.fcstd') ? await fcstdToObject(buf) : await cadSolidsToObject(buf, lowerName.split('.').pop() ?? 'step');
             const res = await parseMeshFile(
               new Uint8Array(0),
               entry.fileName,
               baseIndex + i,
-              sharedOffsetRef.current,
+              localShared,
               alignToSharedOrigin,
               lang,
               { object: solids },
             );
             model = res.model;
+            if (res.notice) setInfoMsg(res.notice);
             model.fileSize = buf.byteLength; // the converter got an empty buffer
             model.rawBuffer = buf.byteLength <= 64 * 1024 * 1024 ? buf : undefined;
             modelOffset = res.modelOffset;
@@ -641,7 +689,7 @@ export default function App() {
               buf,
               pdfName,
               baseIndex + i,
-              sharedOffsetRef.current,
+              localShared,
               alignToSharedOrigin,
               lang,
               (percent) =>
@@ -657,7 +705,7 @@ export default function App() {
             modelOffset = pages[0].modelOffset;
             model.rawBuffer = buf.byteLength <= 64 * 1024 * 1024 ? buf : undefined;
             // further pages are separate models, hidden until switched on in the Files tab
-            if (!sharedOffsetRef.current) sharedOffsetRef.current = modelOffset.clone();
+            if (!localShared) localShared = modelOffset.clone();
             for (const extra of pages.slice(1)) {
               extra.model.originOffset = [extra.modelOffset.x, extra.modelOffset.y, extra.modelOffset.z];
               newlyLoaded.push(extra.model);
@@ -674,7 +722,7 @@ export default function App() {
               glb,
               entry.fileName,
               baseIndex + i,
-              sharedOffsetRef.current,
+              localShared,
               alignToSharedOrigin,
               lang,
               {
@@ -682,6 +730,7 @@ export default function App() {
               },
             );
             model = res.model;
+            if (res.notice) setInfoMsg(res.notice);
             model.fileSize = buf.byteLength;
             model.rawBuffer = buf.byteLength <= 64 * 1024 * 1024 ? buf : undefined;
             modelOffset = res.modelOffset;
@@ -696,12 +745,13 @@ export default function App() {
               buf,
               entry.fileName,
               baseIndex + i,
-              sharedOffsetRef.current,
+              localShared,
               alignToSharedOrigin,
               lang,
             );
             model = res.model;
             modelOffset = res.modelOffset;
+            if (res.notice) setInfoMsg(res.notice);
           }
 
           const storageId =
@@ -736,15 +786,16 @@ export default function App() {
             if (ok) anyPersisted = true;
           }
 
-          if (!sharedOffsetRef.current) {
-            sharedOffsetRef.current = modelOffset.clone();
-          }
+          if (!localShared) localShared = modelOffset.clone();
+          if (stillCurrent()) sharedOffsetRef.current = localShared;
           model.originOffset = [modelOffset.x, modelOffset.y, modelOffset.z];
           newlyLoaded.push(model);
         } catch (err) {
-          setErrorMsg(err instanceof Error ? err.message : `${t.error.parseFailed} ${entry.fileName}`);
+          loadFailures.push(describeLoadFailure(err, entry.fileName, t.error));
         }
       }
+      // every file that failed is named, not only the last one
+      if (loadFailures.length > 0) setErrorMsg((prev) => [prev, ...loadFailures].filter(Boolean).join(' · '));
 
       if (persistAction === 'replace' && loadGenRef.current === gen && newlyLoaded.length > 0 && (epoch === undefined || epoch === loadEpochRef.current)) {
         // the old saved set is removed only now that the new files are in: a cancel or a failure keeps it
@@ -780,6 +831,7 @@ export default function App() {
       }
       setLoadingState(null);
       setLoadCancelling(false);
+      if (loadNotes.length > 0) setInfoMsg(loadNotes.join(' '));
       if (newlyLoaded.length === 0) return;
 
       if (persistAction !== 'none') {
@@ -858,7 +910,7 @@ export default function App() {
       if (!pendingRestoreRef.current?.camera) {
         setTimeout(() => {
           // A flat 2D drawing is framed from above, everything else in the isometric view
-          issueCameraCommand({ type: flatDrawingRef.current ? 'top' : 'iso', refit: true });
+          issueCameraCommand({ type: flatDrawingRef.current ? 'top' : 'iso', refit: true, autoSince: loadStartedAt });
         }, 60);
       }
     },
@@ -1195,34 +1247,48 @@ export default function App() {
   }, []);
 
   const handleFilesSelectedRef = useRef<(f: FileList | File[] | null) => Promise<void>>(async () => undefined);
+  // Files handed over one after the other (the desktop app, quick opens) are loaded one after the other: the second one must
+  // see the workspace the first one made, not the demo it is replacing (that dropped all but one file).
+  const openQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const opensInFlightRef = useRef(0);
   const handleFilesSelected = useCallback(
-    async (fileList: FileList | File[] | null) => {
-      if (!fileList || fileList.length === 0) return;
-      const filesArray = Array.from(fileList);
+    (fileList: FileList | File[] | null): Promise<void> => {
+      if (!fileList || fileList.length === 0) return Promise.resolve();
+      const files = Array.from(fileList);
+      // an open that waits for another one must not wipe that one's error (the user would never see which file failed)
+      const follows = opensInFlightRef.current > 0;
+      opensInFlightRef.current++;
+      const run = openQueueRef.current
+        .then(() => openFilesNow(files, follows))
+        .finally(() => {
+          opensInFlightRef.current--;
+        });
+      openQueueRef.current = run.catch(() => undefined);
+      return run;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const openFilesNowRef = useRef<(f: File[], keepErrors?: boolean) => Promise<void>>(async () => undefined);
+  const importIssuesRef = useRef<(f: File) => Promise<void>>(async () => undefined);
+  const openFilesNow = (files: File[], keepErrors = false) => openFilesNowRef.current(files, keepErrors);
+  openFilesNowRef.current = useCallback(
+    async (filesArray: File[], keepErrors = false) => {
 
       const proprietaryExts = ['.nwd', '.nwc'];
       const hasProprietary = filesArray.some((f) => proprietaryExts.some((ext) => f.name.toLowerCase().endsWith(ext)));
 
-      const supportedFiles = filesArray.filter((f) => {
-        const lower = f.name.toLowerCase();
-        return (
-          lower.endsWith('.ifc') ||
-          lower.endsWith('.gltf') ||
-          lower.endsWith('.glb') ||
-          lower.endsWith('.obj') ||
-          lower.endsWith('.stl') ||
-          lower.endsWith('.fbx') ||
-          lower.endsWith('.3mf') ||
-          lower.endsWith('.dae') ||
-          /\.(ply|3ds|wrl|vrml|svg|las|laz|xyz|pts|pcd)$/.test(lower) ||
-          lower.endsWith('.skp') ||
-          lower.endsWith('.pdf') ||
-          /\.(stp|step|igs|iges|brep|brp)$/.test(lower) ||
-          lower.endsWith('.dwg') ||
-          lower.endsWith('.dxf') ||
-          lower.endsWith('.rvt')
-        );
-      });
+      // issue files (BCF) dropped or chosen with the models go to the Issues tab instead of being refused
+      const bcfFiles = filesArray.filter((f) => BCF_NAME_RE.test(f.name));
+      if (bcfFiles.length > 0) {
+        for (const f of bcfFiles) await importIssuesRef.current(f);
+        setActiveTab('issues');
+        setInspectorOpen(true);
+        filesArray = filesArray.filter((f) => !bcfFiles.includes(f));
+        if (filesArray.length === 0) return;
+      }
+
+      const supportedFiles = filesArray.filter((f) => OPENABLE_NAME_RE.test(f.name));
 
       if (supportedFiles.length === 0) {
         if (hasProprietary) {
@@ -1238,10 +1304,15 @@ export default function App() {
         supportedFiles.map((f) => ({ fileName: f.name, file: f })),
         replacingDemo,
         replacingDemo ? 'replace' : 'append',
+        undefined,
+        keepErrors,
       );
-      if (hasProprietary) {
-        setErrorMsg(t.error.proprietaryFormat);
-      }
+      const notOpened = filesArray.filter((f) => !supportedFiles.includes(f) && !proprietaryExts.some((x) => f.name.toLowerCase().endsWith(x)));
+      const extra = [
+        hasProprietary ? t.error.proprietaryFormat : '',
+        notOpened.length > 0 ? t.error.notOpened.replace('{names}', notOpened.map((f) => f.name).join(', ')) : '',
+      ].filter(Boolean);
+      if (extra.length > 0) setErrorMsg((prev) => [prev, ...extra].filter(Boolean).join(' · '));
       setActiveTab('models');
       // on a phone the panel covers the whole screen: show the model that was just opened, not the panel
       setInspectorOpen(window.innerWidth >= 640);
@@ -1382,8 +1453,8 @@ export default function App() {
         return;
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const tag = (document.activeElement?.tagName || '').toLowerCase();
-      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (isTextEntry(document.activeElement)) return;
+      if (dialogOpen()) return; // the keys belong to the dialog in front
 
       if (e.code === 'KeyH') {
         setDockCollapsed((prev) => !prev);
@@ -1480,12 +1551,15 @@ export default function App() {
             ),
       );
     }
-    setClashes((prev) => prev.filter((c) => c.modelAId !== modelId && c.modelBId !== modelId));
+    const leftClashes = clashes.filter((c) => c.modelAId !== modelId && c.modelBId !== modelId);
+    setClashes(leftClashes);
+    // nothing is left to show, and nothing was checked without that model: say "not run", not "no clashes found"
+    if (leftClashes.length === 0) setClashHasRun(false);
   };
 
   const FOLDER_CONFIRM_FILES = 20;
-  const FOLDER_FILE_RE = /\.(ifc|gltf|glb|obj|stl|fbx|3mf|dae|ply|3ds|wrl|vrml|svg|las|laz|xyz|pts|pcd|skp|pdf|stp|step|igs|iges|brep|brp|dwg|dxf|rvt)$/i;
-  const FILE_EXTENSIONS = ['.ifc', '.gltf', '.glb', '.obj', '.stl', '.fbx', '.3mf', '.dae', '.ply', '.3ds', '.wrl', '.vrml', '.svg', '.las', '.laz', '.xyz', '.pts', '.pcd', '.skp', '.pdf', '.stp', '.step', '.igs', '.iges', '.brep', '.dwg', '.dxf', '.nwd', '.nwc', '.rvt'];
+  const FOLDER_FILE_RE = OPENABLE_NAME_RE;
+  const FILE_EXTENSIONS = PICKER_EXTENSIONS;
   /** Opens files with the system picker where it gives file handles (the app then references the files instead of copying them). */
   const openFilePickerRef = useRef<(() => Promise<void>) | null>(null);
   const openFilePicker = async () => {
@@ -1667,11 +1741,16 @@ export default function App() {
   // BCF issues (any format): camera, section planes and the selected object, plus a snapshot
   const snapshotGetterRef = useRef<(() => string | null) | null>(null);
   const pngGetterRef = useRef<(() => string | null) | null>(null);
+  const clashShotRef = useRef<((shot: ClashShotView) => HTMLCanvasElement | null) | null>(null);
+  const clashSnapshotRef = useRef<((id: string, opts?: { width?: number; height?: number }) => Promise<Blob | null>) | null>(null);
   const annotationApiRef = useRef<AnnotationApi | null>(null);
   // Run-time modules (Modules dialog): generic hooks only, see src/extensions/api.ts.
   const extensionViewportRef = useRef<HostViewport | null>(null);
   const modelsRef = useRef<LoadedIfcModel[]>([]);
   modelsRef.current = models;
+  const clashesRef = useRef<ClashRecord[]>([]);
+  clashesRef.current = clashes;
+  const clashTruncatedRef = useRef(false);
   const langRef = useRef<string>(lang);
   langRef.current = lang;
   const setWsViewRef = useRef<((v: { projection?: 'ortho' | 'perspective'; direction?: 'top' | 'free'; cutAbove?: number | null; split?: SplitMode }) => void) | null>(null);
@@ -1682,6 +1761,8 @@ export default function App() {
       new ExtensionManager({
         viewport: () => extensionViewportRef.current,
         models: () => modelsRef.current,
+        clashes: () => ({ list: clashesRef.current, truncated: clashTruncatedRef.current }),
+        clashSnapshot: (id, opts) => clashSnapshotRef.current?.(id, opts) ?? Promise.resolve(null),
         language: () => langRef.current,
         auth: { user: authUser, onChange: onAuthChange },
         setView: (v) => setWsViewRef.current?.(v),
@@ -1712,6 +1793,9 @@ export default function App() {
     extensions.modelsChanged();
     if (debugRecorder.active) debugRecorder.setModels(models);
   }, [models, extensions]);
+  useEffect(() => {
+    extensions.clashesChanged(); // a finished run, a changed status, a cleared list
+  }, [clashes, extensions]);
   useEffect(() => {
     debugRecorder.setCapture({ screenshot: () => snapshotGetterRef.current?.() ?? null });
     return () => debugRecorder.setCapture(null);
@@ -1773,9 +1857,29 @@ export default function App() {
     void deliverFile(new Blob([bytes], { type: 'image/png' }), `kubiro-view-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`, models.find((m) => m.visible)?.fileName);
   };
   const [issues, setIssues] = useState<BcfTopic[]>(() => loadIssues());
+  // The issue that was just deleted stays recoverable for a few seconds (a click on the wrong button must not lose the whole thread).
+  const [deletedIssue, setDeletedIssue] = useState<{ topic: BcfTopic; index: number } | null>(null);
+  useEffect(() => {
+    if (!deletedIssue) return;
+    const timer = window.setTimeout(() => setDeletedIssue(null), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [deletedIssue]);
+  const deleteIssue = (guid: string) => {
+    const index = issues.findIndex((x) => x.guid === guid);
+    if (index < 0) return;
+    setDeletedIssue({ topic: issues[index], index });
+    setIssues((prev) => prev.filter((x) => x.guid !== guid));
+  };
+  const undoDeleteIssue = () => {
+    if (!deletedIssue) return;
+    const { topic, index } = deletedIssue;
+    setIssues((prev) => (prev.some((x) => x.guid === topic.guid) ? prev : [...prev.slice(0, index), topic, ...prev.slice(index)]));
+    setDeletedIssue(null);
+  };
   const [issueAuthor, setIssueAuthorState] = useState<string>(() => loadAuthor());
   useEffect(() => {
-    saveIssues(issues);
+    if (!saveIssues(issues)) setErrorMsg(t.issues.storageFull);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [issues]);
   const setIssueAuthor = (a: string) => {
     setIssueAuthorState(a);
@@ -1871,6 +1975,7 @@ export default function App() {
     setIssues((prev) => prev.map((t0) => (t0.guid === guid ? { ...fn(t0), modifiedAt: new Date().toISOString() } : t0)));
 
   const jumpToIssueViewpoint = (vp: BcfViewpointData) => {
+    if (window.innerWidth < 640) setInspectorOpen(false);
     const axes = ['x', 'y', 'z'] as const;
     const o = sharedOffsetRef.current;
     const off: V3 = o ? [o.x, o.y, o.z] : [0, 0, 0];
@@ -1935,6 +2040,8 @@ export default function App() {
       setErrorMsg(t.issues.importFailed);
     }
   };
+
+  importIssuesRef.current = importIssues;
 
   // Shared view link (#v=...): camera, section and visibility travel in the URL, the files stay on each computer.
   const pendingSharedViewRef = useRef<SharedView | null>(
@@ -2050,6 +2157,7 @@ export default function App() {
   };
 
   const restoreViewpoint = (id: string) => {
+    closePanelOnPhone();
     const vp = viewpoints.find((v) => v.id === id);
     if (!vp) return;
     setSectionEnabled(vp.section.enabled);
@@ -2196,9 +2304,11 @@ export default function App() {
         { onProgress: (f) => setClashProgress(Math.round(f * 100)), signal },
       );
       if (!res) return; // cancelled
-      setClashes(res.clashes);
+      // a clash keeps the status the user gave it (Approved, Resolved ...) when the check runs again, also after a reload
+      setClashes(res.clashes.map((c) => ({ ...c, status: recalledClashStatus(c) ?? c.status })));
       setClashHasRun(true);
       setActiveClashId(res.clashes[0]?.id ?? null);
+      clashTruncatedRef.current = !!res.truncated;
       if (res.truncated) setErrorMsg(t.error.clashTruncated.replace('{n}', String(MAX_CLASH_RESULTS)));
       // the camera stays where the user put it (e.g. to see whether a clash disappears at a higher tolerance);
       // it only flies to a clash when that clash is clicked in the list
@@ -2208,8 +2318,54 @@ export default function App() {
     }
   };
 
+  // on a phone the panel covers the whole screen: when the camera is sent somewhere, show where it went
+  const closePanelOnPhone = () => {
+    if (window.innerWidth < 640) setInspectorOpen(false);
+  };
+
+  // A picture of one clash for modules (host.clash.snapshot): the clash is made the active one so both elements are
+  // highlighted, the camera looks at the overlap for the length of one drawing, and everything is put back afterwards.
+  // One picture at a time; the waits for the page to draw also let the rest of the page breathe between pictures.
+  const activeClashIdRef = useRef<string | null>(null);
+  activeClashIdRef.current = activeClashId;
+  const clashPictureQueue = useRef<Promise<unknown>>(Promise.resolve());
+  clashSnapshotRef.current = (id, opts) => {
+    const run = async (): Promise<Blob | null> => {
+      const c = clashesRef.current.find((x) => x.id === id);
+      if (!c || !clashShotRef.current) return null;
+      const el = (modelId: string, expressID: number) => modelsRef.current.find((m) => m.id === modelId)?.elements.get(expressID)?.worldBox;
+      const near = new THREE.Box3(new THREE.Vector3(...c.intersectionMin), new THREE.Vector3(...c.intersectionMax));
+      const both = new THREE.Box3();
+      for (const b of [el(c.modelAId, c.elementAExpressID), el(c.modelBId, c.elementBExpressID)]) if (b && !b.isEmpty()) both.union(b);
+      const overlapR = near.getSize(new THREE.Vector3()).length() / 2;
+      const bothR = both.isEmpty() ? Infinity : both.getSize(new THREE.Vector3()).length() / 2;
+      // the overlap with some surroundings, but never more than the two elements themselves
+      const radius = Math.min(Math.max(overlapR * 1.5, 0.6), Math.max(bothR * 1.1, 0.6));
+      const before = activeClashIdRef.current;
+      if (before !== id) setActiveClashId(id);
+      await new Promise<void>((done) => {
+        const fin = () => done();
+        requestAnimationFrame(() => requestAnimationFrame(fin));
+        window.setTimeout(fin, 150); // a hidden tab draws no frames
+      });
+      let canvas: HTMLCanvasElement | null = null;
+      try {
+        canvas = clashShotRef.current?.({ center: [...c.intersectionCenter] as [number, number, number], radius, width: opts?.width, height: opts?.height, cut: Math.max(overlapR * 1.2, 0.15) }) ?? null;
+      } finally {
+        if (before !== id && activeClashIdRef.current === id) setActiveClashId(before);
+      }
+      if (!canvas) return null;
+      const shot = canvas;
+      return new Promise<Blob | null>((res) => shot.toBlob((b) => res(b), 'image/png'));
+    };
+    const next = clashPictureQueue.current.then(run, run);
+    clashPictureQueue.current = next.catch(() => null);
+    return next;
+  };
+
   const handleSelectClash = (clash: ClashRecord) => {
     setActiveClashId(clash.id);
+    closePanelOnPhone();
     issueCameraCommand({
       type: 'focus-point',
       point: clash.intersectionCenter,
@@ -2217,6 +2373,8 @@ export default function App() {
   };
 
   const handleChangeClashStatus = (clashId: string, status: ClashStatus) => {
+    const changed = clashes.find((c) => c.id === clashId);
+    if (changed) rememberClashStatus(changed, status);
     setClashes((prev) => prev.map((c) => (c.id === clashId ? { ...c, status } : c)));
   };
 
@@ -2546,7 +2704,7 @@ export default function App() {
       <input
         ref={fileInputRef}
         type="file"
-        accept={fileAccept(".ifc,.gltf,.glb,.obj,.stl,.fbx,.3mf,.dae,.ply,.3ds,.wrl,.vrml,.svg,.las,.laz,.xyz,.pts,.pcd,.skp,.pdf,.stp,.step,.igs,.iges,.brep,.dwg,.dxf,.nwd,.nwc,.rvt")}
+        accept={fileAccept(PICKER_EXTENSIONS.join(","))}
         multiple
         className="hidden"
         onChange={(e) => {
@@ -2917,7 +3075,7 @@ export default function App() {
                 const vp = captureIssueViewpoint();
                 if (vp) touchIssue(guid, (x) => ({ ...x, viewpoints: [vp] }));
               }}
-              onDelete={(guid) => setIssues((prev) => prev.filter((x) => x.guid !== guid))}
+              onDelete={deleteIssue}
               onExport={exportIssues}
               onImport={importIssues}
             />
@@ -3050,6 +3208,7 @@ export default function App() {
             extensionViewportRef={extensionViewportRef}
             snapshotGetterRef={snapshotGetterRef}
             pngGetterRef={pngGetterRef}
+            clashShotRef={clashShotRef}
             models={models}
             rotateLock={rotateLock}
             onAxisAlignedChange={setAxisAligned}
@@ -3527,6 +3686,18 @@ export default function App() {
         </div>
       )}
 
+      {deletedIssue && (
+        <div data-testid="issue-deleted-bar" className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 px-4 py-2.5 rounded-lg bg-slate-800 border border-white/15 text-xs text-slate-100 flex items-center gap-3 shadow-xl">
+          <span>{t.issues.deleted}</span>
+          <button data-testid="issue-undo-delete" onClick={undoDeleteIssue} className="font-semibold text-sky-300 hover:text-white">
+            {t.issues.undoDelete}
+          </button>
+          <button onClick={() => setDeletedIssue(null)} className="text-slate-400 hover:text-white">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Error Toast */}
       {(errorMsg ?? cloudError) && (
         <div className="fixed top-16 right-5 z-40 px-4 py-2.5 rounded-lg bg-red-950 border border-red-500/40 text-xs text-red-100 flex items-center gap-3 shadow-xl">
@@ -3563,6 +3734,9 @@ export default function App() {
           {...helpBackdrop}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t.nav.help}
             className="w-full max-w-lg rounded-xl bg-[#141922] border border-white/10 p-6 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >

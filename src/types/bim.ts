@@ -42,6 +42,28 @@ export interface ElementRenderInstance {
   hasOwnColor: boolean;
 }
 
+/**
+ * What the CPU-side code may ask of a piece's geometry: positions (and normals), the triangle index and the box.
+ * A THREE.BufferGeometry fits; after loading, pieces drawn by a BatchedMesh are views into its buffers
+ * (engine/batchGeometry.ts), so the vertex data is held once.
+ */
+export interface ElementGeometry {
+  getAttribute(name: string): THREE.BufferAttribute | THREE.InterleavedBufferAttribute | undefined;
+  getIndex(): THREE.BufferAttribute | null;
+  readonly boundingBox: THREE.Box3 | null;
+  dispose(): void;
+}
+
+/**
+ * One piece of an element's shape for the work done on the CPU (edges, clash test, quantities, export, outline):
+ * a geometry and where it stands in the world. A full THREE.Mesh fits, but the loaders store just these two
+ * fields: a Mesh object per piece costs several kilobytes, hundreds of megabytes on a model of 100,000 elements.
+ */
+export interface ElementMesh {
+  geometry: ElementGeometry;
+  matrixWorld: THREE.Matrix4;
+}
+
 export interface IfcElementRecord {
   id: string; // `${modelId}:${expressID}`
   modelId: string;
@@ -51,10 +73,16 @@ export interface IfcElementRecord {
   globalId: string;
   storeyId: number | null;
   storeyName: string;
-  meshes: THREE.Mesh[];
+  meshes: ElementMesh[];
   renderInstances: ElementRenderInstance[];
   worldBox: THREE.Box3;
   propertySets: IfcPropertySetInfo[];
+  /**
+   * Set when every solid of the element is a circle swept along a line (round column, pipe, tube, bar) that the
+   * loader had to draw as a regular polygon of this many sides. The mesh is then smaller than the part by a known
+   * factor, which the quantities make up for (see utils/quantityExport).
+   */
+  roundSides?: number;
   /** Drawing entities (DWG/DXF): the picked entity's outline, drawn as the selection highlight. */
   cadHighlight?: { positions: Float32Array; unit: number; offset: THREE.Vector3 };
 }
@@ -128,6 +156,8 @@ export interface LoadedIfcModel {
   spatial?: SpatialStructure;
   /** Translation the viewer applied to the file coordinates (so file = viewer - originOffset). */
   originOffset?: [number, number, number];
+  /** Metres per length unit of the file, when the format states one (IFC project units, a drawing's $INSUNITS, glTF = 1). */
+  lengthUnit?: number;
   georef?: GeoReference;
   /** Direction of true / map north in the file's XY plane (x east, y north of the local frame); set when the file says so. */
   north?: [number, number];

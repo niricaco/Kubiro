@@ -45,7 +45,6 @@ test.describe("damaged and wrong files", () => {
   });
 
   test("an IFC file cut off half way is not shown as if it were complete", async ({ page }) => {
-    test.fail(true, "open bug: the part that arrived is shown without a word");
     // a real coordination file: the structure model of the sample project, with its last 20 % missing
     const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("model-download").nth(1).click()]);
     const whole = readFileSync(await download.path());
@@ -55,7 +54,6 @@ test.describe("damaged and wrong files", () => {
   });
 
   test("every file that failed is named when several are opened together", async ({ page }) => {
-    test.fail(true, "open bug: only the last error is shown, often without a file name");
     await page.setInputFiles(fileInput, [
       file("good.glb", readFileSync(fixture("red-box.glb"))),
       file("first.glb", readFileSync(fixture("red-box.glb")).subarray(0, 700)),
@@ -66,7 +64,6 @@ test.describe("damaged and wrong files", () => {
   });
 
   test("a file type that is left out of a mixed selection is mentioned", async ({ page }) => {
-    test.fail(true, "open bug: unsupported files are dropped silently when another file is supported");
     await page.setInputFiles(fileInput, [file("storeys.ifc", readFileSync(fixture("storeys.ifc"))), file("photo.jpg", Buffer.from("x"))]);
     await expect(names(page)).toHaveCount(1, { timeout: 20_000 });
     await expect.poll(() => errorText(page), { timeout: 3000 }).toContain("photo.jpg");
@@ -77,7 +74,6 @@ test.describe("damaged and wrong files", () => {
     ["not-a-model.glb", "this is not a model, only some text"],
   ]) {
     test(`a wrong file gets a message a person can act on: ${name}`, async ({ page }) => {
-      test.fail(true, "open bug: the raw JavaScript error is shown");
       await page.setInputFiles(fileInput, file(name, Buffer.from(content)));
       await expect.poll(() => errorText(page)).not.toBe("");
       expect(await errorText(page)).toContain(name);
@@ -109,8 +105,50 @@ test.describe("BIM coordinator", () => {
     await expect(page.getByTestId("issue-item")).toHaveCount(2);
   });
 
+  test("a BCF file given to Open Models imports its issues and shows the Issues tab", async ({ page, browser }) => {
+    await tab(page, "Issues");
+    for (const title of ["From a colleague A", "From a colleague B"]) {
+      await page.getByTestId("issue-new").click();
+      await page.getByLabel("Title").fill(title);
+      await page.getByTestId("issue-create-submit").click();
+    }
+    const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("bcf-export").click()]);
+    const bytes = readFileSync(await download.path());
+    // a second person with an empty browser receives the file and opens it like any other file
+    const other = await browser.newContext({ baseURL: test.info().project.use.baseURL });
+    try {
+      const p2 = await other.newPage();
+      await p2.goto("/");
+      await sampleReady(p2);
+      await p2.setInputFiles(fileInput, file("issues.bcfzip", bytes));
+      await expect(p2.getByTestId("issue-item")).toHaveCount(2, { timeout: 15_000 });
+      await expect(p2.getByRole("button", { name: "From a colleague A" })).toBeVisible();
+      expect(await errorText(p2)).toBe("");
+    } finally {
+      await other.close();
+    }
+  });
+
+  test("a deleted issue can be brought back, in its old place with its comment", async ({ page }) => {
+    await tab(page, "Issues");
+    for (const title of ["First", "Second", "Third"]) {
+      await page.getByTestId("issue-new").click();
+      await page.getByLabel("Title").fill(title);
+      await page.getByTestId("issue-create-submit").click();
+    }
+    const titles = () => page.getByTestId("issue-item").allInnerTexts().then((l) => l.map((x) => x.split("\n")[0].trim()));
+    const before = await titles();
+    await page.getByRole("button", { name: "Second" }).click();
+    await page.getByRole("button", { name: "Delete" }).click();
+    await expect(page.getByTestId("issue-item")).toHaveCount(2);
+    await expect(page.getByTestId("issue-deleted-bar")).toBeVisible();
+    await page.getByTestId("issue-undo-delete").click();
+    await expect(page.getByTestId("issue-item")).toHaveCount(3);
+    await expect(page.getByTestId("issue-deleted-bar")).toBeHidden();
+    expect(await titles()).toEqual(before);
+  });
+
   test("a comment being written stays with its own issue", async ({ page }) => {
-    test.fail(true, "open bug: the unsent comment moves to the next issue that is opened");
     await tab(page, "Issues");
     for (const title of ["First", "Second"]) {
       await page.getByTestId("issue-new").click();
@@ -125,7 +163,6 @@ test.describe("BIM coordinator", () => {
   });
 
   test("a clash marked as approved is still approved after running the check again", async ({ page }) => {
-    test.fail(true, "open bug: every run sets all clashes back to Open");
     await runClash(page);
     const status = page.getByTestId("clash-status").first();
     await status.click();
@@ -151,7 +188,6 @@ test.describe("BIM coordinator", () => {
   });
 
   test("removing a checked model does not turn the result into 'no clashes found'", async ({ page }) => {
-    test.fail(true, "open bug: the remaining models are reported as free of clashes although no check has run on them");
     await runClash(page);
     await tab(page, "Files");
     await page.getByRole("button", { name: "Remove model" }).last().click();
@@ -163,9 +199,20 @@ test.describe("BIM coordinator", () => {
 });
 
 test.describe("keyboard only", () => {
+  // the camera still settles on the new models for a moment (longer on a slow machine): a test that asks "did a key
+  // move it?" waits until it rests
+  const atRest = (page: Page) =>
+    expect
+      .poll(async () => {
+        const a = await camera(page);
+        await page.waitForTimeout(600);
+        return a === (await camera(page));
+      }, { timeout: 20_000 })
+      .toBe(true);
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
     await sampleReady(page);
+    await atRest(page);
   });
 
   const moves = async (page: Page, key: string) => {
@@ -178,14 +225,12 @@ test.describe("keyboard only", () => {
   };
 
   test("W moves the camera, also after a checkbox was used", async ({ page }) => {
-    test.fail(true, "open bug: a focused checkbox or slider switches off every shortcut");
     expect(await moves(page, "w"), "right after the start").toBe(true);
     await page.getByRole("complementary").getByRole("checkbox").first().focus();
     expect(await moves(page, "w"), "with a checkbox focused").toBe(true);
   });
 
   test("Space on a focused button presses it without flying the camera", async ({ page }) => {
-    test.fail(true, "open bug: Space presses the button and moves the camera up");
     const edges = page.getByRole("main").getByRole("button", { name: "Edges", exact: true });
     await edges.focus();
     expect(await moves(page, "Space")).toBe(false);
@@ -193,14 +238,13 @@ test.describe("keyboard only", () => {
   });
 
   test("the model behind an open dialog does not move", async ({ page }) => {
-    test.fail(true, "open bug: shortcuts keep working on the model under the dialog");
     await page.getByTestId("nav-modules").click();
     await expect(page.getByTestId("modules-dialog")).toBeVisible();
+    await atRest(page);
     expect(await moves(page, "w")).toBe(false);
   });
 
   test("a dialog takes the keyboard focus when it opens", async ({ page }) => {
-    test.fail(true, "open bug: focus stays on the page behind, Tab never reaches the dialog");
     await page.getByTestId("nav-modules").focus();
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("modules-dialog")).toBeVisible();
@@ -212,7 +256,6 @@ test.describe("keyboard only", () => {
 test.describe("no network", () => {
   for (const name of ["layers.dxf", "box.step", "plan.pdf"]) {
     test(`offline after one visit, a first ${name} either opens or says that the network is needed`, async ({ page, context }) => {
-      test.fail(true, "open bug: a raw 'failed to fetch' error is shown");
       await page.goto("/");
       await sampleReady(page);
       await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
@@ -234,7 +277,6 @@ test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
   test("tapping a clash shows the clash, not the list that covers it", async ({ page }) => {
-    test.fail(true, "open bug: the camera flies to the clash behind the full-screen panel");
     await page.goto("/");
     await page.getByTestId("sidebar-reopen").tap({ timeout: 40_000 });
     await runClash(page);
@@ -257,7 +299,6 @@ test.describe("phone", () => {
 
 test.describe("everything it was not made for", () => {
   test("files handed over one after the other on the start screen all arrive", async ({ page }) => {
-    test.fail(true, "open bug: while the sample is shown every open replaces the workspace, so only one file is left");
     // the desktop app passes on files like this when several are opened from the file manager
     type Bridge = { kubiroDesktop: unknown; __open: (f: { name: string; data: Uint8Array }[]) => void };
     await page.addInitScript(() => {
@@ -310,12 +351,85 @@ test.describe("everything it was not made for", () => {
     await sampleReady(page);
   });
 
+  test("saved data that is valid JSON of the wrong shape does not stop the start", async ({ page }) => {
+    await page.goto("/");
+    await sampleReady(page);
+    for (const value of ["null", "[]", "123", '{"a":null}', "[null,{},5]"]) {
+      await page.evaluate((v) => {
+        for (const k of ["kubiro_category_colors", "kubiro_bcf_issues_v1", "kubiro_clash_rules", "kubiro_drive_meta", "kubiro_annotations", "kubiro_pdf_scales", "kubiro_share_message", "kubiro_clash_status", "kubiro_measure_labels", "kubiro_markup_flags"]) localStorage.setItem(k, v);
+      }, value);
+      await page.reload();
+      await expect(page.getByTestId("header-actions"), value).toBeVisible({ timeout: 40_000 });
+      await sampleReady(page);
+      await expect(page.getByTestId("error-retry"), value).toHaveCount(0);
+    }
+  });
+
+  test("a model or a scan with invalid coordinates opens with a finite view", async ({ page }) => {
+    await page.goto("/");
+    await sampleReady(page);
+    const pcdRows = Array.from({ length: 120 }, (_, i) => `${i % 10} ${Math.floor(i / 10)} ${i % 3}`);
+    const files = [
+      file("nan.obj", Buffer.from("v 0 0 0\nv 1 0 0\nv 0 1 0\nv nan 1 1\nf 1 2 3\nf 1 2 4\n")),
+      file("nan.pcd", Buffer.from(`# .PCD v0.7\nVERSION 0.7\nFIELDS x y z\nSIZE 4 4 4\nTYPE F F F\nCOUNT 1 1 1\nWIDTH 122\nHEIGHT 1\nVIEWPOINT 0 0 0 1 0 0 0\nPOINTS 122\nDATA ascii\n${[...pcdRows, "nan nan nan", "nan nan nan"].join("\n")}\n`)),
+    ];
+    for (const f of files) {
+      await page.setInputFiles(fileInput, [f]);
+      await expect(names(page).filter({ hasText: f.name })).toBeVisible({ timeout: 40_000 });
+      await page.waitForTimeout(1500);
+      const cam = await page.locator("main canvas").first().evaluate((c) => [c.dataset.camPos, c.dataset.camDist].join(","));
+      expect(cam, f.name).not.toMatch(/NaN|Infinity/);
+      // the notice tells that points were left out
+      await expect(page.getByText(/invalid coordinates|érvénytelen koordinátájú/).first(), f.name).toBeVisible();
+    }
+  });
+
+  test("a browser without WebGL says what to do, not the engine's message", async ({ page }) => {
+    await page.addInitScript(() => {
+      const real = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+        if (/webgl/i.test(type)) return null;
+        return (real as (...a: unknown[]) => unknown).call(this, type, ...rest) as never;
+      } as typeof real;
+    });
+    await page.goto("/");
+    const text = page.getByTestId("startup-error-text");
+    await expect(text).toBeVisible({ timeout: 40_000 });
+    await expect(text).toContainText(/hardware acceleration|hardveres gyorsítást/);
+    await expect(text).not.toContainText("THREE.");
+  });
+
   test("broken links open the app, not an error screen", async ({ page }) => {
     for (const q of ["?open=notaurl", "?open=javascript:alert(1)", "?open=%E0%A4%A&lang=%00", "#v=garbage"]) {
       await page.goto("about:blank");
       await page.goto("/" + q);
-      await expect(page.getByTestId("header-actions"), q).toBeVisible();
+      // the first start of the app on a busy machine can take longer than the default 5 s; an error screen would still fail here
+      await expect(page.getByTestId("header-actions"), q).toBeVisible({ timeout: 40_000 });
       await expect(page.getByTestId("error-retry"), q).toHaveCount(0);
     }
   });
+});
+
+test("two files opened right after the start share one origin, whatever the sample project did", async ({ page }) => {
+  // b is a copy of a, shifted by 0.5 m: they overlap and stay 0.5 m apart only if both got the same origin shift
+  const box = (dx: number) => {
+    const c = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]];
+    const q = [[1, 2, 3, 4], [5, 8, 7, 6], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 8, 4], [4, 8, 5, 1]];
+    return Buffer.from(c.map((p) => `v ${p[0] + 40000 + dx} ${p[1] + 50000} ${p[2] + 20}`).join("\n") + "\n" + q.map((f) => `f ${f.join(" ")}`).join("\n"));
+  };
+  await page.goto("/");
+  await page.setInputFiles(fileInput, [file("a.obj", box(0)), file("b.obj", box(0.5))]);
+  await expect(names(page).filter({ hasText: "a.obj" })).toBeVisible({ timeout: 40_000 });
+  await expect(names(page).filter({ hasText: "b.obj" })).toBeVisible({ timeout: 40_000 });
+  // let the start-up load of the sample project run to its end
+  await page.waitForTimeout(4000);
+  const boxes = await page.evaluate(async () => {
+    const k = (window as unknown as { kubiro: { run: (n: string) => Promise<unknown> } }).kubiro;
+    return (await k.run("kubiro.models")) as { fileName: string; box: { min: number[]; max: number[] } }[];
+  });
+  const a = boxes.find((m) => m.fileName === "a.obj")!.box;
+  const b = boxes.find((m) => m.fileName === "b.obj")!.box;
+  expect(Math.abs(b.min[0] - a.min[0] - 0.5), "b sits 0.5 m beside a").toBeLessThan(0.01);
+  expect(Math.abs(b.min[1] - a.min[1])).toBeLessThan(0.01);
+  expect(Math.abs(b.min[2] - a.min[2])).toBeLessThan(0.01);
 });

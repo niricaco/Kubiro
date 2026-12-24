@@ -54,12 +54,15 @@ export function createKubiroTools(state: { models: LoadedIfcModel[]; files: stri
     if (state.models.length === 0) throw new Error('No models are open. Call open_models with the paths of the model files or folders first.');
     return state.models;
   };
-  const outPath = (v: unknown, exts: string[]) => {
+  const outPath = (v: unknown, exts: string[], overwrite: unknown = false) => {
     const p = str(v);
     if (!p) return undefined;
     if (!exts.some((e) => p.toLowerCase().endsWith(e))) throw new Error(`Output path must end in ${exts.join(' or ')}`);
-    fs.mkdirSync(path.dirname(path.resolve(p)), { recursive: true });
-    return path.resolve(p);
+    const abs = path.resolve(p);
+    // the tools are marked as not destructive, so they never replace a file unless asked to (an assistant could otherwise overwrite a user's file)
+    if (overwrite !== true && fs.existsSync(abs)) throw new Error(`${abs} already exists. Choose another name, or pass overwrite: true to replace it.`);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    return abs;
   };
   const readOnly = { readOnlyHint: true, openWorldHint: false };
   return [
@@ -152,12 +155,13 @@ export function createKubiroTools(state: { models: LoadedIfcModel[]; files: stri
           totals_by: { type: 'string', enum: ['category', 'level'], description: 'Grouping of the totals (default category)' },
           limit: { type: 'number', description: 'Max element rows returned (default 50; totals always cover all)' },
           csv_path: { type: 'string', description: 'Optional: absolute path of a .csv file to write with all rows' },
+          overwrite: { type: 'boolean', description: 'Replace the CSV file when it already exists (default: refuse)' },
         },
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       run: async (a) => {
         const rows = quantityRows(need(), filterOf(a));
-        const csv = outPath(a.csv_path, ['.csv']);
+        const csv = outPath(a.csv_path, ['.csv'], a.overwrite);
         if (csv) fs.writeFileSync(csv, quantitiesCsv(rows, lang));
         return {
           rows: rows.length,
@@ -181,11 +185,15 @@ export function createKubiroTools(state: { models: LoadedIfcModel[]; files: stri
           limit: { type: 'number', description: 'Max clashes returned (default 100; count covers all)' },
           csv_path: { type: 'string', description: 'Optional: absolute path of a .csv file to write' },
           bcf_path: { type: 'string', description: 'Optional: absolute path of a .bcfzip file to write (one topic per clash)' },
+          overwrite: { type: 'boolean', description: 'Replace the CSV / BCF file when it already exists (default: refuse)' },
         },
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       run: async (a) => {
         const models = need();
+        // both output paths are checked before anything is written: a refused BCF must not leave a new CSV behind
+        const csv = outPath(a.csv_path, ['.csv'], a.overwrite);
+        const bcf = outPath(a.bcf_path, ['.bcfzip', '.bcf'], a.overwrite);
         const rulesPath = str(a.rules_path);
         const r = await runClash(models, {
           toleranceMm: nonNeg(a.tolerance_mm, 0),
@@ -193,9 +201,7 @@ export function createKubiroTools(state: { models: LoadedIfcModel[]; files: stri
           rules: rulesPath ? fs.readFileSync(rulesPath, 'utf8') : undefined,
           withinModel: a.within_model === true,
         });
-        const csv = outPath(a.csv_path, ['.csv']);
         if (csv) fs.writeFileSync(csv, clashCsv(r.clashes, lang));
-        const bcf = outPath(a.bcf_path, ['.bcfzip', '.bcf']);
         if (bcf) fs.writeFileSync(bcf, clashBcf(models, r.clashes, '2.1', 'Kubiro MCP', lang));
         const byPair = new Map<string, number>();
         for (const c of r.clashes) {
@@ -224,10 +230,10 @@ export function createKubiroTools(state: { models: LoadedIfcModel[]; files: stri
       name: 'convert_models',
       title: 'Convert models',
       description: 'Writes the open models into one file: glb, gltf, obj, stl or ply (format from the extension). Element names, categories and IFC GlobalIds go into glTF node extras.',
-      inputSchema: { type: 'object', properties: { out_path: { type: 'string', description: 'Absolute output path ending in .glb, .gltf, .obj, .stl or .ply' } }, required: ['out_path'] },
+      inputSchema: { type: 'object', properties: { out_path: { type: 'string', description: 'Absolute output path ending in .glb, .gltf, .obj, .stl or .ply' }, overwrite: { type: 'boolean', description: 'Replace the file when it already exists (default: refuse)' } }, required: ['out_path'] },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       run: async (a) => {
-        const out = outPath(a.out_path, CONVERT_TARGETS.map((t) => `.${t}`));
+        const out = outPath(a.out_path, CONVERT_TARGETS.map((t) => `.${t}`), a.overwrite);
         if (!out) throw new Error('out_path is required');
         const r = await convertModels(need(), path.extname(out).slice(1).toLowerCase() as ConvertTarget);
         fs.writeFileSync(out, r.data);

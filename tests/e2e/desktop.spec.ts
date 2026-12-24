@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { afterFraming } from "./camera";
 
 // The app's first start can take well over 5 s on a busy CI runner (WASM, service worker, other workers in parallel):
 // wait for the header once, with a start-up allowance, before the checks with their usual short timeouts.
@@ -18,7 +19,7 @@ for (const [name, width, height] of [["small laptop", 1024, 600], ["full HD", 19
     await gotoApp(page);
     await page.setInputFiles("input[type=file] >> nth=0", "tests/fixtures/red-box.glb");
     await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
-    await page.waitForTimeout(1500);
+    await afterFraming(page); // the click below is aimed at the middle of the picture, so wait until the framing has finished
     const m = await page.evaluate(() => {
       const d = document.documentElement;
       const c = document.querySelector("main canvas") as HTMLCanvasElement;

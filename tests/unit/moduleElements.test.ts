@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { listElements, modelInfo } from '../../src/extensions/host';
+import { elementInfo, listElements, modelInfo } from '../../src/extensions/host';
 import type { IfcElementRecord, LoadedIfcModel } from '../../src/types/bim';
 
 // models.elements / kubiro.elements: what a module sees of the building (type + box, no properties)
@@ -31,11 +31,30 @@ describe('listElements', () => {
   });
 });
 
+describe('the id of an element inside its file', () => {
+  it('is given with the element and in the list, for any format that has one', () => {
+    const wall = { ...el('m1', 7, 'IfcWall', [0, 0, 0], [1, 1, 1]), globalId: '2O2Fr$t4X7Zf8NOew3FLOH', propertySets: [] } as unknown as IfcElementRecord;
+    const line = { ...el('m3', 9, 'WALLS', [0, 0, 0], [1, 0, 1]), globalId: 'cad_1F', propertySets: [] } as unknown as IfcElementRecord;
+    expect(elementInfo(wall).guid).toBe('2O2Fr$t4X7Zf8NOew3FLOH');
+    expect(listElements([model('m1', true, [wall]), model('m3', true, [line])]).map((e) => e.guid)).toEqual(['2O2Fr$t4X7Zf8NOew3FLOH', 'cad_1F']);
+  });
+  it('is left out when the element has none', () => {
+    const bare = { ...el('m1', 8, 'IfcWall', [0, 0, 0], [1, 1, 1]), propertySets: [] } as unknown as IfcElementRecord;
+    expect(elementInfo(bare)).not.toHaveProperty('guid');
+    expect(listElements([model('m1', true, [bare])])[0]).not.toHaveProperty('guid');
+  });
+});
+
 describe('modelInfo', () => {
   it("gives modules the viewer's origin offset (viewer = file + originOffset), so file coordinates can be placed", () => {
     const m = { id: 'm1', fileName: 'hall.ifc', visible: true, elementCount: 3, storeys: [{ name: 'L0', elevation: 0, id: 1 }], originOffset: [-120, -0.5, 48] } as unknown as LoadedIfcModel;
     expect(modelInfo(m)).toEqual({ id: 'm1', fileName: 'hall.ifc', visible: true, elementCount: 3, storeys: [{ name: 'L0', elevation: 0 }], originOffset: [-120, -0.5, 48] });
     const { originOffset: _o, ...plain } = m as LoadedIfcModel & { originOffset?: unknown };
     expect(modelInfo(plain as LoadedIfcModel)).not.toHaveProperty('originOffset');
+  });
+  it('gives the length unit of the file when it states one, and has no such key when it does not', () => {
+    const base = { id: 'm1', fileName: 'hall.ifc', visible: true, elementCount: 3, storeys: [] } as unknown as LoadedIfcModel;
+    expect(modelInfo({ ...base, lengthUnit: 0.001 })).toHaveProperty('lengthUnit', 0.001);
+    expect(modelInfo(base)).not.toHaveProperty('lengthUnit');
   });
 });

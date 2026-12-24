@@ -70,6 +70,9 @@ export const BugReportDialog: React.FC<Props> = ({ open, onClose, models, clashC
   return (
     <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4" data-testid="report-dialog" {...backdrop}>
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={t.report.title}
         className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-xl bg-[#141922] border border-white/10 p-5 space-y-3 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >

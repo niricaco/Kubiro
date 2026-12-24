@@ -49,6 +49,18 @@ check('props by GlobalId', props.code === 0 && JSON.parse(props.out).name === 'W
 const qto = run(['qto', fx('storeys.ifc'), '-l', 'hu', '--quiet']);
 check('qto csv (hu)', qto.code === 0 && qto.out.split('\r\n').length === 3 && qto.out.includes(';"3,6";'), qto.out + qto.err);
 
+// FreeCAD document: only the shown objects, named by label, grouped, in metres with Y up (plate 1200x1200x200 mm + post 600x1200x800 mm at x=1300 mm)
+const fc = run(['list', fx('two-parts.FCStd'), '--json', '--quiet']);
+let fcEls = [];
+try {
+  fcEls = JSON.parse(fc.out).elements;
+} catch {
+  /* reported below */
+}
+check('FreeCAD document: shown objects by label and group', fc.code === 0 && fcEls.map((e) => `${e.name}/${e.level}`).join(',') === 'Base plate/3D Model,Post & beam/Frame', fc.out + fc.err);
+const fcInfo = run(['info', fx('two-parts.FCStd'), '--json', '--quiet']);
+check('FreeCAD document: size in metres', fcInfo.code === 0 && /1\.9/.test(JSON.stringify(JSON.parse(fcInfo.out)[0])), fcInfo.out + fcInfo.err);
+
 const bcf = path.join(tmp, 'c.bcfzip');
 const csv = path.join(tmp, 'c.csv');
 const clash = run(['clash', fx('two-boxes.obj'), fx('two-boxes.3mf'), '-o', csv, '--bcf', bcf, '--quiet']);

@@ -27,7 +27,20 @@ interface OcctModule {
 let occtPromise: Promise<OcctModule> | null = null;
 function loadOcct(): Promise<OcctModule> {
   if (!occtPromise) {
-    occtPromise = import('occt-import-js').then((m) => {
+    // In a browser the engine is a separate download on first use: without a network the wasm start-up never answers, so
+    // look first and say so. (The command line tool and the desktop app read the file from disk: fetch cannot read file: addresses, and there is nothing to probe.)
+    const probe: Promise<void> =
+      typeof window !== 'undefined' && /^https?:$/.test(window.location.protocol)
+        ? fetch(occtWasmUrl, { method: 'HEAD' })
+            .then((r) => {
+              if (!r.ok) throw new Error('Failed to fetch the STEP engine');
+            })
+            .catch(() => {
+              throw new Error('Failed to fetch the STEP engine (NetworkError)');
+            })
+        : Promise.resolve();
+    occtPromise = probe
+      .then(() => import('occt-import-js')).then((m) => {
       const factory = (m as unknown as { default: (o?: unknown) => Promise<OcctModule> }).default;
       return factory({ locateFile: () => occtWasmUrl });
     });

@@ -75,6 +75,10 @@ export const newGuid = (): string => {
 export const toBcf = (v: V3): V3 => [v[0], -v[2], v[1]];
 export const fromBcf = (v: V3): V3 => [v[0], v[2], -v[1]];
 
+/** A GUID read from a file: only plain identifier characters are kept as they are, anything else gets a new GUID. */
+const cleanGuid = (g: string | undefined): string | undefined => (g && /^[A-Za-z0-9_${}.-]{1,64}$/.test(g) && !/^\.+$/.test(g) ? g : undefined);
+export const safeGuid = (g: string | undefined): string => cleanGuid(g) ?? newGuid();
+
 const num = (n: number) => String(Math.round(n * 1e6) / 1e6);
 const vec = (tag: string, v: V3) => `<${tag}><X>${num(v[0])}</X><Y>${num(v[1])}</Y><Z>${num(v[2])}</Z></${tag}>`;
 const normalise = (v: V3): V3 => {
@@ -127,7 +131,7 @@ function viewpointXml(vp: BcfViewpointData, version: BcfVersion): string {
   const root = version === '3.0' ? `<VisualizationInfo Guid="${vp.guid}">` : `<VisualizationInfo Guid="${vp.guid}">`;
   return (
     `<?xml version="1.0" encoding="UTF-8"?>\n${root}` +
-    `<Components><Selection>${comps}</Selection>${hiddenXml ? `<Visibility DefaultVisibility="true"><Exceptions>${hiddenXml}</Exceptions></Visibility>` : '<Visibility DefaultVisibility="true"/>'}</Components>` +
+    `<Components>${comps ? `<Selection>${comps}</Selection>` : ''}${hiddenXml ? `<Visibility DefaultVisibility="true"><Exceptions>${hiddenXml}</Exceptions></Visibility>` : '<Visibility DefaultVisibility="true"/>'}</Components>` +
     `<PerspectiveCamera>${vec('CameraViewPoint', toBcf(vp.camera.position))}${vec('CameraDirection', dir)}${vec('CameraUpVector', up)}<FieldOfView>${num(vp.fov)}</FieldOfView>${version === '3.0' ? `<AspectRatio>${num(vp.aspect && Number.isFinite(vp.aspect) && vp.aspect > 0 ? vp.aspect : 16 / 9)}</AspectRatio>` : ''}</PerspectiveCamera>` +
     (clips ? `<ClippingPlanes>${clips}</ClippingPlanes>` : '') +
     `</VisualizationInfo>`
@@ -137,11 +141,13 @@ function viewpointXml(vp: BcfViewpointData, version: BcfVersion): string {
 function markupXml(t: BcfTopic, version: BcfVersion, files: Map<string, { vp: string; snap?: string }>): string {
   const e = escapeXml;
   const v3 = version === '3.0';
-  const topicAttrs = `Guid="${t.guid}" TopicType="Issue" TopicStatus="${e(t.status)}"`;
+  // required texts may not be empty in the schema (a topic read from a file can have none): a stand-in is written
+  const req = (v: string, standIn: string) => (v.trim() ? v : standIn);
+  const topicAttrs = `Guid="${t.guid}" TopicType="Issue" TopicStatus="${e(req(t.status, 'Open'))}"`;
   const comments = t.comments
     .map(
       (c) =>
-        `<Comment Guid="${c.guid}"><Date>${e(c.date)}</Date><Author>${e(c.author)}</Author><Comment>${e(c.text)}</Comment>` +
+        `<Comment Guid="${c.guid}"><Date>${e(c.date)}</Date><Author>${e(req(c.author, 'unknown'))}</Author><Comment>${e(req(c.text, '-'))}</Comment>` +
         (c.viewpointGuid ? `<Viewpoint Guid="${c.viewpointGuid}"/>` : '') +
         `</Comment>`
     )
@@ -154,11 +160,12 @@ function markupXml(t: BcfTopic, version: BcfVersion, files: Map<string, { vp: st
         : `<Viewpoints Guid="${v.guid}"><Viewpoint>${f.vp}</Viewpoint>${f.snap ? `<Snapshot>${f.snap}</Snapshot>` : ''}</Viewpoints>`;
     })
     .join('');
+  // the schemas allow no empty Priority / Description (BCF 3.0): a value that was never given is left out
   const head =
-    `<Title>${e(t.title)}</Title><Priority>${e(t.priority)}</Priority><CreationDate>${e(t.createdAt)}</CreationDate>` +
-    `<CreationAuthor>${e(t.author)}</CreationAuthor><ModifiedDate>${e(t.modifiedAt)}</ModifiedDate>` +
+    `<Title>${e(req(t.title, '(untitled)'))}</Title>${t.priority ? `<Priority>${e(t.priority)}</Priority>` : ''}<CreationDate>${e(t.createdAt)}</CreationDate>` +
+    `<CreationAuthor>${e(req(t.author, 'unknown'))}</CreationAuthor><ModifiedDate>${e(t.modifiedAt)}</ModifiedDate>` +
     (t.assignedTo ? `<AssignedTo>${e(t.assignedTo)}</AssignedTo>` : '') +
-    `<Description>${e(t.description)}</Description>`;
+    (t.description ? `<Description>${e(t.description)}</Description>` : '');
   const body = v3
     ? `<Topic ${topicAttrs}>${head}<Comments>${comments}</Comments><Viewpoints>${vps}</Viewpoints></Topic>`
     : `<Topic ${topicAttrs}>${head}</Topic>${comments}${vps}`;
@@ -191,8 +198,8 @@ export function buildBcfZip(topics: BcfTopic[], version: BcfVersion = '2.1'): Ui
   if (version === '3.0') {
     // BCF 3.0 lists the allowed values in extensions.xml
     const list = (tag: string, item: string, vals: string[]) => `<${tag}>${vals.map((v) => `<${item}>${escapeXml(v)}</${item}>`).join('')}</${tag}>`;
-    const statuses = [...new Set([...BCF_STATUSES, ...topics.map((t) => t.status)])];
-    const priorities = [...new Set([...BCF_PRIORITIES, ...topics.map((t) => t.priority)])];
+    const statuses = [...new Set([...BCF_STATUSES, ...topics.map((t) => t.status)])].filter(Boolean);
+    const priorities = [...new Set([...BCF_PRIORITIES, ...topics.map((t) => t.priority)])].filter(Boolean);
     files['extensions.xml'] = strToU8(
       `<?xml version="1.0" encoding="UTF-8"?>\n<Extensions>${list('TopicTypes', 'TopicType', ['Issue'])}${list('TopicStatuses', 'TopicStatus', statuses)}${list('Priorities', 'Priority', priorities)}</Extensions>`
     );
@@ -284,9 +291,20 @@ function parseViewpoint(xml: string, guid: string, fallbackDist: number, snapsho
   };
 }
 
+/** The most a BCF file may unpack to: far above any real issue list with snapshots, far below what stops the app. */
+const MAX_UNPACKED_BYTES = 256 * 1024 * 1024;
+
+/** Unpacks a zip, or throws before unpacking when its contents would be larger than the limit. */
+function unzipLimited(data: Uint8Array): Record<string, Uint8Array> {
+  let total = 0;
+  unzipSync(data, { filter: (f) => ((total += f.originalSize), false) });
+  if (total > MAX_UNPACKED_BYTES) throw new Error('This BCF file is too large to open.');
+  return unzipSync(data);
+}
+
 /** Reads a .bcfzip (any 2.x / 3.0 layout). Viewpoints without a usable camera are skipped. */
 export function parseBcfZip(data: Uint8Array, fallbackDist = 10): BcfTopic[] {
-  const files = unzipSync(data);
+  const files = unzipLimited(data);
   const topics: BcfTopic[] = [];
   for (const path of Object.keys(files)) {
     if (!/(^|\/)markup\.bcf$/i.test(path)) continue;
@@ -302,19 +320,19 @@ export function parseBcfZip(data: Uint8Array, fallbackDist = 10): BcfTopic[] {
       if (!bytes) continue;
       const snapFile = textOf(v, 'Snapshot');
       const sb = snapFile ? files[dir + snapFile] : undefined;
-      const parsed = parseViewpoint(strFromU8(bytes), v.attrs.Guid || newGuid(), fallbackDist, sb ? bytesToDataUrl(sb, /\.png$/i.test(snapFile) ? 'png' : 'jpg') : undefined);
+      const parsed = parseViewpoint(strFromU8(bytes), safeGuid(v.attrs.Guid), fallbackDist, sb ? bytesToDataUrl(sb, /\.png$/i.test(snapFile) ? 'png' : 'jpg') : undefined);
       if (parsed) viewpoints.push(parsed);
     }
     const commentNodes = [...childrenOf(root, 'Comment'), ...childrenOf(child(tn, 'Comments'), 'Comment')];
     const comments: BcfComment[] = commentNodes.map((c) => ({
-      guid: c.attrs.Guid || newGuid(),
+      guid: safeGuid(c.attrs.Guid),
       author: textOf(c, 'Author'),
       date: textOf(c, 'Date'),
       text: child(c, 'Comment')?.text.trim() ?? '',
-      viewpointGuid: child(c, 'Viewpoint')?.attrs.Guid,
+      viewpointGuid: cleanGuid(child(c, 'Viewpoint')?.attrs.Guid),
     }));
     topics.push({
-      guid: tn.attrs.Guid || newGuid(),
+      guid: safeGuid(tn.attrs.Guid),
       title: textOf(tn, 'Title') || '(untitled)',
       description: textOf(tn, 'Description'),
       status: tn.attrs.TopicStatus || tn.attrs.Status || 'Open', // 'Status' was written by Kubiro 1.19.0

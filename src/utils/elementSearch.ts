@@ -1,4 +1,5 @@
-import type { IfcElementRecord, LoadedIfcModel } from '../types/bim';
+import type { IfcElementRecord, IfcPropertySetInfo, LoadedIfcModel } from '../types/bim';
+import { yieldNow } from './yieldNow';
 
 /**
  * Property search that works the same for every format (IFC property sets, CAD entity data, mesh properties...).
@@ -33,7 +34,35 @@ export function parseSearchQuery(query: string): SearchTerm[] {
   return terms;
 }
 
-function matchesTerm(el: IfcElementRecord, term: SearchTerm): boolean {
+/** Does a property set satisfy the term? Sets shared by many elements (type properties) are tested once per search. */
+type SetCache = Map<IfcPropertySetInfo, boolean>;
+
+function setMatches(ps: IfcPropertySetInfo, term: SearchTerm, cache: SetCache): boolean {
+  const known = cache.get(ps);
+  if (known !== undefined) return known;
+  let hit = false;
+  const v = term.value;
+  if (term.key === null) {
+    for (const p of ps.properties) {
+      if (p.name.toLowerCase().includes(v) || String(p.value).toLowerCase().includes(v)) {
+        hit = true;
+        break;
+      }
+    }
+  } else {
+    const key = term.key;
+    for (const p of ps.properties) {
+      if ((key === '' || p.name.toLowerCase().includes(key)) && String(p.value).toLowerCase().includes(v)) {
+        hit = true;
+        break;
+      }
+    }
+  }
+  cache.set(ps, hit);
+  return hit;
+}
+
+function matchesTerm(el: IfcElementRecord, term: SearchTerm, cache: SetCache): boolean {
   if (term.key === null) {
     const v = term.value;
     if (
@@ -44,25 +73,14 @@ function matchesTerm(el: IfcElementRecord, term: SearchTerm): boolean {
     ) {
       return true;
     }
-    for (const ps of el.propertySets) {
-      for (const p of ps.properties) {
-        if (p.name.toLowerCase().includes(v) || String(p.value).toLowerCase().includes(v)) return true;
-      }
-    }
-    return false;
+  } else {
+    const key = term.key;
+    if (key === 'name' && el.name.toLowerCase().includes(term.value)) return true;
+    if ((key === 'type' || key === 'category') && el.ifcType.toLowerCase().includes(term.value)) return true;
+    if ((key === 'level' || key === 'storey') && el.storeyName.toLowerCase().includes(term.value)) return true;
+    if ((key === 'guid' || key === 'globalid' || key === 'id') && el.globalId.toLowerCase().includes(term.value)) return true;
   }
-  const key = term.key;
-  const wantsName = key === 'name';
-  if (wantsName && el.name.toLowerCase().includes(term.value)) return true;
-  if ((key === 'type' || key === 'category') && el.ifcType.toLowerCase().includes(term.value)) return true;
-  if ((key === 'level' || key === 'storey') && el.storeyName.toLowerCase().includes(term.value)) return true;
-  if ((key === 'guid' || key === 'globalid' || key === 'id') && el.globalId.toLowerCase().includes(term.value)) return true;
-  for (const ps of el.propertySets) {
-    for (const p of ps.properties) {
-      const pn = p.name.toLowerCase();
-      if ((key === '' || pn.includes(key)) && String(p.value).toLowerCase().includes(term.value)) return true;
-    }
-  }
+  for (const ps of el.propertySets) if (setMatches(ps, term, cache)) return true;
   return false;
 }
 
@@ -71,25 +89,70 @@ export interface SearchResult {
   model: LoadedIfcModel;
 }
 
-/** Returns every matching element of the (visible and hidden) models; `limit` caps the returned list, `total` counts all. */
-export function searchElements(
-  models: LoadedIfcModel[],
-  query: string,
-  limit = 300,
-): { results: SearchResult[]; total: number; ids: Set<string> } {
+export interface SearchOutcome {
+  results: SearchResult[];
+  total: number;
+  ids: Set<string>;
+}
+
+/** The search as a resumable job: it yields after every block of elements so a caller can keep the page responsive. */
+export function* searchJob(models: LoadedIfcModel[], query: string, limit = 300): Generator<void, SearchOutcome, void> {
   const terms = parseSearchQuery(query);
   const results: SearchResult[] = [];
   const ids = new Set<string>();
   let total = 0;
   if (terms.length === 0) return { results, total, ids };
+  const caches = terms.map(() => new Map<IfcPropertySetInfo, boolean>());
+  let n = 0;
   for (const model of models) {
     for (const el of model.elements.values()) {
-      if (terms.every((t) => matchesTerm(el, t))) {
+      let all = true;
+      for (let i = 0; i < terms.length; i++) {
+        if (!matchesTerm(el, terms[i], caches[i])) {
+          all = false;
+          break;
+        }
+      }
+      if (all) {
         total++;
         ids.add(el.id);
         if (results.length < limit) results.push({ element: el, model });
       }
+      if (++n % 512 === 0) yield;
     }
   }
   return { results, total, ids };
+}
+
+/** Returns every matching element of the (visible and hidden) models; `limit` caps the returned list, `total` counts all. */
+export function searchElements(models: LoadedIfcModel[], query: string, limit = 300): SearchOutcome {
+  const job = searchJob(models, query, limit);
+  for (;;) {
+    const r = job.next();
+    if (r.done) return r.value;
+  }
+}
+
+/**
+ * The same search in time slices: the page is never held for longer than `sliceMs`, however many elements there are.
+ * Resolves with null when `signal.cancelled` is set meanwhile (a newer query took over).
+ */
+export async function searchElementsAsync(
+  models: LoadedIfcModel[],
+  query: string,
+  opts: { limit?: number; signal?: { cancelled: boolean }; sliceMs?: number; pause?: () => Promise<void> } = {},
+): Promise<SearchOutcome | null> {
+  const job = searchJob(models, query, opts.limit ?? 300);
+  const pause = opts.pause ?? yieldNow;
+  const sliceMs = opts.sliceMs ?? 12;
+  let sliceStart = performance.now();
+  for (;;) {
+    const r = job.next();
+    if (r.done) return r.value;
+    if (performance.now() - sliceStart > sliceMs) {
+      await pause();
+      if (opts.signal?.cancelled) return null;
+      sliceStart = performance.now();
+    }
+  }
 }

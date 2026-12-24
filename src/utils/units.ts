@@ -10,8 +10,9 @@ export function formatDistance(meters: number, unit: UnitSystem): string {
   if (unit === 'in') return `${(meters / 0.0254).toFixed(2)} in`;
   if (unit === 'ft') {
     // feet and inches, inches to 1/16 in
-    const sign = meters < 0 ? '-' : '';
     const total16 = Math.round((Math.abs(meters) / 0.0254) * 16);
+    // a length that rounds to nothing is 0", not -0"
+    const sign = meters < 0 && total16 > 0 ? '-' : '';
     const feet = Math.floor(total16 / (16 * 12));
     const inches16 = total16 - feet * 16 * 12;
     const whole = Math.floor(inches16 / 16);

@@ -1,4 +1,5 @@
 import { expect, test, type CDPSession, type Page } from "@playwright/test";
+import { openApp } from "./camera";
 
 // A phone-sized touch screen (iPhone 13 class). Requires a production build (`npm run build`).
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -7,7 +8,7 @@ test.beforeEach(async ({ page }) => {
   page.on("pageerror", (e) => {
     throw new Error("page error: " + e.message);
   });
-  await page.goto("/");
+  await openApp(page);
 });
 
 const sessions = new WeakMap<Page, Promise<CDPSession>>();
@@ -129,7 +130,7 @@ test("phone: while the panel covers the screen nothing floats on top of it and i
 // Real touches hit whatever is on top: no header button may sit under another element.
 test("phone: header buttons are not covered by the logo or the full-screen button", async ({ page }) => {
   const bar = page.getByTestId("header-actions");
-  await expect(bar).toBeVisible();
+  await expect(bar).toBeVisible({ timeout: 40_000 }); // start-up on a busy machine
   await page.keyboard.press("Escape"); // a start-up dialog would cover the header
   await expect(page.locator("div.fixed.inset-0.z-50")).toHaveCount(0);
   const covered = await page.evaluate(() => {

@@ -21,7 +21,8 @@ export const driveEnabled = (): boolean => {
 const metaStore = {
   read(): Record<string, string> {
     try {
-      return JSON.parse(localStorage.getItem(META) ?? '{}') as Record<string, string>;
+      const v = JSON.parse(localStorage.getItem(META) ?? '{}') as unknown;
+      return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, string>) : {};
     } catch {
       return {};
     }
