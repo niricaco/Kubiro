@@ -44,6 +44,7 @@ import { parseCadFile } from './engine/cadParser';
 import { isImperial, readUnitSystem, writeUnitSystem } from './utils/units';
 import { formatAngle, formatArea } from './utils/measureMath';
 import { buildQuantityRows, CSV_FORMAT_EN, CSV_FORMAT_HU, quantityCsv } from './utils/quantityExport';
+import { clashCsvRows, csvLine } from './utils/csv';
 import { classifyPdf, pdfTitle, parsePdfFile } from './engine/pdfParser';
 import { IssuesPanel, type IssueForm } from './components/IssuesPanel';
 import { deliverFile } from './utils/exportFile';
@@ -2400,37 +2401,7 @@ export default function App() {
   };
 
   const handleExportClashesCsv = () => {
-    const header = [
-      'Index',
-      t.clashCsv.headerType,
-      t.clashCsv.headerPenetration,
-      t.clashCsv.headerStatus,
-      t.clashCsv.headerModelA,
-      t.clashCsv.headerElementA,
-      t.clashCsv.headerCategoryA,
-      t.clashCsv.headerModelB,
-      t.clashCsv.headerElementB,
-      t.clashCsv.headerCategoryB,
-      t.clashCsv.headerGroupA,
-      t.clashCsv.headerGroupB,
-      t.clashCsv.headerStorey,
-    ];
-    const rows = clashes.map((c) => [
-      c.index,
-      c.severity === 'hard' ? t.clashSeverity.hard : t.clashSeverity.clearance,
-      c.penetrationMm,
-      c.status,
-      c.modelAName,
-      c.elementAName,
-      c.elementAType,
-      c.modelBName,
-      c.elementBName,
-      c.elementBType,
-      c.groupAName ?? '',
-      c.groupBName ?? '',
-      c.storeyName,
-    ]);
-    const csv = [header, ...rows].map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const csv = clashCsvRows(clashes, t).map((r) => csvLine(r)).join('\n');
     const blob = new Blob(['\uFEFF' + csv], {
       type: 'text/csv;charset=utf-8;',
     });

@@ -34,17 +34,40 @@ const local = (n: string) => n.slice(n.indexOf(':') + 1);
 export function parseXml(src: string): XmlNode {
   const root: XmlNode = { name: '#root', attrs: {}, children: [], text: '' };
   const stack: XmlNode[] = [root];
-  const re = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[([\s\S]*?)\]\]>|<!DOCTYPE[^>]*>|<\/\s*([^\s>]+)\s*>|<([^\s/>!?]+)((?:\s+[^\s=/>]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>|([^<]+)/g;
+  // One token per step, tried only where it can start. Names and attribute values never contain "<" (XML forbids it),
+  // and an opener whose closing mark does not come later is plain text: both keep the reading time linear in the size.
+  const re = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[([\s\S]*?)\]\]>|<!DOCTYPE[^>]*>|<\/\s*([^\s><]+)\s*>|<([^\s/><!?]+)((?:\s+[^\s=/><]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/?)>|([^<]+)/y;
   const text = src.replace(/^\uFEFF/, '');
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(text))) {
+  const lastOf = new Map<string, number>();
+  const closesAfter = (mark: string, from: number) => {
+    let last = lastOf.get(mark);
+    if (last === undefined) lastOf.set(mark, (last = text.lastIndexOf(mark)));
+    return last >= from;
+  };
+  const openers: [string, string][] = [['<!--', '-->'], ['<![CDATA[', ']]>'], ['<!DOCTYPE', '>'], ['<?', '?>']];
+  let pos = 0;
+  while (pos < text.length) {
+    if (text.charCodeAt(pos) === 60) {
+      const o = openers.find(([open]) => text.startsWith(open, pos));
+      if (o && !closesAfter(o[1], pos + o[0].length)) {
+        pos++;
+        continue;
+      }
+    }
+    re.lastIndex = pos;
+    const m = re.exec(text);
+    if (!m) {
+      pos++;
+      continue;
+    }
+    pos = re.lastIndex;
     const top = stack[stack.length - 1];
     if (m[1] !== undefined) top.text += m[1];
     else if (m[2] !== undefined) {
       if (stack.length > 1) stack.pop();
     } else if (m[3] !== undefined) {
       const node: XmlNode = { name: local(m[3]), attrs: {}, children: [], text: '' };
-      const ar = /([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+      const ar = /([^\s=/><]+)\s*=\s*(?:"([^"<]*)"|'([^'<]*)')/g;
       let a: RegExpExecArray | null;
       while ((a = ar.exec(m[4] ?? ''))) node.attrs[local(a[1])] = decode(a[2] ?? a[3] ?? '');
       top.children.push(node);

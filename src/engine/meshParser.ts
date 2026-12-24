@@ -5,6 +5,8 @@ import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { ThreeMFLoader } from 'three/addons/loaders/3MFLoader.js';
 import { ColladaLoader } from 'three/addons/loaders/ColladaLoader.js';
+// the copy of the unpacker the 3MF loader uses: the size check reads the zip exactly as the loader will
+import { unzipSync as unzip3mf } from 'three/addons/libs/fflate.module.js';
 import {
   ElementMesh,
   IfcElementRecord,
@@ -18,6 +20,11 @@ import { Language } from '../i18n/LanguageContext';
 import { en } from '../i18n/en';
 import { hu } from '../i18n/hu';
 import { buildBatchesForPlacements, PendingPlacement } from './ifcParser';
+import { selfContainedLoading } from './selfContained';
+import { zipUnpacksWithin, type ZipLister } from '../utils/zipLimit';
+
+/** The most a 3MF file (a zip) may unpack to: far above any real model, below what stops the app. */
+export const MAX_3MF_UNPACKED_BYTES = 512 * 1024 * 1024;
 
 
 // Average colour (linear) of a texture, cached per texture. Null if unreadable.
@@ -207,6 +214,9 @@ export async function parseMeshFile(
     buffer.byteOffset + buffer.byteLength
   ) as ArrayBuffer;
 
+  // only what is inside the file is loaded: textures or buffers the file names elsewhere are refused and reported
+  const { manager, refused } = selfContainedLoading();
+
   if (options?.object) {
     // already converted (STEP / IGES / BREP)
     loadedObject = options.object;
@@ -237,21 +247,23 @@ export async function parseMeshFile(
     }
 
     try {
-      const loader = new GLTFLoader();
+      const loader = new GLTFLoader(manager);
       const gltf = await loader.parseAsync(arrayBuffer, '');
       loadedObject = gltf.scene;
     } catch (err) {
       if (ext === 'gltf') {
         throw new Error(t.error.gltfExternal);
       }
+      // geometry kept in a separate file: the model cannot be shown from this file alone
+      if (refused.length > 0) throw new Error(t.error.meshExternalData.replace('{file}', fileName));
       throw err;
     }
   } else if (ext === 'obj') {
     const text = new TextDecoder().decode(buffer);
-    const loader = new OBJLoader();
+    const loader = new OBJLoader(manager);
     loadedObject = loader.parse(text);
   } else if (ext === 'stl') {
-    const loader = new STLLoader();
+    const loader = new STLLoader(manager);
     const geom = loader.parse(arrayBuffer);
     const mat = new THREE.MeshStandardMaterial({
       color: 0x94a3b8,
@@ -262,15 +274,18 @@ export async function parseMeshFile(
     const mesh = new THREE.Mesh(geom, mat);
     loadedObject = mesh;
   } else if (ext === 'fbx') {
-    const loader = new FBXLoader();
+    const loader = new FBXLoader(manager);
     loadedObject = loader.parse(arrayBuffer, '');
   } else if (ext === '3mf') {
-    const loader = new ThreeMFLoader();
+    if (!zipUnpacksWithin(buffer, MAX_3MF_UNPACKED_BYTES, unzip3mf as ZipLister)) {
+      throw new Error(t.error.archiveTooLarge.replace('{file}', fileName).replace('{mb}', String(MAX_3MF_UNPACKED_BYTES / (1024 * 1024))));
+    }
+    const loader = new ThreeMFLoader(manager);
     const threeMime = loader.parse(arrayBuffer);
     loadedObject = threeMime;
   } else if (ext === 'ply') {
     const { PLYLoader } = await import('three/addons/loaders/PLYLoader.js');
-    const geom = new PLYLoader().parse(arrayBuffer);
+    const geom = new PLYLoader(manager).parse(arrayBuffer);
     if (!geom.getAttribute('normal') && geom.index) geom.computeVertexNormals();
     const hasColors = !!geom.getAttribute('color');
     loadedObject = new THREE.Mesh(
@@ -285,11 +300,11 @@ export async function parseMeshFile(
     );
   } else if (ext === '3ds') {
     const { TDSLoader } = await import('three/addons/loaders/TDSLoader.js');
-    loadedObject = new TDSLoader().parse(arrayBuffer, '');
+    loadedObject = new TDSLoader(manager).parse(arrayBuffer, '');
   } else if (ext === 'wrl' || ext === 'vrml') {
     const { VRMLLoader } = await import('three/addons/loaders/VRMLLoader.js');
     const text = new TextDecoder().decode(buffer);
-    loadedObject = new VRMLLoader().parse(text, '');
+    loadedObject = new VRMLLoader(manager).parse(text, '');
     // a VRML Background node becomes a huge sky/ground sphere around the scene: not part of the model
     const sky: THREE.Object3D[] = [];
     loadedObject.traverse((o) => {
@@ -299,7 +314,7 @@ export async function parseMeshFile(
     for (const o of sky) o.removeFromParent();
   } else if (ext === 'svg') {
     const { SVGLoader } = await import('three/addons/loaders/SVGLoader.js');
-    const data = new SVGLoader().parse(new TextDecoder().decode(buffer));
+    const data = new SVGLoader(manager).parse(new TextDecoder().decode(buffer));
     const group2d = new THREE.Group();
     // paint order: later paths sit a hair above earlier ones, so overlapping shapes don't z-fight
     const painted: THREE.Mesh[] = [];
@@ -338,7 +353,7 @@ export async function parseMeshFile(
     loadedObject = group2d;
   } else if (ext === 'dae') {
     const text = new TextDecoder().decode(buffer);
-    const loader = new ColladaLoader();
+    const loader = new ColladaLoader(manager);
     const collada = loader.parse(text, '');
     if (collada && collada.scene) {
       loadedObject = collada.scene;
@@ -630,6 +645,8 @@ export async function parseMeshFile(
     ...(sourceExt === 'glb' || sourceExt === 'gltf' ? { lengthUnit: 1 } : {}), // the glTF specification says metres
   };
 
-  const notice = invalidTriangles > 0 ? t.error.meshInvalid.replace('{file}', fileName).replace('{n}', invalidTriangles.toLocaleString(lang === 'hu' ? 'hu-HU' : 'en-US')) : undefined;
-  return { model, modelOffset: appliedOffset, notice };
+  const notices: string[] = [];
+  if (invalidTriangles > 0) notices.push(t.error.meshInvalid.replace('{file}', fileName).replace('{n}', invalidTriangles.toLocaleString(lang === 'hu' ? 'hu-HU' : 'en-US')));
+  if (refused.length > 0) notices.push(t.error.meshExternalSkipped.replace('{file}', fileName).replace('{n}', String(new Set(refused).size)));
+  return { model, modelOffset: appliedOffset, notice: notices.length ? notices.join(' ') : undefined };
 }

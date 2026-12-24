@@ -5,6 +5,7 @@ import type { ClashRecord, IfcElementRecord, LoadedIfcModel } from '../types/bim
 import { runClashDetectionAsync, MAX_CLASH_RESULTS } from '../engine/clashDetection';
 import { groupsPerModel, parseGroupConfig, type ClashGroupConfig } from '../utils/clashGroups';
 import { buildQuantityRows, quantityCsv, CSV_FORMAT_EN, CSV_FORMAT_HU, type QuantityRow } from '../utils/quantityExport';
+import { clashCsvRows, csvLine } from '../utils/csv';
 import { searchElements } from '../utils/elementSearch';
 import { getIfcCategoryLabel } from '../utils/ifcCategories';
 import { buildBcfZip, toBcf, type BcfComponent, type BcfTopic, type V3 } from '../engine/bcf';
@@ -216,7 +217,14 @@ export interface ClashOptions {
 
 export async function runClash(models: LoadedIfcModel[], opts: ClashOptions = {}) {
   let groups: ClashGroupConfig;
-  if (typeof opts.rules === 'string') groups = parseGroupConfig(opts.rules);
+  if (typeof opts.rules === 'string') {
+    try {
+      groups = parseGroupConfig(opts.rules);
+    } catch {
+      // the parser's own message quotes the text it could not read: say only what is wrong
+      throw new Error('The rules file is not a clash rules file exported from Kubiro (it is not valid JSON).');
+    }
+  }
   else if (opts.rules) groups = opts.rules;
   else groups = models.length > 1 && !opts.withinModel ? groupsPerModel(models.map((m) => m.fileName)) : { groups: [], disabledPairs: [] };
   if (opts.withinModel || models.length === 1) groups = { ...groups, checkWithinModel: true };
@@ -253,19 +261,7 @@ export function clashJson(models: LoadedIfcModel[], c: ClashRecord) {
 /** Same columns as the app's clash CSV export. */
 export function clashCsv(clashes: ClashRecord[], lang: Language = 'en'): string {
   const t = lang === 'hu' ? hu : en;
-  const header = [
-    'Index', t.clashCsv.headerType, t.clashCsv.headerPenetration, t.clashCsv.headerStatus,
-    t.clashCsv.headerModelA, t.clashCsv.headerElementA, t.clashCsv.headerCategoryA,
-    t.clashCsv.headerModelB, t.clashCsv.headerElementB, t.clashCsv.headerCategoryB,
-    t.clashCsv.headerGroupA, t.clashCsv.headerGroupB, t.clashCsv.headerStorey,
-  ];
-  const safe = (v: string) => (/^[=@\t\r]/.test(v) || /^[+-].*[(!|=]/.test(v) ? `'${v}` : v);
-  const rows = clashes.map((c) => [
-    c.index, c.severity === 'hard' ? t.clashSeverity.hard : t.clashSeverity.clearance, round(c.penetrationMm, 1), c.status,
-    c.modelAName, c.elementAName, c.elementAType, c.modelBName, c.elementBName, c.elementBType,
-    c.groupAName ?? '', c.groupBName ?? '', c.storeyName,
-  ]);
-  return '\ufeff' + [header, ...rows].map((r) => r.map((v) => `"${safe(String(v)).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+  return '\ufeff' + clashCsvRows(clashes, t, (mm) => round(mm, 1)).map((r) => csvLine(r)).join('\r\n');
 }
 
 function componentOf(model: LoadedIfcModel | undefined, expressID: number): BcfComponent {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { csvSafeText } from './csv';
 import type { ElementMesh, IfcElementRecord, LoadedIfcModel } from '../types/bim';
 
 export interface QuantityRow {
@@ -118,11 +119,7 @@ export interface CsvFormat {
 export const CSV_FORMAT_EN: CsvFormat = { sep: ',', decimal: '.' };
 export const CSV_FORMAT_HU: CsvFormat = { sep: ';', decimal: ',' };
 
-/** Text from model files must not run as a spreadsheet formula when the CSV is opened (CSV injection). */
-// A leading + or - is only risky together with a call or link ("-1" or "+2.50 Level" stay as they are).
-function safeText(v: string): string {
-  return /^[=@\t\r]/.test(v) || /^[+-].*[(!|=]/.test(v) ? `'${v}` : v;
-}
+const safeText = csvSafeText;
 
 export function quantityCsv(rows: QuantityRow[], headers: string[], format: CsvFormat = CSV_FORMAT_EN): string {
   const num = (v: number | null) => {

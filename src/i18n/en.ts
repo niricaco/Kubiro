@@ -521,6 +521,7 @@ export const en = {
       unreadable: 'the shortcut has no readable target',
       missing: 'the target does not exist (moved, deleted or on a drive that is not connected)',
       unsupported: 'Kubiro cannot open that kind of file',
+      network: 'the target is on another computer on the network; Kubiro does not follow shortcuts there on its own. Choose the file yourself below.',
     },
   },
   error: {
@@ -548,6 +549,9 @@ export const en = {
     pointCloudUnits: '"{file}" is in {unit}; converted to metres.',
     pointCloudInvalid: '"{file}": {n} points with invalid coordinates were left out.',
     meshInvalid: '"{file}": {n} triangles with invalid coordinates were left out.',
+    meshExternalSkipped: '"{file}": {n} texture(s) or other resource(s) stored outside the file were not loaded. Kubiro only reads what is inside the file; those surfaces are shown in a plain colour.',
+    meshExternalData: '"{file}" keeps part of its geometry in a separate file, so it cannot be shown on its own. Please open a self-contained file (for example .glb with everything embedded).',
+    archiveTooLarge: '"{file}" would unpack to more than {mb} MB, so Kubiro did not open it.',
     pointCloudThinned: 'Showing {shown} of {total} points of "{file}" (thinned out evenly to keep the viewer fast).',
     proprietaryFormat: 'This proprietary format can\'t be opened locally. Please export IFC (or FBX) from the authoring tool.',
     gltfExternal: 'This .gltf file references external files (.bin or textures) that cannot be resolved in standalone mode. Please open a self-contained .glb file instead.',

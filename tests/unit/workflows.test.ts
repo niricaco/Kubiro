@@ -26,4 +26,30 @@ describe('GitHub workflows', () => {
     const writers = jobs.filter((j) => /contents:\s*write/.test(j)).map((j) => j.slice(0, j.indexOf(':')));
     expect(writers).toEqual(['release']);
   });
+
+  it('a job that may write (repository contents, Pages, identity token) installs no packages and runs no package scripts', () => {
+    const offenders: string[] = [];
+    for (const f of files) {
+      const text = read(f);
+      const [top, body = ''] = text.split(/^jobs:/m);
+      const writes = (t: string) => /^\s+[\w-]+:\s*write\s*$/m.test(t);
+      // a workflow-level write permission reaches every job
+      for (const job of body.split(/^ {2}(?=[\w-]+:\n)/m).slice(1)) {
+        const name = job.slice(0, job.indexOf(':'));
+        if ((writes(top) || writes(job)) && /\b(npm|npx|pnpm|yarn)\s/.test(job.replace(/^\s*#.*$/gm, ''))) offenders.push(`${f}: ${name}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it('the release still gets the command line tools: a read-only job builds the zip and the release waits for it', () => {
+    const text = read('build-desktop.yml');
+    const jobs = Object.fromEntries(text.split(/^jobs:/m)[1].split(/^ {2}(?=[\w-]+:\n)/m).slice(1).map((j) => [j.slice(0, j.indexOf(':')), j]));
+    expect(jobs.cli).toMatch(/npm run build:cli/);
+    expect(jobs.cli).toMatch(/path: release\/kubiro-cli-\*\.zip/);
+    expect(jobs.cli).not.toMatch(/contents:\s*write/);
+    expect(jobs.release).toMatch(/needs: \[test, build, cli\]/);
+    expect(jobs.release).toMatch(/merge-multiple: true/);
+    expect(jobs.release).toMatch(/artifacts\/kubiro-cli-\*\.zip/);
+  });
 });
