@@ -49,6 +49,8 @@ export interface HostDeps {
   models: () => LoadedIfcModel[];
   /** The clash results of the last run, and whether that run stopped at the result limit. */
   clashes?: () => { list: ClashRecord[]; truncated: boolean };
+  /** A picture of one clash (the app moves the camera for it and puts everything back). */
+  clashSnapshot?: (id: string, opts?: { width?: number; height?: number }) => Promise<Blob | null>;
   language: () => string;
   /** Applies a module's view request (projection, top view, cut-above plane); filled by the app. */
   setView?: (view: WorkspaceView) => void;
@@ -272,6 +274,31 @@ export class ExtensionManager {
       name: 'kubiro.clashes',
       description: "Results of the viewer's last clash run: { clashes: [...], truncated } (elements as modelId:id, viewer metres).",
       run: () => ({ clashes: core.clash?.results() ?? [], truncated: core.clash?.truncated() ?? false }),
+    });
+    add({
+      name: 'kubiro.clashSnapshot',
+      description: 'A PNG picture of one clash (see kubiro.clashes for ids), as a data URL: { id, width?, height? } -> { id, width, height, dataUrl }, or null.',
+      params: {
+        type: 'object',
+        properties: { id: { type: 'string' }, width: { type: 'number' }, height: { type: 'number' } },
+        required: ['id'],
+      },
+      run: async (a) => {
+        if (!core.clash?.snapshot) throw new Error('Clash pictures are not available');
+        const blob = await core.clash.snapshot(String(a.id), {
+          ...(typeof a.width === 'number' ? { width: a.width } : {}),
+          ...(typeof a.height === 'number' ? { height: a.height } : {}),
+        });
+        if (!blob) return null;
+        const bmp = await createImageBitmap(blob);
+        const dataUrl = await new Promise<string>((res, rej) => {
+          const r = new FileReader();
+          r.onload = () => res(String(r.result));
+          r.onerror = () => rej(r.error);
+          r.readAsDataURL(blob);
+        });
+        return { id: String(a.id), width: bmp.width, height: bmp.height, dataUrl };
+      },
     });
     add({
       name: 'kubiro.setCamera',
@@ -598,6 +625,15 @@ export class ExtensionManager {
             clash: {
               results: () => d.clashes!().list.map(clashInfo),
               truncated: () => d.clashes!().truncated,
+              ...(d.clashSnapshot
+                ? {
+                    snapshot: async (id: string, opts?: { width?: number; height?: number }) => {
+                      const ok = (n: unknown) => n === undefined || (typeof n === 'number' && Number.isFinite(n) && n >= 1);
+                      if (typeof id !== 'string' || (opts !== undefined && (!opts || typeof opts !== 'object' || !ok(opts.width) || !ok(opts.height)))) return null;
+                      return d.clashSnapshot!(id, opts);
+                    },
+                  }
+                : {}),
               onChange: (cb: () => void) => {
                 this.clashListeners.add(cb);
                 return track(() => this.clashListeners.delete(cb));

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.93.0] - 2026-12-24
+
+### Added
+- Module API, one optional addition (API version stays 1): `host.clash.snapshot(id, { width?, height? })` gives a PNG picture of one clash as the viewer shows it, with the two elements highlighted, the camera on the overlap and everything in front of it cut away so walls do not hide it. The user's camera and active clash are put back right after each picture (the picture is drawn before the page paints, so the view does not jump), pictures are taken one at a time with a moment for the page to draw between them, and a viewer without it simply has no `snapshot`. The script command `kubiro.clashSnapshot` returns the same picture as a data URL. Sections and hidden elements stay as the user has them.
+
 ## [1.91.0] - 2026-12-23
 
 ### Changed

@@ -113,6 +113,8 @@ interface BimViewportProps {
   onToggleMeasure?: () => void;
   /** Filled by the viewport: a small JPEG snapshot of the current view (issues). */
   snapshotGetterRef?: React.MutableRefObject<(() => string | null) | null>;
+  /** Filled by the viewport: one picture from a given camera (clash pictures for modules); null when it cannot be drawn. */
+  clashShotRef?: React.MutableRefObject<((shot: ClashShotView) => HTMLCanvasElement | null) | null>;
   /** Filled by the viewport: the current view as a full-resolution PNG data URL (export). */
   pngGetterRef?: React.MutableRefObject<(() => string | null) | null>;
   /** Filled by the viewport: projection, picking and frame hooks for the markup layer. */
@@ -224,6 +226,16 @@ const _tmpColor = new THREE.Color();
 const _hsl = { h: 0, s: 0, l: 0 };
 
 export { formatDistance };
+
+/** Where and how big a picture of a clash is taken: the camera looks at `center` from far enough to fit `radius`. */
+export interface ClashShotView {
+  center: [number, number, number];
+  radius: number;
+  width?: number;
+  height?: number;
+  /** Everything closer to the camera than this many metres in front of `center` is cut away, so walls do not hide the subject. */
+  cut?: number;
+}
 
 /** Smallest radius (m) a view is framed for: a part of 3 cm fills the screen. Smaller things are not framed tighter. */
 const MIN_FIT_RADIUS = 0.03;
@@ -378,6 +390,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   cameraStateGetterRef,
   snapshotGetterRef,
   pngGetterRef,
+  clashShotRef,
   annotationApiRef,
   extensionViewportRef,
   splitApiRef,
@@ -541,6 +554,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     thicknessCache: WeakMap<ElementGeometry, number>;
     requestRender: () => void;
     renderNow: () => void;
+    /** One picture from a given camera; the user's own camera is put back before anything is drawn on screen. */
+    captureFrom: (shot: ClashShotView) => HTMLCanvasElement | null;
     applyCameraCommand: (cmd: Omit<CameraCommand, 'seq'>) => void;
     syncSceneScale: () => void;
   } | null>(null);
@@ -1688,6 +1703,65 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       thicknessCache: new WeakMap(),
       requestRender,
       renderNow: renderFrame,
+      captureFrom: (shot) => {
+        const w = renderer.domElement.width;
+        const h = renderer.domElement.height;
+        if (!w || !h || !renderer.domElement.clientWidth) return null;
+        const saved = {
+          pos: camera.position.clone(),
+          quat: camera.quaternion.clone(),
+          up: camera.up.clone(),
+          fov: camera.fov,
+          near: camera.near,
+          far: camera.far,
+          zoom: camera.zoom,
+        };
+        const wasOrtho = stateRef.current.orthoMode;
+        stateRef.current.orthoMode = false; // the parallel-projection upkeep would move this camera back
+        try {
+          // looking at a part from close by: the field of view of a normal perspective camera, whatever the user has now
+          camera.fov = PERSP_FOV;
+          camera.zoom = 1;
+          const r = Math.max(shot.radius, 1e-3);
+          const dist = (r / Math.sin(THREE.MathUtils.degToRad(PERSP_FOV) / 2)) * 1.15 * Math.max(1, 1 / Math.max(camera.aspect, 0.5));
+          const center = new THREE.Vector3(...shot.center);
+          const dir = new THREE.Vector3(0.68, 0.52, 0.68).normalize();
+          camera.position.copy(center).addScaledVector(dir, dist);
+          camera.lookAt(center);
+          camera.near = Math.max(1e-3, Math.min(saved.near, dist * 0.02));
+          camera.far = Math.max(saved.far, dist + sceneRadius * 3);
+          camera.updateProjectionMatrix();
+          camera.updateMatrixWorld(true);
+          if (shot.cut !== undefined) renderer.clippingPlanes = [new THREE.Plane(dir.clone().negate(), dir.dot(center) + shot.cut)];
+          renderFrameCore();
+          const out = document.createElement('canvas');
+          const aspect = shot.width && shot.height ? shot.width / shot.height : w / h;
+          out.width = Math.max(1, Math.min(4096, Math.round(shot.width ?? Math.min(w, 1280))));
+          out.height = Math.max(1, Math.min(4096, Math.round(shot.height ?? out.width / aspect)));
+          // fill the picture: crop the viewport's picture to the asked shape instead of stretching it
+          const srcAspect = w / h;
+          const outAspect = out.width / out.height;
+          const sw = outAspect > srcAspect ? w : Math.round(h * outAspect);
+          const sh = outAspect > srcAspect ? Math.round(w / outAspect) : h;
+          const g = out.getContext('2d');
+          if (!g) return null;
+          g.drawImage(renderer.domElement, Math.round((w - sw) / 2), Math.round((h - sh) / 2), sw, sh, 0, 0, out.width, out.height);
+          return out;
+        } finally {
+          stateRef.current.orthoMode = wasOrtho;
+          renderer.clippingPlanes = [];
+          camera.position.copy(saved.pos);
+          camera.quaternion.copy(saved.quat);
+          camera.up.copy(saved.up);
+          camera.fov = saved.fov;
+          camera.near = saved.near;
+          camera.far = saved.far;
+          camera.zoom = saved.zoom;
+          camera.updateProjectionMatrix();
+          camera.updateMatrixWorld(true);
+          renderFrameCore(); // the buffer shows the user's view again before the page paints
+        }
+      },
       applyCameraCommand,
       syncSceneScale,
     };
@@ -4229,6 +4303,14 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       cameraStateGetterRef.current = null;
     };
   }, [cameraStateGetterRef]);
+
+  useEffect(() => {
+    if (!clashShotRef) return;
+    clashShotRef.current = (shot) => sceneRefs.current?.captureFrom(shot) ?? null;
+    return () => {
+      clashShotRef.current = null;
+    };
+  }, [clashShotRef]);
 
   useEffect(() => {
     if (!pngGetterRef) return;

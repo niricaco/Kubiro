@@ -31,7 +31,7 @@ What the host offers (see `api.ts` for the exact types):
 |---|---|
 | `viewport` | `pick` (point, face normal, element, with snapping), `project`, `ray`, `addObject`, `requestRender`, `canvas`, `setPointerInterceptor` / `release`, `onFrame`, `camera`, `focus`, `setCamera` (camera at a position looking at a target) |
 | `models` | `list`, `element(id)` (type, name, level, box, properties, and `guid`: the element's own id in its file, stable for the same file; across edits only for IFC and drawings), `elements`, `geometry(id)` (the element's triangles in viewer space, a copy), `onChange`; `list` entries carry `lengthUnit` (metres per unit of the file) when the format states one |
-| `clash` | `results()` (the viewer's last clash run, elements as `modelId:id`), `truncated()`, `onChange` |
+| `clash` | `results()` (the viewer's last clash run, elements as `modelId:id`), `truncated()`, `onChange`, `snapshot(id, { width?, height? })` (a PNG of one clash: both elements highlighted, camera on the overlap, walls in front cut away; optional, check it exists) |
 | `ui` | `addPanel`, `addKeyHandler` (runs before Kubiro's own shortcuts), `notify`, `saveFile` |
 | `storage` | `get` / `set` / `del`, private to the module, kept in the browser |
 | `commands` | `register`, `run`, `list` |
