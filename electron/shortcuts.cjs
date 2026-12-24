@@ -17,6 +17,39 @@ function supported(p) {
   return DROP_EXTENSIONS.includes(path.extname(p).slice(1).toLowerCase());
 }
 
+/** \\server\share of a network path (lower case), '' for a path on this computer. */
+function networkRoot(p) {
+  const s = String(p).replace(/\//g, '\\');
+  if (!s.startsWith('\\\\')) return '';
+  // \\?\C:\x is a local drive; \\?\UNC\server\share is a network path; other device paths have no share
+  const m = /^\\\\[?.]\\(.*)$/.exec(s);
+  if (m) {
+    const unc = /^UNC\\([^\\]+)(?:\\([^\\]*))?/i.exec(m[1]);
+    return unc ? `\\\\${unc[1]}\\${unc[2] || ''}`.toLowerCase() : '';
+  }
+  const parts = s.slice(2).split('\\');
+  return `\\\\${parts[0]}\\${parts[1] || ''}`.toLowerCase();
+}
+
+/** True for a device path (\\.\…, \\?\… that is not a plain drive or network path): never a model file. */
+function isDevicePath(p) {
+  const s = String(p).replace(/\//g, '\\');
+  const m = /^\\\\[?.]\\(.*)$/.exec(s);
+  if (!m) return false;
+  if (s[2] === '?' && (/^[a-zA-Z]:\\/.test(m[1]) || /^UNC\\/i.test(m[1]))) return false;
+  return true;
+}
+
+/**
+ * A shortcut may only lead to this computer, or to the network share the shortcut itself is on (the user opened that
+ * share already). Any other network target, and any device path, is left to the user to open by hand.
+ */
+function isForeignTarget(shortcut, target) {
+  if (isDevicePath(target)) return true;
+  const root = networkRoot(target);
+  return root !== '' && root !== networkRoot(shortcut);
+}
+
 const defaultFs = {
   stat: (p) => fs.promises.stat(p),
   readdir: (p) => fs.promises.readdir(p, { withFileTypes: true }),
@@ -42,7 +75,8 @@ async function walk(dir, out, depth, fsx) {
 /**
  * Resolves shortcut files to the model files they point to. readTarget(shortcutPath) gives the recorded target
  * (absolute, or relative to the shortcut's folder) or null. A shortcut to a folder opens the supported files in it.
- * Returns { files: [paths], unresolved: [{ shortcut, target, reason: 'unreadable'|'missing'|'unsupported' }] }.
+ * Returns { files: [paths], unresolved: [{ shortcut, target, reason: 'unreadable'|'missing'|'unsupported'|'network' }] }.
+ * A target on another computer (\\server\share\…) or a device path is never touched: it is reported as 'network'.
  */
 async function resolveShortcutPaths(paths, readTarget, fsx = defaultFs) {
   const files = [];
@@ -60,7 +94,11 @@ async function resolveShortcutPaths(paths, readTarget, fsx = defaultFs) {
       unresolved.push({ shortcut: sc, target: null, reason: 'unreadable' });
       continue;
     }
-    const abs = path.isAbsolute(target) || /^[a-zA-Z]:[\\/]|^\\\\/.test(target) ? target : path.resolve(path.dirname(sc), target);
+    const abs = path.isAbsolute(target) || /^[a-zA-Z]:[\\/]|^\\\\|^\/\//.test(target) ? target : path.resolve(path.dirname(sc), target);
+    if (isForeignTarget(sc, abs)) {
+      unresolved.push({ shortcut: sc, target: abs, reason: 'network' });
+      continue;
+    }
     let st;
     try {
       st = await fsx.stat(abs);
@@ -118,4 +156,4 @@ async function resolveDropPaths(paths, readTarget, fsx = defaultFs) {
   return resolveShortcutPaths(shortcuts, readTarget, fsx);
 }
 
-module.exports = { isShortcutPath, resolveShortcutPaths, resolveDropPaths, DROP_EXTENSIONS };
+module.exports = { isForeignTarget, isShortcutPath, resolveShortcutPaths, resolveDropPaths, DROP_EXTENSIONS };

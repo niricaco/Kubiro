@@ -11,7 +11,7 @@ export interface ShortcutEntry {
   /** Where it points, when known. */
   target: string | null;
   /** Desktop app: why it could not be opened. */
-  reason?: 'unreadable' | 'missing' | 'unsupported';
+  reason?: 'unreadable' | 'missing' | 'unsupported' | 'network';
 }
 
 interface Props {

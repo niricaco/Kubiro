@@ -6,6 +6,7 @@ const { filesFromArgv, OPEN_EXTENSIONS } = require('./openFiles.cjs');
 const { loadState, saveState } = require('./windowState.cjs');
 const { isAppUrl } = require('./navigation.cjs');
 const { resolveDropPaths } = require('./shortcuts.cjs');
+const { setupPermissions } = require('./permissions.cjs');
 const { parseLnk, parseUrlShortcut } = require('../src/utils/shortcuts.ts');
 
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
@@ -114,6 +115,9 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
     },
   });
+
+  // the page gets only the permissions the app uses (see permissions.cjs); everything else is refused
+  setupPermissions(win.webContents.session, { isDev, indexPath: path.join(ROOT, 'dist', 'index.html') });
 
   // the window only ever shows the app itself: a link that would replace it opens in the system browser instead
   win.webContents.on('will-navigate', (event, url) => {

@@ -140,18 +140,47 @@ jobs:
             release/latest*.yml
           if-no-files-found: error
 
+  # Command line tools + MCP server (docs/CLI.md): one platform-independent zip, runs on Node 22+.
+  # Built here, in a job that can only read the repository: the job that publishes installs no packages.
+  cli:
+    name: Build the command line tools
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Build and zip
+        shell: bash
+        run: |
+          npm run build:cli
+          v=$(node -p "require('./package.json').version")
+          cp -r LICENSE NOTICE LICENSES build/cli/
+          cp docs/CLI.md build/cli/README.md
+          mkdir -p release
+          (cd build && mv cli "kubiro-cli-$v" && zip -qr "../release/kubiro-cli-$v.zip" "kubiro-cli-$v")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: command-line-tools
+          path: release/kubiro-cli-*.zip
+          if-no-files-found: error
+
   release:
     name: Publish GitHub Release
-    needs: [test, build]
+    needs: [test, build, cli]
     if: github.ref_type == 'tag' || github.event_name == 'push' || inputs.publish
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      # no packages are installed and no project script with dependencies runs in this job: it holds the write token
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-      - name: Download all platform installers
+      - name: Download all platform installers and the command line tools
         uses: actions/download-artifact@v4
         with:
           path: artifacts
@@ -161,17 +190,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-
-      # Command line tools + MCP server (docs/CLI.md): one platform-independent zip, runs on Node 22+
-      - name: Build the command line tools
-        shell: bash
-        run: |
-          npm ci
-          npm run build:cli
-          v=$(node -p "require('./package.json').version")
-          cp -r LICENSE NOTICE LICENSES build/cli/
-          cp docs/CLI.md build/cli/README.md
-          (cd build && mv cli "kubiro-cli-$v" && zip -qr "../artifacts/kubiro-cli-$v.zip" "kubiro-cli-$v")
 
       - name: Release tag and notes
         id: tag

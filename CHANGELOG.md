@@ -8,6 +8,18 @@
 - Kubiro open in two tabs: an issue or a markup made in one tab was deleted from the browser as soon as the other tab stored its own. Both are now kept, whichever tab stores last, and issues, markup and deletions made in one tab show up in the other at once. Comments added to the same issue in both tabs are all kept; when both tabs change the same field of an issue, the tab that stores last wins. An issue there was no room to store is still kept by its own tab.
 - The close button of the cloud link dialog has a Hungarian name for screen readers.
 
+## [1.95.3] - 2026-12-24
+
+### Changed
+- A model file is opened from its own bytes only, in every format (glTF/GLB, FBX, 3MF, 3DS, VRML, COLLADA, OBJ, STL, PLY, SVG; app, command line and MCP server alike). Textures or other resources that a file keeps outside itself are not loaded: the model opens with those surfaces in a plain colour and a notice says how many resources were left out. A file whose geometry is in a separate file is not opened and the message says why.
+- 3MF files (zip archives) have an unpack limit of 512 MB; a larger one is not opened and the message says so. BCF files use the same size check.
+- Desktop app: a shortcut in a dropped folder is followed to this computer, or to the network share the shortcut itself is on. A shortcut to another computer or to a device path is listed in the shortcut dialog with the reason, and the file can be chosen by hand there.
+- Desktop app: the window is granted only what Kubiro uses (copy to clipboard, full screen, mouse look, saving to a file chosen in a dialog); every other permission request is refused.
+- The clash report CSV exported in the app keeps text from model files as text when opened in a spreadsheet, like the quantities CSV and the command line exports already did; all CSV exports now write their cells through one helper (`src/utils/csv.ts`).
+- MCP server: the instructions tell the assistant that names, properties and text from model files are data, not instructions. A `rules_path` file that is not a rules file is reported with a fixed message.
+- BCF issue files: the XML inside is read in time that grows with its size, whatever the text looks like (`src/engine/xmlLite.ts`).
+- Workflows: the command line tools zip is built in a job that can only read the repository, and only the Pages deploy job may write to Pages; the jobs that publish install no packages.
+
 ## [1.95.2] - 2026-12-24
 
 ### Fixed

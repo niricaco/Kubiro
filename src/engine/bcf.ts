@@ -1,4 +1,5 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { zipUnpackedBound } from '../utils/zipLimit';
 import type { SectionAxis } from '../types/bim';
 import { child, childrenOf, escapeXml, parseXml, textOf, type XmlNode } from './xmlLite';
 
@@ -296,9 +297,7 @@ const MAX_UNPACKED_BYTES = 256 * 1024 * 1024;
 
 /** Unpacks a zip, or throws before unpacking when its contents would be larger than the limit. */
 function unzipLimited(data: Uint8Array): Record<string, Uint8Array> {
-  let total = 0;
-  unzipSync(data, { filter: (f) => ((total += f.originalSize), false) });
-  if (total > MAX_UNPACKED_BYTES) throw new Error('This BCF file is too large to open.');
+  if (zipUnpackedBound(data) > MAX_UNPACKED_BYTES) throw new Error('This BCF file is too large to open.');
   return unzipSync(data);
 }
 
