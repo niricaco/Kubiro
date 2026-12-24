@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [1.91.0] - 2026-12-24
+
+### Changed
+- IFC files of 2 MB and more are read by the engine in a web worker, next to the page instead of inside it, while the page reads names and property sets from the file text at the same time. One file of 100,000 elements (117 MB) opens in 15.7 s instead of 19.6 s, the page is held for 5.9 s in all instead of 8.5 s, and the single call that opened the file (1.5 s without a break) no longer runs in the page. The worker is closed after each file, which gives the engine's memory back. Smaller files, the command line tools and browsers without workers read in the calling thread as before; the model is the same either way.
+
+### Fixed
+- A start-up load that the user's own files had replaced could put its loading screen back over the work when its current file finished late. Its reports are now ignored from the moment it is replaced.
+
 ## [1.90.0] - 2026-12-23
 
 Huge models (measured on two generated IFC files of 100,000 elements each, 235 MB together; every format benefits from the parts that are not about reading IFC).
