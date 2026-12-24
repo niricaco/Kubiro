@@ -11,6 +11,11 @@
 ### Fixed
 - A beam or pipe straight through a flat part thinner than 5 mm (a steel plate, a pane) was taken for two faces that only touch and was not reported. It is now a hard clash. Parts that lie against each other, touch only along their edges (a stiffener in a beam) or sit in a groove are still left out.
 
+## [1.94.1] - 2026-12-24
+
+### Fixed
+- A clash picture for modules no longer makes the viewer compile its shaders again: what is in front of the overlap is cut away with the camera's near plane instead of a clipping plane. The page was held for about 1.7 s by the pictures of a short list; this is what let the 1.93.0 desktop release fail its own test.
+
 ## [1.94.0] - 2026-12-24
 
 ### Changed
