@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.95.1] - 2026-12-24
+
+### Fixed
+- Clash detection: a part that only touches another element around its edges is no longer reported as a hard clash. A stiffener between the flanges and the web of a beam, or a wall standing in the corner of a slab with an upstand, used to be reported with its whole thickness as the depth, for example 200 mm for a 20 cm wall.
+- Clash detection finds two kinds of clash it missed: a piece of an element that lies wholly inside another element while the rest of it stands outside (the plate of a railing post in a slab), and a part that ends less than a millimetre short of the far face of the element it goes into.
+
 ## [1.95.0] - 2026-12-24
 
 ### Changed
