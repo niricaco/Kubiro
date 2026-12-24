@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## [1.94.1] - 2026-12-24
+## [1.95.1] - 2026-12-24
 
 ### Changed
 - A model file is opened from its own bytes only, in every format (glTF/GLB, FBX, 3MF, 3DS, VRML, COLLADA, OBJ, STL, PLY, SVG; app, command line and MCP server alike). Textures or other resources that a file keeps outside itself are not loaded: the model opens with those surfaces in a plain colour and a notice says how many resources were left out. A file whose geometry is in a separate file is not opened and the message says why.
@@ -13,6 +13,20 @@
 - MCP server: the instructions tell the assistant that names, properties and text from model files are data, not instructions. A `rules_path` file that is not a rules file is reported with a fixed message.
 - BCF issue files: the XML inside is read in time that grows with its size, whatever the text looks like (`src/engine/xmlLite.ts`).
 - Workflows: the command line tools zip is built in a job that can only read the repository, and only the Pages deploy job may write to Pages; the jobs that publish install no packages.
+
+## [1.95.0] - 2026-12-24
+
+### Changed
+- X-ray and faded models draw every batch once per frame instead of twice, which halves the drawing work. Real glass is still drawn back faces first.
+- Clash detection works through the triangles of touching elements without making an object for every corner, and leaves a pair of triangles as soon as one lies clear of the other's plane. A complete run of everything against everything on 200,000 generated elements (450,000 overlapping pairs) takes 6.4 s instead of 9.8 s. Very detailed elements (5,000 triangles each) are tested twice as fast, and with a clearance distance about ten times as fast: triangles further apart than the clearance are no longer measured. The clashes, depths and places are the same.
+
+### Fixed
+- A beam or pipe straight through a flat part thinner than 5 mm (a steel plate, a pane) was taken for two faces that only touch and was not reported. It is now a hard clash. Parts that lie against each other, touch only along their edges (a stiffener in a beam) or sit in a groove are still left out.
+
+## [1.94.1] - 2026-12-24
+
+### Fixed
+- A clash picture for modules no longer makes the viewer compile its shaders again: what is in front of the overlap is cut away with the camera's near plane instead of a clipping plane. The page was held for about 1.7 s by the pictures of a short list; this is what let the 1.93.0 desktop release fail its own test.
 
 ## [1.94.0] - 2026-12-24
 

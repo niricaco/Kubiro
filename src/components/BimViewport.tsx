@@ -1728,11 +1728,12 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           const dir = new THREE.Vector3(0.68, 0.52, 0.68).normalize();
           camera.position.copy(center).addScaledVector(dir, dist);
           camera.lookAt(center);
-          camera.near = Math.max(1e-3, Math.min(saved.near, dist * 0.02));
+          // everything closer than `cut` in front of the centre is cut away by the near plane (a clipping plane would
+          // make every material compile its shaders again, twice per picture)
+          camera.near = shot.cut !== undefined ? Math.max(1e-3, dist - shot.cut) : Math.max(1e-3, Math.min(saved.near, dist * 0.02));
           camera.far = Math.max(saved.far, dist + sceneRadius * 3);
           camera.updateProjectionMatrix();
           camera.updateMatrixWorld(true);
-          if (shot.cut !== undefined) renderer.clippingPlanes = [new THREE.Plane(dir.clone().negate(), dir.dot(center) + shot.cut)];
           renderFrameCore();
           const out = document.createElement('canvas');
           const aspect = shot.width && shot.height ? shot.width / shot.height : w / h;
@@ -1749,7 +1750,6 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           return out;
         } finally {
           stateRef.current.orthoMode = wasOrtho;
-          renderer.clippingPlanes = [];
           camera.position.copy(saved.pos);
           camera.quaternion.copy(saved.quat);
           camera.up.copy(saved.up);
@@ -3716,6 +3716,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         mat.opacity = nextOpacity;
         mat.transparent = nextTransparent;
         mat.depthWrite = !nextTransparent;
+        // X-ray or a faded model: three.js would draw every see-through batch twice (back faces, then front faces) and
+        // look its shader up again each time. Only real glass keeps that; for a whole model it doubled the work.
+        mat.forceSinglePass = origOpacity >= 0.99;
         mat.clippingPlanes = nextClipPlanes;
         mat.clipShadows = nextClipPlanes.length > 0;
         mat.wireframe = displayMode === 'wireframe';

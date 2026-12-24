@@ -199,17 +199,20 @@ test.describe("BIM coordinator", () => {
 });
 
 test.describe("keyboard only", () => {
+  // the camera still settles on the new models for a moment (longer on a slow machine): a test that asks "did a key
+  // move it?" waits until it rests
+  const atRest = (page: Page) =>
+    expect
+      .poll(async () => {
+        const a = await camera(page);
+        await page.waitForTimeout(600);
+        return a === (await camera(page));
+      }, { timeout: 20_000 })
+      .toBe(true);
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
     await sampleReady(page);
-    // the camera still settles on the new models for a moment: a test that asks "did a key move it?" waits until it rests
-    await expect
-      .poll(async () => {
-        const a = await camera(page);
-        await page.waitForTimeout(400);
-        return a === (await camera(page));
-      }, { timeout: 15_000 })
-      .toBe(true);
+    await atRest(page);
   });
 
   const moves = async (page: Page, key: string) => {
@@ -237,6 +240,7 @@ test.describe("keyboard only", () => {
   test("the model behind an open dialog does not move", async ({ page }) => {
     await page.getByTestId("nav-modules").click();
     await expect(page.getByTestId("modules-dialog")).toBeVisible();
+    await atRest(page);
     expect(await moves(page, "w")).toBe(false);
   });
 
