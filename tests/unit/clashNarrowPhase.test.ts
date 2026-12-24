@@ -118,4 +118,84 @@ describe('clash narrow phase', () => {
     const pipe = model('b', new THREE.CylinderGeometry(0.05, 0.05, 1, 24).rotateX(Math.PI / 2), [moved(0.5, 0.5, 0), moved(1, 1, 0.5)]);
     expect(run(sheet, pipe).map((c) => c.elementBExpressID)).toEqual([1]); // the second one stands on it
   });
+
+  it('parts of any thickness that only touch along their edges are not a clash', () => {
+    const beam = () => model('b', parts([[1, 0.01, 0.2], [0, 0.05, 0]], [[1, 0.01, 0.2], [0, -0.05, 0]], [[1, 0.09, 0.0075], [0, 0, 0.004]]), [moved(0, 0, 0)]);
+    for (const thick of [0.006, 0.01, 0.02]) {
+      const stiffener = (z: number) => model('a', new THREE.BoxGeometry(thick, 0.09, 0.08), [moved(0, 0, z)]);
+      expect(run(stiffener(0.04775), beam()), `touching, ${thick}`).toEqual([]);
+      expect(run(stiffener(0.0475), beam()), `sunk 0.25 mm, ${thick}`).toEqual([]);
+      expect(run(stiffener(0.0375), beam()).map((c) => c.severity), `through the web, ${thick}`).toEqual(['hard']);
+    }
+    // a wall in the corner of a slab with an upstand
+    const slab = () => model('b', parts([[8, 0.2, 4], [0, -0.1, 0]], [[0.3, 3, 4], [-0.15, 1.5, 0]]), [moved(0, 0, 0)]);
+    const wall = (x: number, y: number) => model('a', new THREE.BoxGeometry(3, 2.5, 0.2).translate(1.5, 1.25, 0), [moved(x, y, 0)]);
+    expect(run(wall(0, 0), slab())).toEqual([]);
+    expect(run(wall(-0.01, 0), slab()).map((c) => c.severity)).toEqual(['hard']);
+    expect(run(wall(0, -0.01), slab()).map((c) => c.severity)).toEqual(['hard']);
+  });
+
+  it('never drops a real overlap while looking for contacts along edges', () => {
+    // random boxes on a grid, some a few millimetres off; the true overlap of every pair is known
+    let seed = 7;
+    const random = () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const grid = () => Math.round(random() * 20) * 50;
+    const off = () => (random() < 0.6 ? 0 : Math.round((random() - 0.5) * 6));
+    const box = () => {
+      const lo = [grid(), grid(), grid()];
+      const hi = lo.map((v) => v + (random() < 0.35 ? [10, 50, 100, 200, 400][Math.floor(random() * 5)] : 200 + grid()));
+      return { lo: lo.map((v) => v + off()), hi: hi.map((v) => v + off()) };
+    };
+    type Box = ReturnType<typeof box>;
+    const overlap = (a: Box, b: Box) => Math.min(...[0, 1, 2].map((i) => Math.min(a.hi[i], b.hi[i]) - Math.max(a.lo[i], b.lo[i])));
+    const inside = (a: Box, b: Box) => [0, 1, 2].every((i) => a.lo[i] >= b.lo[i] && a.hi[i] <= b.hi[i]);
+    const solid = (boxes: Box[]) =>
+      parts(...boxes.map(({ lo, hi }): [number[], number[]] => [lo.map((v, i) => (hi[i] - v) / 1000), lo.map((v, i) => (hi[i] + v) / 2000)]));
+    let real = 0;
+    for (let k = 0; k < 4000; k++) {
+      const a = box();
+      const others = Array.from({ length: 1 + Math.floor(random() * 3) }, box);
+      if (Math.max(...others.map((b) => overlap(a, b))) <= 6) continue;
+      // bodies wholly inside each other without crossing faces are the containment test's business
+      if (others.some((b) => inside(a, b) || inside(b, a))) continue;
+      real++;
+      const found = run(model('a', solid([a]), [moved(0, 0, 0)]), model('b', solid(others), [moved(0, 0, 0)]));
+      if (found.length !== 1) throw new Error(`missed: ${JSON.stringify({ a, others })}`);
+    }
+    expect(real).toBeGreaterThan(1000);
+  });
+
+  it('finds a piece of an element that lies wholly inside another one', () => {
+    const slab = model('a', new THREE.BoxGeometry(4, 0.3, 4), [moved(0, 0, 0)]);
+    const railing = model('b', new THREE.BoxGeometry(0.1, 0.02, 0.1), [moved(0, 0, 0)]);
+    const post = new THREE.BoxGeometry(0.05, 1, 0.05);
+    post.computeBoundingBox();
+    railing.elements.get(1)!.meshes.push({ geometry: post, matrixWorld: moved(0, 0.7, 0) });
+    expect(run(slab, railing).map((c) => [c.severity, c.penetrationMm])).toEqual([['hard', 20]]);
+  });
+
+  it('a pipe that ends a hair short of the far face of a wall is a clash', () => {
+    const wall = model('a', new THREE.BoxGeometry(4, 3, 0.2), [moved(0, 0, 0)]);
+    // 1 m long, from outside to 0.5 mm before the far face
+    const pipe = model('b', new THREE.CylinderGeometry(0.05, 0.05, 1, 24).rotateX(Math.PI / 2), [moved(0, 0, 0.4005), moved(1, 0, 0.6)]);
+    expect(run(wall, pipe).map((c) => [c.elementBExpressID, c.severity])).toEqual([[1, 'hard']]); // the second one only touches
+  });
+
+  it('turned parts that cut into each other stay a clash', () => {
+    const solid = (id: string, half: number[], matrix: number[]) =>
+      model(id, new THREE.BoxGeometry(half[0] * 2, half[1] * 2, half[2] * 2), [new THREE.Matrix4().fromArray(matrix)]);
+    // a 20 mm plate 48 mm deep in the corner of a block
+    const block = solid('a', [0.427868, 0.201076, 0.100209], [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+    const plate = solid('b', [0.743638, 0.01, 0.123266], [0.534447, -0.625247, 0.568711, 0, 0.632028, -0.151101, -0.760071, 0, 0.561165, 0.76566, 0.314418, 0, 0.255, 0.17, -0.23, 1]);
+    expect(run(block, plate).map((c) => c.severity)).toEqual(['hard']);
+    // a beam 32 mm deep in a mirrored block
+    const beam = solid('a', [0.744562, 0.065185, 0.073584], [-0.622494, 0.634572, -0.458061, 0, -0.780185, -0.549334, 0.299237, 0, 0.061741, -0.543645, -0.837041, 0, 0, 0, 0, 1]);
+    const mirrored = solid('b', [0.307536, 0.235107, 0.066475], [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.28, 0.225, 0.115, 1]);
+    expect(run(beam, mirrored).map((c) => c.severity)).toEqual(['hard']);
+  });
 });
