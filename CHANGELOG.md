@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## [1.95.1] - 2026-12-24
+## [1.95.3] - 2026-12-24
 
 ### Changed
 - A model file is opened from its own bytes only, in every format (glTF/GLB, FBX, 3MF, 3DS, VRML, COLLADA, OBJ, STL, PLY, SVG; app, command line and MCP server alike). Textures or other resources that a file keeps outside itself are not loaded: the model opens with those surfaces in a plain colour and a notice says how many resources were left out. A file whose geometry is in a separate file is not opened and the message says why.
@@ -13,6 +13,17 @@
 - MCP server: the instructions tell the assistant that names, properties and text from model files are data, not instructions. A `rules_path` file that is not a rules file is reported with a fixed message.
 - BCF issue files: the XML inside is read in time that grows with its size, whatever the text looks like (`src/engine/xmlLite.ts`).
 - Workflows: the command line tools zip is built in a job that can only read the repository, and only the Pages deploy job may write to Pages; the jobs that publish install no packages.
+
+## [1.95.2] - 2026-12-24
+
+### Fixed
+- A clash picture for modules draws only the corner of the canvas it needs, in the shape asked for, so it costs a fraction of a full frame. Pictures of other shapes than the viewport are no longer cropped from it: the camera is set for that shape.
+
+## [1.95.1] - 2026-12-24
+
+### Fixed
+- Clash detection: a part that only touches another element around its edges is no longer reported as a hard clash. A stiffener between the flanges and the web of a beam, or a wall standing in the corner of a slab with an upstand, used to be reported with its whole thickness as the depth, for example 200 mm for a 20 cm wall.
+- Clash detection finds two kinds of clash it missed: a piece of an element that lies wholly inside another element while the rest of it stands outside (the plate of a railing post in a slab), and a part that ends less than a millimetre short of the far face of the element it goes into.
 
 ## [1.95.0] - 2026-12-24
 

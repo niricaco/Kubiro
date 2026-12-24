@@ -1715,15 +1715,20 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           near: camera.near,
           far: camera.far,
           zoom: camera.zoom,
+          aspect: camera.aspect,
         };
         const wasOrtho = stateRef.current.orthoMode;
+        const savedViewport = renderer.getViewport(new THREE.Vector4());
         stateRef.current.orthoMode = false; // the parallel-projection upkeep would move this camera back
         try {
           // looking at a part from close by: the field of view of a normal perspective camera, whatever the user has now
           camera.fov = PERSP_FOV;
           camera.zoom = 1;
+          const outW = Math.max(1, Math.min(4096, Math.round(shot.width ?? Math.min(w, 1280))));
+          const outH = Math.max(1, Math.min(4096, Math.round(shot.height ?? (outW * h) / w)));
+          const outAspect = outW / outH;
           const r = Math.max(shot.radius, 1e-3);
-          const dist = (r / Math.sin(THREE.MathUtils.degToRad(PERSP_FOV) / 2)) * 1.15 * Math.max(1, 1 / Math.max(camera.aspect, 0.5));
+          const dist = (r / Math.sin(THREE.MathUtils.degToRad(PERSP_FOV) / 2)) * 1.15 * Math.max(1, 1 / Math.max(outAspect, 0.5));
           const center = new THREE.Vector3(...shot.center);
           const dir = new THREE.Vector3(0.68, 0.52, 0.68).normalize();
           camera.position.copy(center).addScaledVector(dir, dist);
@@ -1732,24 +1737,35 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           // make every material compile its shaders again, twice per picture)
           camera.near = shot.cut !== undefined ? Math.max(1e-3, dist - shot.cut) : Math.max(1e-3, Math.min(saved.near, dist * 0.02));
           camera.far = Math.max(saved.far, dist + sceneRadius * 3);
+          camera.aspect = outAspect;
           camera.updateProjectionMatrix();
           camera.updateMatrixWorld(true);
-          renderFrameCore();
+          // Only the corner of the canvas the picture needs is drawn (a small picture costs far less than a full frame),
+          // in the picture's own shape; a picture larger than the canvas is drawn as large as fits and scaled up.
+          const k = Math.min(1, w / outW, h / outH);
+          const rw = Math.max(1, Math.round(outW * k));
+          const rh = Math.max(1, Math.round(outH * k));
+          const pr = renderer.getPixelRatio();
+          renderer.setViewport(0, 0, rw / pr, rh / pr);
+          renderer.setScissor(0, 0, rw / pr, rh / pr);
+          renderer.setScissorTest(true);
+          grid.visible = grid.userData.wanted !== false;
+          updateGrid();
+          updateBoxVisual();
+          applyMarkerScale(camera, rh / pr);
+          renderer.render(scene, camera);
           const out = document.createElement('canvas');
-          const aspect = shot.width && shot.height ? shot.width / shot.height : w / h;
-          out.width = Math.max(1, Math.min(4096, Math.round(shot.width ?? Math.min(w, 1280))));
-          out.height = Math.max(1, Math.min(4096, Math.round(shot.height ?? out.width / aspect)));
-          // fill the picture: crop the viewport's picture to the asked shape instead of stretching it
-          const srcAspect = w / h;
-          const outAspect = out.width / out.height;
-          const sw = outAspect > srcAspect ? w : Math.round(h * outAspect);
-          const sh = outAspect > srcAspect ? Math.round(w / outAspect) : h;
+          out.width = outW;
+          out.height = outH;
           const g = out.getContext('2d');
           if (!g) return null;
-          g.drawImage(renderer.domElement, Math.round((w - sw) / 2), Math.round((h - sh) / 2), sw, sh, 0, 0, out.width, out.height);
+          g.drawImage(renderer.domElement, 0, h - rh, rw, rh, 0, 0, outW, outH);
           return out;
         } finally {
           stateRef.current.orthoMode = wasOrtho;
+          renderer.setScissorTest(false);
+          renderer.setViewport(savedViewport);
+          camera.aspect = saved.aspect;
           camera.position.copy(saved.pos);
           camera.quaternion.copy(saved.quat);
           camera.up.copy(saved.up);
