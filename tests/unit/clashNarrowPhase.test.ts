@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { runClashDetection } from '../../src/engine/clashDetection';
 import type { IfcElementRecord, LoadedIfcModel } from '../../src/types/bim';
 
@@ -79,5 +80,42 @@ describe('clash narrow phase', () => {
       moved(2.048, 0, 0), // through, but only 2 mm in from the edge of the plate
     ]);
     expect(run(plate, beams).map((c) => [c.elementBExpressID, c.severity, c.penetrationMm]).sort()).toEqual([[2, 'hard', 100], [4, 'hard', 100]]);
+  });
+
+  /** One geometry out of boxes [size, centre]. */
+  const parts = (...boxes: [number[], number[]][]) =>
+    mergeGeometries(boxes.map(([size, at]) => new THREE.BoxGeometry(size[0], size[1], size[2]).translate(at[0], at[1], at[2])));
+
+  it('a thin plate that only touches another element along its edges is not a clash', () => {
+    const beam = model('b', parts([[1, 0.01, 0.2], [0, 0.05, 0]], [[1, 0.01, 0.2], [0, -0.05, 0]], [[1, 0.09, 0.0075], [0, 0, 0.004]]), [moved(0, 0, 0)]);
+    const stiffener = (z: number) => model('a', new THREE.BoxGeometry(0.003, 0.09, 0.08), [moved(0, 0, z)]);
+    expect(run(stiffener(0.04775), beam)).toEqual([]);
+    expect(run(stiffener(0.0475), beam)).toEqual([]); // sunk 0.25 mm into the web
+    expect(run(stiffener(0.0375), beam).map((c) => c.severity)).toEqual(['hard']); // 10 mm through the web
+  });
+
+  it('a pane in a groove is a clash only where it goes into the material', () => {
+    // a U channel along x: bottom and two cheeks 3 mm apart, 15 mm deep
+    const channel = model('b', parts([[1, 0.043, 0.02], [0, 0, -0.01]], [[1, 0.02, 0.015], [0, 0.0115, 0.0075]], [[1, 0.02, 0.015], [0, -0.0115, 0.0075]]), [moved(0, 0, 0)]);
+    const pane = (z: number) => model('a', new THREE.BoxGeometry(0.8, 0.003, 0.5), [moved(0, 0, 0.25 + z)]);
+    expect(run(pane(0), channel)).toEqual([]);
+    expect(run(pane(-0.01), channel).map((c) => c.severity)).toEqual(['hard']); // 10 mm into the bottom
+  });
+
+  it('a pipe through a hole in a thin plate is a clash only when it runs into the plate', () => {
+    const shape = new THREE.Shape([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => new THREE.Vector2(x, y)));
+    shape.holes.push(new THREE.Path().absarc(0, 0, 0.06, 0, Math.PI * 2, true));
+    const plate = model('a', new THREE.ExtrudeGeometry(shape, { depth: 0.003, bevelEnabled: false, curveSegments: 24 }), [moved(0, 0, 0)]);
+    const pipe = (x: number, y = 0) => model('b', new THREE.CylinderGeometry(0.05, 0.05, 1, 24).rotateX(Math.PI / 2), [moved(x, y, 0)]);
+    expect(run(plate, pipe(0))).toEqual([]);
+    expect(run(plate, pipe(0.012))).toEqual([]); // 2 mm into the rim of the hole
+    expect(run(plate, pipe(0.05)).map((c) => c.severity)).toEqual(['hard']);
+    expect(run(plate, pipe(0.5, 0.5)).map((c) => c.severity)).toEqual(['hard']);
+  });
+
+  it('a pipe through a surface without any thickness is a clash', () => {
+    const sheet = model('a', new THREE.PlaneGeometry(4, 4), [moved(0, 0, 0)]);
+    const pipe = model('b', new THREE.CylinderGeometry(0.05, 0.05, 1, 24).rotateX(Math.PI / 2), [moved(0.5, 0.5, 0), moved(1, 1, 0.5)]);
+    expect(run(sheet, pipe).map((c) => c.elementBExpressID)).toEqual([1]); // the second one stands on it
   });
 });

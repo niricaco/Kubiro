@@ -222,15 +222,100 @@ function elementMinSize(el: IfcElementRecord): number {
   return Math.min(size.x, size.y, size.z);
 }
 
+/** Is the point (u, v) covered by one of these triangles, looking along the axis that is left out? */
+function coversPoint(soup: TriangleSoup, iu: number, iv: number, u: number, v: number): boolean {
+  const T = soup.data;
+  for (let t = 0; t < soup.count * STRIDE; t += STRIDE) {
+    if (u < T[t + 9 + iu] || u > T[t + 12 + iu] || v < T[t + 9 + iv] || v > T[t + 12 + iv]) continue;
+    const au = T[t + iu], av = T[t + iv], bu = T[t + 3 + iu], bv = T[t + 3 + iv], cu = T[t + 6 + iu], cv = T[t + 6 + iv];
+    if (Math.abs((bu - au) * (cv - av) - (bv - av) * (cu - au)) < 1e-12) continue; // seen edge-on
+    const s0 = (bu - au) * (v - av) - (bv - av) * (u - au);
+    const s1 = (cu - bu) * (v - bv) - (cv - bv) * (u - bu);
+    const s2 = (au - cu) * (v - cv) - (av - cv) * (u - cu);
+    if ((s0 >= -1e-9 && s1 >= -1e-9 && s2 >= -1e-9) || (s0 <= 1e-9 && s1 <= 1e-9 && s2 <= 1e-9)) return true;
+  }
+  return false;
+}
+
+const _reach = new THREE.Box3();
+const _plate = new TriangleSoup();
+const _other = new TriangleSoup();
+
 /**
- * Depth of a contact along one axis. A part thinner than the flush limit (a 3 mm plate, a pane) can never be entered
- * deeper than its own thickness, so a beam straight through it would pass for two faces that touch. For such a part
- * the depth is how far it would have to move along the axis to come free: a lot when the other goes through, still
- * next to nothing when the other only lies against it.
+ * Does `other` go straight through a flat part that is thin along `axis`? The part cannot be entered deeper than its
+ * own thickness, so the size of the contact says nothing: a beam through a 3 mm plate would pass for two faces that
+ * touch. Here the surface of `other` has to cross four levels, just inside both faces of the part and `limit` beyond
+ * them, each time more than `limit` inside the part's outline. A part that only touches along its edges (a stiffener
+ * between flanges), lies against a face, sits in a groove or is grazed at the rim does not pass.
  */
-function throughThinPart(depth: number, minA: number, maxA: number, minB: number, maxB: number, flush: number): number {
-  if (Math.min(maxA - minA, maxB - minB) > flush) return depth;
-  return Math.max(depth, Math.min(maxA - minB, maxB - minA));
+function goesThroughThinPart(thin: ElementMesh[], box: THREE.Box3, axis: 0 | 1 | 2, other: ElementMesh[], limit: number): boolean {
+  extractTrianglesInBox(thin, box, _plate);
+  extractTrianglesInBox(other, _reach.copy(box).expandByScalar(limit + 0.001), _other);
+  const iu = (axis + 1) % 3, iv = (axis + 2) % 3;
+  const lo = box.min.getComponent(axis), hi = box.max.getComponent(axis);
+  // a point more than `limit` inside the outline is that far inside the box as well
+  const u0 = box.min.getComponent(iu) + limit, u1 = box.max.getComponent(iu) - limit;
+  const v0 = box.min.getComponent(iv) + limit, v1 = box.max.getComponent(iv) - limit;
+  if (!(u0 < u1 && v0 < v1)) return false;
+  const T = _other.data;
+  const crossedAt = (level: number): boolean => {
+    for (let t = 0; t < _other.count * STRIDE; t += STRIDE) {
+      if (T[t + 9 + axis] > level || T[t + 12 + axis] < level) continue;
+      // the line in which this triangle cuts the level
+      let n = 0, pu = 0, pv = 0, qu = 0, qv = 0;
+      for (let e = 0; e < 9 && n < 2; e += 3) {
+        const a = t + e, b = t + ((e + 3) % 9);
+        const da = T[a + axis] - level, db = T[b + axis] - level;
+        if (da > 0 === db > 0) continue;
+        const f = da / (da - db);
+        const u = T[a + iu] + (T[b + iu] - T[a + iu]) * f;
+        const v = T[a + iv] + (T[b + iv] - T[a + iv]) * f;
+        if (n++ === 0) { pu = u; pv = v; } else { qu = u; qv = v; }
+      }
+      if (n < 2) continue;
+      // the piece of it inside the narrowed box
+      let from = 0, to = 1;
+      for (const [p, d, min, max] of [[pu, qu - pu, u0, u1], [pv, qv - pv, v0, v1]]) {
+        if (Math.abs(d) < 1e-12) {
+          if (p < min || p > max) to = -1;
+          continue;
+        }
+        const a = (min - p) / d, b = (max - p) / d;
+        from = Math.max(from, Math.min(a, b));
+        to = Math.min(to, Math.max(a, b));
+      }
+      if (from > to) continue;
+      for (let k = 0; k <= 8; k++) {
+        const f = from + ((to - from) * k) / 8;
+        const u = pu + (qu - pu) * f, v = pv + (qv - pv) * f;
+        if (
+          coversPoint(_plate, iu, iv, u, v) &&
+          coversPoint(_plate, iu, iv, u + limit, v) && coversPoint(_plate, iu, iv, u - limit, v) &&
+          coversPoint(_plate, iu, iv, u, v + limit) && coversPoint(_plate, iu, iv, u, v - limit)
+        ) return true;
+      }
+    }
+    return false;
+  };
+  const skin = (hi - lo) * 0.1;
+  return crossedAt(lo + skin) && crossedAt(hi - skin) && crossedAt(lo - limit) && crossedAt(hi + limit);
+}
+
+/** Depth of a hard contact: the smallest side of its region, except where one part goes straight through a thin one. */
+function contactDepth(region: THREE.Vector3, a: ElementMesh[], boxA: THREE.Box3, b: ElementMesh[], boxB: THREE.Box3, limit: number, flush: number): number {
+  const depth = Math.min(region.x, region.y, region.z);
+  if (depth > flush) return depth;
+  const axis = region.x === depth ? 0 : region.y === depth ? 1 : 2;
+  const across = Math.min(region.getComponent((axis + 1) % 3), region.getComponent((axis + 2) % 3));
+  if (across <= limit) return depth;
+  for (const [thin, box, other, otherBox] of [[a, boxA, b, boxB], [b, boxB, a, boxA]] as const) {
+    if (box.max.getComponent(axis) - box.min.getComponent(axis) > flush) continue;
+    if (!goesThroughThinPart(thin, box, axis, other, limit)) continue;
+    // how far the thin part would have to move along the axis to come free
+    const free = Math.min(box.max.getComponent(axis) - otherBox.min.getComponent(axis), otherBox.max.getComponent(axis) - box.min.getComponent(axis));
+    return Math.max(depth, Math.min(across, free));
+  }
+  return depth;
 }
 
 const _ray = new THREE.Ray();
@@ -462,11 +547,7 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
       growByInsideVertices(trisB, itemA.el.meshes, boxA, clashRegion);
       const size = new THREE.Vector3();
       clashRegion.getSize(size);
-      penetrationM = Math.min(
-        throughThinPart(size.x, boxA.min.x, boxA.max.x, boxB.min.x, boxB.max.x, flushIgnoreM),
-        throughThinPart(size.y, boxA.min.y, boxA.max.y, boxB.min.y, boxB.max.y, flushIgnoreM),
-        throughThinPart(size.z, boxA.min.z, boxA.max.z, boxB.min.z, boxB.max.z, flushIgnoreM),
-      );
+      penetrationM = contactDepth(size, itemA.el.meshes, boxA, itemB.el.meshes, boxB, Math.max(toleranceM, flushIgnoreM), flushIgnoreM);
     }
     if (!confirmedHard && hasBoxOverlap) {
       const inside =
