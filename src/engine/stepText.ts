@@ -7,6 +7,7 @@
 // The geometry still comes from web-ifc.
 
 const QUOTE = 39; // '
+const DQUOTE = 34; // "
 const SEMI = 59; // ;
 const HASH = 35; // #
 const EQ = 61; // =
@@ -188,6 +189,25 @@ function keywordEnd(b: Uint8Array, p: number): number {
   }
 }
 
+/** End of the number that starts at `p`: a sign, digits with at most one point, and an exponent (`-1.5E+03`). */
+function numberEnd(b: Uint8Array, p: number): number {
+  const digits = () => {
+    while (b[p] >= 48 && b[p] <= 57) p++;
+  };
+  if (b[p] === 43 || b[p] === 45) p++;
+  digits();
+  if (b[p] === DOT) p++;
+  digits();
+  if (b[p] === 69 || b[p] === 101) {
+    const sign = b[p + 1] === 43 || b[p + 1] === 45 ? 2 : 1;
+    if (b[p + sign] >= 48 && b[p + sign] <= 57) {
+      p += sign;
+      digits();
+    }
+  }
+  return p;
+}
+
 /** Type keyword of the instance whose keyword starts at `off`, in upper case (`IFCWALL`). */
 export function typeAt(b: Uint8Array, off: number): string {
   const e = keywordEnd(b, off);
@@ -205,7 +225,11 @@ function stringEnd(b: Uint8Array, p: number): number {
   }
 }
 
-/** Position of the `,` or `)` that ends the argument starting at `p` (nested lists, typed values and strings skipped). */
+/**
+ * Position of the `,` or `)` that ends the argument starting at `p` (nested lists, typed values and strings skipped).
+ * A `;` outside a string ends the instance: a bracket that is never closed must not make every line of a broken file
+ * be read to the end of the file.
+ */
 function argEnd(b: Uint8Array, p: number): number {
   let depth = 0;
   const n = b.length;
@@ -219,7 +243,7 @@ function argEnd(b: Uint8Array, p: number): number {
     else if (c === RP) {
       if (depth === 0) return p;
       depth--;
-    } else if (c === COMMA && depth === 0) return p;
+    } else if (c === SEMI || (c === COMMA && depth === 0)) return p;
     else if (c === SLASH && b[p + 1] === STAR) {
       p = skipComment(b, p);
       continue;
@@ -258,10 +282,27 @@ function hexAt(s: string, p: number, width: number): number {
   return v;
 }
 
+/** Upper half of the ISO 8859 part that `\P?\` names (A = part 1 ... I = part 9), for the characters written as `\S\c`. */
+const codePages = new Map<string, TextDecoder | null>();
+function codePageChar(page: string, code: number): string {
+  if (page === 'A') return String.fromCharCode(code);
+  let decoder = codePages.get(page);
+  if (decoder === undefined) {
+    try {
+      decoder = new TextDecoder(`iso-8859-${page.charCodeAt(0) - 64}`);
+    } catch {
+      decoder = null; // a runtime without the national code pages: the character is read as Latin-1
+    }
+    codePages.set(page, decoder);
+  }
+  return decoder ? decoder.decode(Uint8Array.of(code)) : String.fromCharCode(code);
+}
+
 /** Decodes the control directives of a STEP string that has already been read as UTF-8 text. */
 export function decodeStepString(s: string): string {
   if (s.indexOf('\\') < 0 && s.indexOf("''") < 0) return s;
   let out = '';
+  let page = 'A';
   const n = s.length;
   for (let i = 0; i < n; i++) {
     const ch = s[i];
@@ -279,7 +320,8 @@ export function decodeStepString(s: string): string {
       out += '\\';
       i++;
     } else if (d === 'S' && s[i + 2] === '\\' && i + 3 < n) {
-      out += String.fromCharCode(s.charCodeAt(i + 3) + 128);
+      const code = s.charCodeAt(i + 3) + 128;
+      out += code > 255 ? s[i + 3] : codePageChar(page, code);
       i += 3;
     } else if (d === 'X' && s[i + 2] === '\\') {
       const v = hexAt(s, i + 3, 2);
@@ -309,7 +351,9 @@ export function decodeStepString(s: string): string {
       if (s[j] === '\\' && s[j + 1] === 'X' && s[j + 2] === '0' && s[j + 3] === '\\') j += 4;
       i = j - 1;
     } else if (d === 'P' && s[i + 3] === '\\') {
-      i += 3; // code page directive \PA\ ... \PI\: no text of its own
+      // code page directive \PA\ ... \PI\: no text of its own, but it says what \S\ means from here on
+      if (s[i + 2] >= 'A' && s[i + 2] <= 'I') page = s[i + 2];
+      i += 3;
     } else {
       out += ch;
     }
@@ -346,7 +390,8 @@ export function refListAt(b: Uint8Array, p: number, out: number[]): boolean {
     const id = refAt(b, p);
     if (id >= 0) out.push(id);
     p = argEnd(b, p);
-    if (b[p] === COMMA) p = skipWs(b, p + 1);
+    if (b[p] !== COMMA) break; // the end of the list, or of an instance whose list is not closed
+    p = skipWs(b, p + 1);
   }
   return true;
 }
@@ -382,8 +427,8 @@ export function valueAt(b: Uint8Array, p: number, depth = 0): StepValue {
   if (c === QUOTE) return { kind: 'string', value: stringAt(b, p) ?? '' };
   if (c === HASH) return { kind: 'ref', value: refAt(b, p) };
   if (c === DOT) {
-    const end = b.indexOf(DOT, p + 1);
-    return { kind: 'enum', value: end < 0 ? '' : bytesToText(b, p + 1, end) };
+    const end = keywordEnd(b, p + 1);
+    return { kind: 'enum', value: b[end] === DOT ? bytesToText(b, p + 1, end) : '' };
   }
   if (c === LP) {
     const items: StepValue[] = [];
@@ -391,13 +436,18 @@ export function valueAt(b: Uint8Array, p: number, depth = 0): StepValue {
     while (b[q] !== RP && q < b.length) {
       items.push(valueAt(b, q, depth + 1));
       q = argEnd(b, q);
-      if (b[q] === COMMA) q = skipWs(b, q + 1);
+      if (b[q] !== COMMA) break;
+      q = skipWs(b, q + 1);
     }
     return { kind: 'list', items };
   }
+  if (c === DQUOTE) {
+    const arg = b.subarray(p + 1, argEnd(b, p));
+    return { kind: 'string', value: bytesToText(arg, 0, Math.max(0, arg.indexOf(DQUOTE))) }; // IFCBINARY("0AF")
+  }
   if ((c >= 48 && c <= 57) || c === 45 || c === 43) {
-    const end = argEnd(b, p);
-    const raw = bytesToText(b, p, end).trim();
+    const end = numberEnd(b, p); // not the end of the argument: a comment may follow the number
+    const raw = bytesToText(b, p, end);
     return { kind: 'number', value: Number(raw), raw };
   }
   const e = keywordEnd(b, p);

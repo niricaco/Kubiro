@@ -48,7 +48,9 @@ const read = (storage: Pick<Storage, 'getItem'> | undefined): Store => {
     const raw = storage?.getItem(ANNOTATIONS_KEY);
     if (raw && raw === last?.raw) return last.store;
     const v = raw ? (JSON.parse(raw) as unknown) : null;
-    return v && typeof v === 'object' ? (v as Store) : {};
+    if (!v || typeof v !== 'object') return {};
+    // a damaged entry must not stop the others from being read and saved
+    return Object.fromEntries(Object.entries(v as Store).filter(([, e]) => e && typeof e === 'object'));
   } catch {
     return {};
   }
@@ -105,11 +107,12 @@ export function saveAnnotations(
   // a file whose last mark was deleted keeps an empty entry: a missing one means it was dropped to make room, and
   // another tab that still shows its marks then keeps them
   if (items.length > 0 || key in store) store[key] = { t: Date.now(), items: items.map(compact) };
-  // keep the most recently used files only; empty entries go first
+  // keep the most recently used files only; empty entries go first. The one being saved always stays
+  // (entries may be dated later than now when the clock of the computer was put right)
   const isEmpty = (k: string) => !store[k].items?.length;
   const newestFirst = (a: string, b: string) => Number(isEmpty(a)) - Number(isEmpty(b)) || store[b].t - store[a].t;
-  const keys = Object.keys(store).sort(newestFirst);
-  for (const k of keys.slice(MAX_FILES)) delete store[k];
+  const others = Object.keys(store).filter((k) => k !== key).sort(newestFirst);
+  for (const k of others.slice(MAX_FILES - (key in store ? 1 : 0))) delete store[k];
   for (const k of [...part.keys()]) if (!(k in store)) part.delete(k);
   // The stored text is `{"k":entry,"k2":entry2}`: write each changed entry out once, drop the oldest until it fits, and
   // join the pieces, instead of writing the whole store out again after every removal.
@@ -141,9 +144,29 @@ export function saveAnnotations(
   }
 }
 
-/** Coordinates kept to 7 significant digits: far below a pixel on any sheet, and a pen stroke takes about half the room. */
-const round7 = (n: number) => (n === 0 ? 0 : Number(n.toPrecision(7)));
-const compact = (a: Annotation): Annotation => ({ ...a, pts: a.pts.map((p) => [round7(p[0]), round7(p[1]), round7(p[2])] as V3) });
+/**
+ * Coordinates kept to 7 significant digits, so a pen stroke takes about half the room, and to more where that is not
+ * far below a pixel: in a file with map coordinates (5,200,000 m) 7 digits are whole metres, so the digits kept there
+ * go down to a hundred thousandth of the mark's own size (two decimals for a single point).
+ */
+function compact(a: Annotation): Annotation {
+  let size = 0;
+  for (const axis of [0, 1, 2]) {
+    let min = Infinity, max = -Infinity;
+    for (const p of a.pts) {
+      if (p[axis] < min) min = p[axis];
+      if (p[axis] > max) max = p[axis];
+    }
+    size = Math.max(size, max - min);
+  }
+  const step = size > 0 ? Math.floor(Math.log10(size)) - 5 : -2;
+  const round = (n: number) => {
+    if (n === 0 || !Number.isFinite(n)) return n;
+    const digits = Math.floor(Math.log10(Math.abs(n))) + 1 - step;
+    return Number(n.toPrecision(Math.min(15, Math.max(7, digits))));
+  };
+  return { ...a, pts: a.pts.map((p) => [round(p[0]), round(p[1]), round(p[2])] as V3) };
+}
 
 /** Viewer position -> stored file position. */
 export const toStored = (p: V3, origin: V3 | undefined, ratio: number): V3 => {

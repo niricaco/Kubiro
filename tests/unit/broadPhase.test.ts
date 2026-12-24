@@ -91,6 +91,20 @@ describe('SweepAndPrune', () => {
     );
     for (const tol of [0, 0.3]) expect(sweep(boxes, tol)).toEqual(brute(boxes, tol));
   });
+  it('one stray element far away does not undo the order of the others', () => {
+    // a 100 m building in no particular order and one box 5000 km away (map coordinates next to a point left at 0,0,0):
+    // the whole building used to land in one cell, and every box was compared with a third of the others
+    let seed = 5;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const boxes = Array.from({ length: 6000 }, () => box(rnd() * 100, rnd() * 20, rnd() * 100, 0.8, 0.8, 0.8));
+    const near = sweep(boxes, 0);
+    for (const far of [5e6, 1e30]) {
+      const s = new SweepAndPrune([...boxes, box(far, 0, far, 1, 1, 1)], 0);
+      const found = new Set([...s.pairs()].map(([p, q]) => (p < q ? `${p}-${q}` : `${q}-${p}`)));
+      expect(found).toEqual(near);
+      expect(s.comparisons).toBeLessThan(boxes.length * 200);
+    }
+  });
   it('reports progress up to 1', () => {
     const s = new SweepAndPrune([box(0, 0, 0, 1, 1, 1), box(5, 0, 0, 1, 1, 1)], 0);
     for (const _ of s.pairs()) void _;

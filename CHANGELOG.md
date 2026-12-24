@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## [1.95.5] - 2026-12-24
+
+### Fixed
+- A damaged IFC file (a bracket that is never closed) no longer keeps the page busy for minutes: the text reader ends every line of the file at its `;`.
+- Clash detection between big models stays fast when one element lies far from all the others, for example a point left at 0,0,0 in a model with map coordinates (50,000 elements: 17 s became 0.14 s). The pairs found are unchanged.
+- Markup on models with map coordinates is stored where it was drawn; before, saving moved it to the nearest 10 cm or metre. Marks saved earlier stay where they were stored.
+- IFC property values followed by a comment, binary values and text in a national code page (Hungarian ő and ű among them) are shown as they are in the file.
+- Saving markup works also when the computer's clock was put right, or when one stored entry is damaged.
+- Several clash pictures asked for at once leave the user's own clash active.
+
 ## [1.95.4] - 2026-12-24
 
 ### Fixed
