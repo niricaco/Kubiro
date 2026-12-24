@@ -5,7 +5,7 @@
 ## [1.95.6] - 2026-12-24
 
 ### Fixed
-- The clash report CSV opens in columns in Hungarian Excel: with the Hungarian language it uses semicolons and decimal commas, like the quantities CSV, and its first column header is translated. The command line tools do the same with `--lang hu`.
+- The clash report CSV opens in columns in Hungarian Excel: with the Hungarian language it uses semicolons and decimal commas, like the quantities CSV, and its first column header is translated. The command line tools and the MCP server do the same in Hungarian (`--lang hu`), as their help already said: a script that reads that file must expect semicolons and decimal commas. The English file keeps its format; the app now ends its lines with CRLF.
 - Element search ignores accents: "foldszint" finds "Földszint", and the other way round.
 - Clash rows no longer show "— × —" when groups are switched on but neither element is in one.
 
