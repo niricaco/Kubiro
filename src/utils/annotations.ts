@@ -3,6 +3,8 @@
 // the same spot after a restart or a rescale, and are kept per file in this browser only (localStorage). Only the
 // markup itself is stored: no file contents, no paths.
 
+import { mergeLists } from './mergeLists';
+
 export type V3 = [number, number, number];
 export type AnnotationKind = 'pen' | 'text' | 'rect' | 'cloud' | 'arrow';
 
@@ -21,7 +23,7 @@ export interface Annotation {
 export const ANNOTATION_COLORS = ['#ef4444', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7', '#111827'];
 export const ANNOTATION_WIDTHS = [2, 4, 7];
 
-const KEY = 'kubiro_annotations';
+export const ANNOTATIONS_KEY = 'kubiro_annotations';
 const MAX_FILES = 60;
 // Safari and Chrome give an origin about 5 MB of localStorage, shared with the other settings
 const MAX_BYTES = 3_500_000;
@@ -35,7 +37,7 @@ let last: { raw: string; store: Store; part: Map<string, string> } | null = null
 
 const readRaw = (storage: Pick<Storage, 'getItem'>): string | null => {
   try {
-    return storage.getItem(KEY);
+    return storage.getItem(ANNOTATIONS_KEY);
   } catch {
     return null;
   }
@@ -43,7 +45,8 @@ const readRaw = (storage: Pick<Storage, 'getItem'>): string | null => {
 
 const read = (storage: Pick<Storage, 'getItem'> | undefined): Store => {
   try {
-    const raw = storage?.getItem(KEY);
+    const raw = storage?.getItem(ANNOTATIONS_KEY);
+    if (raw && raw === last?.raw) return last.store;
     const v = raw ? (JSON.parse(raw) as unknown) : null;
     return v && typeof v === 'object' ? (v as Store) : {};
   } catch {
@@ -69,6 +72,21 @@ export function loadAnnotations(
 ): Annotation[] {
   const e = read(storage)[key];
   return e && Array.isArray(e.items) ? e.items.filter(valid) : [];
+}
+
+/**
+ * The marks of a file with what another tab stored since `base` was read. A file missing from the store may have been
+ * dropped to make room, so its marks stay.
+ */
+export function mergeStoredAnnotations(
+  key: string,
+  base: Annotation[],
+  mine: Annotation[],
+  storage: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage,
+): Annotation[] {
+  const stored = read(storage)[key];
+  if (!stored || !Array.isArray(stored.items)) return mine;
+  return mergeLists(base, mine, stored.items.filter(valid), (a) => a.id);
 }
 
 export function saveAnnotations(
@@ -112,7 +130,7 @@ export function saveAnnotations(
   }
   const json = `{${[...part.values()].join(',')}}`;
   try {
-    storage.setItem(KEY, json);
+    storage.setItem(ANNOTATIONS_KEY, json);
     last = { raw: json, store, part };
     return true;
   } catch {

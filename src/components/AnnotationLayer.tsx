@@ -32,7 +32,9 @@ import {
   distToPolyline,
   fromStored,
   jpegToPdf,
+  ANNOTATIONS_KEY,
   loadAnnotations,
+  mergeStoredAnnotations,
   outlinePoints,
   saveAnnotations,
   thinStroke,
@@ -168,6 +170,8 @@ export const AnnotationLayer: React.FC<Props> = ({ apiRef, models, ready, onExpo
   const [textEdit, setTextEdit] = useState<{ key: string; p: V3; x: number; y: number } | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const byKey = useRef<Record<string, Annotation[]>>({});
+  /** The marks of each file as they were when this tab and the store last agreed. */
+  const synced = useRef<Record<string, Annotation[]>>({});
   const dirty = useRef<Set<string>>(new Set());
   const undoStack = useRef<Op[]>([]);
   const redoStack = useRef<Op[]>([]);
@@ -184,6 +188,7 @@ export const AnnotationLayer: React.FC<Props> = ({ apiRef, models, ready, onExpo
       const k = modelKey(m);
       if (!(k in byKey.current)) {
         byKey.current[k] = loadAnnotations(k);
+        synced.current[k] = byKey.current[k];
         changed = true;
       }
     }
@@ -261,8 +266,15 @@ export const AnnotationLayer: React.FC<Props> = ({ apiRef, models, ready, onExpo
   const flush = useCallback(() => {
     if (dirty.current.size === 0) return;
     let ok = true;
+    let cameIn = false;
     for (const k of dirty.current) {
-      ok = saveAnnotations(k, byKey.current[k] ?? []) && ok;
+      // another tab may have marked the same file: keep its marks too
+      const mine = byKey.current[k] ?? [];
+      const merged = mergeStoredAnnotations(k, synced.current[k] ?? [], mine);
+      if (merged.length !== mine.length || merged.some((a, i) => a.id !== mine[i].id)) cameIn = true;
+      byKey.current[k] = merged;
+      if (saveAnnotations(k, merged)) synced.current[k] = merged;
+      else ok = false;
       void pushHistory(k, byKey.current[k] ?? []);
       backupMarkupState(k.split('|')[0], byKey.current[k] ?? [], k);
     }
@@ -270,6 +282,24 @@ export const AnnotationLayer: React.FC<Props> = ({ apiRef, models, ready, onExpo
     markChanged();
     setPending(hasPending());
     setSaveFailed(!ok);
+    if (cameIn) setVersion((v) => v + 1);
+  }, []);
+  // another tab stored markup: show it here as well
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== ANNOTATIONS_KEY) return;
+      for (const k of Object.keys(byKey.current)) {
+        if (dirty.current.has(k)) continue; // merged when it is saved, in a moment
+        const merged = mergeStoredAnnotations(k, synced.current[k] ?? [], byKey.current[k]);
+        const stored = new Set(loadAnnotations(k).map((a) => a.id));
+        byKey.current[k] = merged;
+        // a mark the browser had no room for stays this tab's own addition
+        synced.current[k] = merged.filter((a) => stored.has(a.id));
+      }
+      setVersion((v) => v + 1);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
   useEffect(() => {
     if (dirty.current.size === 0) return;
