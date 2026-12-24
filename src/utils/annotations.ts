@@ -3,6 +3,8 @@
 // the same spot after a restart or a rescale, and are kept per file in this browser only (localStorage). Only the
 // markup itself is stored: no file contents, no paths.
 
+import { mergeLists } from './mergeLists';
+
 export type V3 = [number, number, number];
 export type AnnotationKind = 'pen' | 'text' | 'rect' | 'cloud' | 'arrow';
 
@@ -21,7 +23,7 @@ export interface Annotation {
 export const ANNOTATION_COLORS = ['#ef4444', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7', '#111827'];
 export const ANNOTATION_WIDTHS = [2, 4, 7];
 
-const KEY = 'kubiro_annotations';
+export const ANNOTATIONS_KEY = 'kubiro_annotations';
 const MAX_FILES = 60;
 // Safari and Chrome give an origin about 5 MB of localStorage, shared with the other settings
 const MAX_BYTES = 3_500_000;
@@ -35,7 +37,7 @@ let last: { raw: string; store: Store; part: Map<string, string> } | null = null
 
 const readRaw = (storage: Pick<Storage, 'getItem'>): string | null => {
   try {
-    return storage.getItem(KEY);
+    return storage.getItem(ANNOTATIONS_KEY);
   } catch {
     return null;
   }
@@ -43,7 +45,8 @@ const readRaw = (storage: Pick<Storage, 'getItem'>): string | null => {
 
 const read = (storage: Pick<Storage, 'getItem'> | undefined): Store => {
   try {
-    const raw = storage?.getItem(KEY);
+    const raw = storage?.getItem(ANNOTATIONS_KEY);
+    if (raw && raw === last?.raw) return last.store;
     const v = raw ? (JSON.parse(raw) as unknown) : null;
     return v && typeof v === 'object' ? (v as Store) : {};
   } catch {
@@ -71,6 +74,21 @@ export function loadAnnotations(
   return e && Array.isArray(e.items) ? e.items.filter(valid) : [];
 }
 
+/**
+ * The marks of a file with what another tab stored since `base` was read. A file missing from the store was
+ * dropped to make room, so its marks stay; a file whose marks were all deleted has an empty entry.
+ */
+export function mergeStoredAnnotations(
+  key: string,
+  base: Annotation[],
+  mine: Annotation[],
+  storage: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage,
+): Annotation[] {
+  const stored = read(storage)[key];
+  if (!stored || !Array.isArray(stored.items)) return mine;
+  return mergeLists(base, mine, stored.items.filter(valid), (a) => a.id);
+}
+
 export function saveAnnotations(
   key: string,
   items: Annotation[],
@@ -84,10 +102,13 @@ export function saveAnnotations(
   const store: Store = known ? { ...known.store } : read(storage);
   const part = known ? new Map(known.part) : new Map<string, string>();
   if (!known) part.clear();
-  if (items.length === 0) delete store[key];
-  else store[key] = { t: Date.now(), items: items.map(compact) };
-  // keep the most recently used files only
-  const keys = Object.keys(store).sort((a, b) => store[b].t - store[a].t);
+  // a file whose last mark was deleted keeps an empty entry: a missing one means it was dropped to make room, and
+  // another tab that still shows its marks then keeps them
+  if (items.length > 0 || key in store) store[key] = { t: Date.now(), items: items.map(compact) };
+  // keep the most recently used files only; empty entries go first
+  const isEmpty = (k: string) => !store[k].items?.length;
+  const newestFirst = (a: string, b: string) => Number(isEmpty(a)) - Number(isEmpty(b)) || store[b].t - store[a].t;
+  const keys = Object.keys(store).sort(newestFirst);
   for (const k of keys.slice(MAX_FILES)) delete store[k];
   for (const k of [...part.keys()]) if (!(k in store)) part.delete(k);
   // The stored text is `{"k":entry,"k2":entry2}`: write each changed entry out once, drop the oldest until it fits, and
@@ -101,7 +122,7 @@ export function saveAnnotations(
   if (total > MAX_BYTES) {
     const oldestFirst = Object.keys(store)
       .filter((k) => k !== key)
-      .sort((a, b) => store[a].t - store[b].t);
+      .sort((a, b) => newestFirst(b, a));
     for (const k of oldestFirst) {
       if (total <= MAX_BYTES) break;
       total -= (part.get(k)?.length ?? 0) + 1;
@@ -112,7 +133,7 @@ export function saveAnnotations(
   }
   const json = `{${[...part.values()].join(',')}}`;
   try {
-    storage.setItem(KEY, json);
+    storage.setItem(ANNOTATIONS_KEY, json);
     last = { raw: json, store, part };
     return true;
   } catch {

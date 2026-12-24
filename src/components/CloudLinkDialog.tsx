@@ -39,7 +39,7 @@ export function CloudLinkDialog({ open, onClose, onOpenLink, baseUrl, hasDriveKe
             <Cloud className="w-4 h-4 text-sky-400" />
             {t.cloud.title}
           </h2>
-          <button onClick={onClose} aria-label="Close" className="p-1 rounded text-slate-400 hover:text-white">
+          <button onClick={onClose} aria-label={t.modules.close} className="p-1 rounded text-slate-400 hover:text-white">
             <X className="w-4 h-4" />
           </button>
         </div>

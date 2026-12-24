@@ -54,7 +54,7 @@ import type { AnnotationApi } from './utils/annotations';
 import { dialogOpen, isTextEntry } from './utils/keyTargets';
 import { clashTopics } from './cli/queries';
 import { buildBcfZip, newGuid, parseBcfZip, type BcfComponent, type BcfTopic, type BcfVersion, type BcfViewpointData, type V3 } from './engine/bcf';
-import { loadAuthor, loadIssues, saveAuthor, saveIssues } from './utils/issueStorage';
+import { createIssueSync, ISSUES_KEY, loadAuthor, mergeIssues, saveAuthor } from './utils/issueStorage';
 import { DocPanel, DocItem, DOC_DEFAULT_WIDTH, clampDocWidth } from './components/DocPanel';
 import { cadSolidsToObject } from './engine/occtConverter';
 import { fcstdToObject } from './engine/fcstdParser';
@@ -1857,7 +1857,9 @@ export default function App() {
     const bytes = Uint8Array.from(atob(url.split(',')[1]), (ch) => ch.charCodeAt(0));
     void deliverFile(new Blob([bytes], { type: 'image/png' }), `kubiro-view-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`, models.find((m) => m.visible)?.fileName);
   };
-  const [issues, setIssues] = useState<BcfTopic[]>(() => loadIssues());
+  const [issueSync] = useState(createIssueSync);
+  const [issues, setIssues] = useState<BcfTopic[]>(issueSync.initial);
+  const [issueStoreTick, setIssueStoreTick] = useState(0);
   // The issue that was just deleted stays recoverable for a few seconds (a click on the wrong button must not lose the whole thread).
   const [deletedIssue, setDeletedIssue] = useState<{ topic: BcfTopic; index: number } | null>(null);
   useEffect(() => {
@@ -1879,9 +1881,19 @@ export default function App() {
   };
   const [issueAuthor, setIssueAuthorState] = useState<string>(() => loadAuthor());
   useEffect(() => {
-    if (!saveIssues(issues)) setErrorMsg(t.issues.storageFull);
+    const { issues: merged, saved } = issueSync.sync(issues);
+    if (!saved) setErrorMsg(t.issues.storageFull);
+    if (merged !== issues) setIssues((now) => (now === issues ? merged : mergeIssues(issues, now, merged)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [issues]);
+  }, [issues, issueStoreTick]);
+  // another tab stored issues: take them in
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === ISSUES_KEY || e.key === null) setIssueStoreTick((n) => n + 1);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
   const setIssueAuthor = (a: string) => {
     setIssueAuthorState(a);
     saveAuthor(a);

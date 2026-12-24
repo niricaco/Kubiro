@@ -433,3 +433,70 @@ test("two files opened right after the start share one origin, whatever the samp
   expect(Math.abs(b.min[1] - a.min[1])).toBeLessThan(0.01);
   expect(Math.abs(b.min[2] - a.min[2])).toBeLessThan(0.01);
 });
+
+// The same project open in two tabs, both used in turn: what one tab stores must not wipe what the other one stored.
+test.describe("two tabs", () => {
+  const second = async (page: Page) => {
+    const other = await page.context().newPage();
+    await other.goto("/");
+    await sampleReady(other);
+    return other;
+  };
+  const issue = async (page: Page, title: string) => {
+    await tab(page, "Issues");
+    await page.getByTestId("issue-new").click();
+    await page.getByLabel("Title").fill(title);
+    await page.getByTestId("issue-create-submit").click();
+  };
+
+  test("issues created in both tabs are all there, in both and after a reload", async ({ page }) => {
+    await page.goto("/");
+    await sampleReady(page);
+    const other = await second(page);
+    await issue(page, "from the first tab");
+    await issue(other, "from the second tab");
+    for (const p of [page, other]) await expect(p.getByTestId("issue-item")).toHaveCount(2);
+    // deleting in one tab deletes it in the other, and it does not come back with the next change
+    await page.getByRole("button", { name: "from the second tab" }).click();
+    await page.getByTestId("issue-item").getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(other.getByTestId("issue-item")).toHaveCount(1);
+    await issue(other, "third");
+    await other.reload();
+    await tab(other, "Issues");
+    await expect(other.getByTestId("issue-item")).toHaveCount(2);
+    await expect(other.getByRole("button", { name: "from the first tab" })).toBeVisible();
+    await expect(other.getByRole("button", { name: "third" })).toBeVisible();
+  });
+
+  test("markup drawn in both tabs on the same file is all kept", async ({ page }) => {
+    await page.goto("/");
+    await sampleReady(page);
+    const other = await second(page);
+    const draw = async (p: Page, dy: number) => {
+      await p.bringToFront();
+      if (!(await p.getByTestId("markup-bar").isVisible())) await p.getByTestId("markup-open").click();
+      await expect(p.getByTestId("markup-bar")).toBeVisible();
+      const b = (await p.getByTestId("markup-canvas").boundingBox())!;
+      const [x, y] = [b.x + b.width * 0.45, b.y + b.height * 0.5 + dy];
+      await p.mouse.move(x, y);
+      await p.mouse.down();
+      await p.mouse.move(x + 60, y + 10, { steps: 6 });
+      await p.mouse.up();
+    };
+    const stored = () =>
+      page.evaluate(() => {
+        const all = JSON.parse(localStorage.getItem("kubiro_annotations") ?? "{}") as Record<string, { items: unknown[] }>;
+        return Object.values(all).reduce((n, e) => n + e.items.length, 0);
+      });
+    await draw(page, 0);
+    await expect.poll(stored).toBe(1);
+    await draw(other, 40);
+    await expect.poll(stored).toBe(2);
+    // everything deleted in one tab stays deleted when the other one draws again
+    page.once("dialog", (d) => void d.accept());
+    await page.getByTestId("markup-clear").click();
+    await expect.poll(stored).toBe(0);
+    await draw(other, 80);
+    await expect.poll(stored).toBe(1);
+  });
+});
