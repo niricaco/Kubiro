@@ -7,6 +7,10 @@
 ### Changed
 - The first view after a load, "zoom to extents" and "focus" frame a model by its own size. A 100 mm part now fills the view and the grid follows it, for every format; before, the view was never closer than about 2.5 m, so small parts looked like dots. Models of building size keep the view they had.
 
+### Fixed
+- Saving markup is five times faster once the stored markup nears its size limit: a save no longer writes the whole store out again for every old file it drops, and an unchanged file's text is reused. A pen stroke on a full store took about 50 ms of page time.
+
+
 ## [1.90.0] - 2026-12-23
 
 Huge models (measured on two generated IFC files of 100,000 elements each, 235 MB together; every format benefits from the parts that are not about reading IFC).
