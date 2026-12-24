@@ -57,3 +57,41 @@ test("selecting an element does not rewrite the colour and visibility of every e
   await expect(page.getByTestId("properties-panel")).toBeVisible();
   expect(await settled(page, "fullSyncs"), "full passes after two selections").toBe(before);
 });
+
+test("x-ray draws every batch once per frame, like the normal view", async ({ page }) => {
+  // counts the model's draw calls of each frame (a batch is one multi-draw call)
+  await page.evaluate(() => {
+    const w = window as unknown as { __draws: number[] };
+    w.__draws = [];
+    let now = 0;
+    let scheduled = false;
+    const gl = (document.querySelector("main canvas") as HTMLCanvasElement).getContext("webgl2")!;
+    const ext = gl.getExtension("WEBGL_multi_draw") as unknown as Record<string, (...a: unknown[]) => void>;
+    for (const name of ["multiDrawElementsWEBGL", "multiDrawArraysWEBGL"]) {
+      const original = ext[name];
+      ext[name] = function (this: unknown, ...a: unknown[]) {
+        now++;
+        if (!scheduled) {
+          scheduled = true;
+          queueMicrotask(() => {
+            w.__draws.push(now);
+            now = 0;
+            scheduled = false;
+          });
+        }
+        return original.apply(this, a);
+      };
+    }
+  });
+  const drawsOfNextFrame = async (act: () => Promise<void>) => {
+    await page.evaluate(() => void ((window as unknown as { __draws: number[] }).__draws = []));
+    await act();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __draws: number[] }).__draws.length)).toBeGreaterThan(0);
+    return page.evaluate(() => (window as unknown as { __draws: number[] }).__draws.at(-1)!);
+  };
+  const xray = page.getByRole("button", { name: "X-Ray", exact: true });
+  const inXray = await drawsOfNextFrame(() => xray.click());
+  const normal = await drawsOfNextFrame(() => xray.click());
+  expect(normal, "the model is drawn").toBeGreaterThan(0);
+  expect(inXray, "draw calls in x-ray").toBe(normal);
+});
