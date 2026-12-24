@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as WebIFC from 'web-ifc';
 import { buildPropertySetLookup, getIfcApi, parseIfcFile } from '../../src/engine/ifcParser';
-import { readElementHeader, readPropertySetsFromText } from '../../src/engine/ifcText';
+import { createRoundBodyTest, readElementHeader, readPropertySetsFromText } from '../../src/engine/ifcText';
 import { argAt, decodeStepString, indexStepFile, createStepIndexer, refListAt, stringAt, typeAt } from '../../src/engine/stepText';
 import { buildSampleIfcModels } from '../../src/engine/sampleIfcModels';
 import { readFileSync } from 'node:fs';
@@ -246,6 +246,76 @@ describe('strings that are not what the standard says', () => {
     bytes[bytes.lastIndexOf(95)] = 0xe9; // the "_" becomes a lone 0xE9: "é" in Latin-1, invalid as UTF-8
     const ix = indexStepFile(bytes);
     expect(readElementHeader(ix, 1)?.name).toBe('F\u00e9l');
+  });
+});
+
+describe('lines that are not closed', () => {
+  // `(` without its `)`: the engine takes the `;` as the end of the instance, and so must the text reader. It used to read
+  // on to the end of the file for every such line (600 KB: 5 s without a pause, 5 MB: minutes).
+  const broken = (n: number) => {
+    let src = HEAD;
+    for (let i = 0; i < n; i++) {
+      const p = 4 * i + 10;
+      src += `#${p}=IFCPROPERTYSINGLEVALUE('N${i}',$,IFCLABEL('v'),$;\n#${p + 1}=IFCPROPERTYSET('g',$,'P',$,(#${p};\n`;
+      src += `#${p + 2}=IFCRELDEFINESBYPROPERTIES('r',$,$,$,(#1),#${p + 1});\n#${p + 3}=IFCWALL('w',$;\n`;
+    }
+    return enc(src + TAIL);
+  };
+  it('are read up to their own semicolon', async () => {
+    const buf = broken(4000);
+    const t0 = performance.now();
+    const ix = indexStepFile(buf);
+    const sets = (await readPropertySetsFromText(ix, 'en')).byElement.get(1)!;
+    const round = createRoundBodyTest(ix);
+    for (const id of ix.ids) {
+      readElementHeader(ix, id);
+      round(id);
+    }
+    expect(performance.now() - t0).toBeLessThan(1500); // 40 ms here; more than 10 s when every line is read to the end of the file
+    expect(sets.length).toBe(4000);
+    expect(sets[7]).toEqual({ name: 'P', properties: [{ name: 'N7', value: 'v' }] });
+    expect(readElementHeader(ix, 13)).toEqual({ type: 'IFCWALL', globalId: 'w', name: '', objectType: '' });
+  });
+  it('one shape shared by many elements is looked at once', () => {
+    let src = `${HEAD}#1=IFCPRODUCTDEFINITIONSHAPE($,$,(${'#2,'.repeat(20000)}#2));\n#2=IFCSHAPEREPRESENTATION($,'Axis','x',(#3));\n`;
+    for (let i = 0; i < 4000; i++) src += `#${i + 10}=IFCWALL('g',$,'n',$,$,$,#1,$,$);\n`;
+    const ix = indexStepFile(enc(src + TAIL));
+    const round = createRoundBodyTest(ix);
+    const t0 = performance.now();
+    for (const id of ix.ids) expect(round(id)).toBe(false);
+    expect(performance.now() - t0).toBeLessThan(1000);
+  });
+});
+
+describe('values the standard allows but few exporters write', () => {
+  it('match web-ifc: a comment after a number, a binary value, a code page', async () => {
+    const buf = enc(`${HEAD}#1=IFCPROPERTYSINGLEVALUE('Comment',$,IFCREAL(1.5/* mm */),$);
+#2=IFCPROPERTYSINGLEVALUE('Binary',$,IFCBINARY("0AF"),$);
+#3=IFCPROPERTYSINGLEVALUE('Cyrillic',$,IFCLABEL('\\PE\\\\S\\i'),$);
+#4=IFCQUANTITYLENGTH('Len',$,$,2.25E+01 /* m */);
+#5=IFCPROPERTYSET('g',$,'P',$,(#1,#2,#3));
+#6=IFCELEMENTQUANTITY('q',$,'Q',$,$,(#4));
+#7=IFCRELDEFINESBYPROPERTIES('r',$,$,$,(#9),#5);
+#8=IFCRELDEFINESBYPROPERTIES('s',$,$,$,(#9),#6);
+#9=IFCWALL('w',$,'W',$,$,$,$,$,$);
+${TAIL}`);
+    const { api, modelID } = await open(buf);
+    const viaApi = (await buildPropertySetLookup(api, modelID, undefined, 'en')).get(9);
+    api.CloseModel(modelID);
+    const viaText = (await readPropertySetsFromText(indexStepFile(buf), 'en')).byElement.get(9);
+    expect(viaText).toEqual(viaApi);
+    expect(viaText!.flatMap((s) => s.properties.map((p) => p.value))).toEqual(['1.500', '0AF', '\u0449', '22.500']);
+  });
+  it('the code page counts from where it is given: Hungarian letters of ISO 8859-2', () => {
+    expect(decodeStepString('\\S\\u \\PB\\\\S\\u \\S\\{ \\S\\i')).toBe('\u00f5 \u0151 \u0171 \u00e9');
+  });
+  it('reads a code page the runtime does not have as Latin-1', () => {
+    vi.stubGlobal('TextDecoder', class { constructor() { throw new RangeError('no such encoding'); } });
+    try {
+      expect(decodeStepString('\\PG\\\\S\\i')).toBe('\u00e9'); // a page no other test asks for: decoders are kept
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

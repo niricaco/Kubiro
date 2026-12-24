@@ -2355,7 +2355,13 @@ export default function App() {
       // the overlap with some surroundings, but never more than the two elements themselves
       const radius = Math.min(Math.max(overlapR * 1.5, 0.6), Math.max(bothR * 1.1, 0.6));
       const before = activeClashIdRef.current;
-      if (before !== id) setActiveClashId(id);
+      // the ref is set along with the state: the next picture may start before React has drawn, and must not take this
+      // clash for the user's choice
+      const activate = (v: string | null) => {
+        activeClashIdRef.current = v;
+        setActiveClashId(v);
+      };
+      if (before !== id) activate(id);
       await new Promise<void>((done) => {
         const fin = () => done();
         requestAnimationFrame(() => requestAnimationFrame(fin));
@@ -2365,7 +2371,7 @@ export default function App() {
       try {
         canvas = clashShotRef.current?.({ center: [...c.intersectionCenter] as [number, number, number], radius, width: opts?.width, height: opts?.height, cut: Math.max(overlapR * 1.2, 0.15) }) ?? null;
       } finally {
-        if (before !== id && activeClashIdRef.current === id) setActiveClashId(before);
+        if (before !== id && activeClashIdRef.current === id) activate(before);
       }
       if (!canvas) return null;
       const shot = canvas;

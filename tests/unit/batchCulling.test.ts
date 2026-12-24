@@ -133,6 +133,23 @@ describe('spatial order', () => {
       expect(box.getSize(new THREE.Vector3()).toArray()).toEqual([3, 3, 3]);
     }
   });
+  it('keeps neighbours together when other items are far away, at several distances', () => {
+    const pts: number[] = [];
+    for (let k = 0; k < 512; k++) {
+      const i = (k * 197) % 512;
+      pts.push(i % 8, Math.floor(i / 8) % 8, Math.floor(i / 64));
+    }
+    for (const far of [1e5, 1e9, 1e14, 1e30, 1e300]) pts.push(far, far, far);
+    pts.push(NaN, 0, 0, Infinity, 0, 0);
+    const order = [...spatialOrder(pts)];
+    expect([...order].sort((a, b) => a - b)).toEqual(Array.from({ length: 519 }, (_, i) => i));
+    const grid = order.filter((i) => i < 512);
+    for (let run = 0; run < 8; run++) {
+      const box = new THREE.Box3();
+      for (const i of grid.slice(run * 64, run * 64 + 64)) box.expandByPoint(new THREE.Vector3(pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]));
+      expect(box.getSize(new THREE.Vector3()).toArray()).toEqual([3, 3, 3]);
+    }
+  });
   it('copes with a single place, an empty list and invalid coordinates', () => {
     expect([...spatialOrder([1, 1, 1, 1, 1, 1])]).toEqual([0, 1]);
     expect(spatialOrder([]).length).toBe(0);

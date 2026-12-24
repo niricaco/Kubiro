@@ -87,36 +87,54 @@ function part1By2(v: number): number {
   return v >>> 0;
 }
 
+/** Up to this many items in one cell of the curve are left in their input order. */
+const CELL_ITEMS = 8;
+
 /**
  * Order (indices into the input) that keeps neighbours in space next to each other: points sorted along a Z-order
  * curve through their bounding box. `centers` holds x, y, z per item.
+ * The curve has 1024 cells along the longest side. One stray element far from the rest (a point left at 0,0,0 of a
+ * model with map coordinates) would put the whole model into a single cell, in no order at all, so the items of a
+ * crowded cell are sorted again along a curve through their own box.
  */
 export function spatialOrder(centers: Float64Array | Float32Array | number[]): Uint32Array {
   const n = Math.floor(centers.length / 3);
-  let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
-  for (let i = 0; i < n; i++) {
-    const x = centers[i * 3], y = centers[i * 3 + 1], z = centers[i * 3 + 2];
-    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
-    if (x < minX) minX = x;
-    if (x > maxX) maxX = x;
-    if (y < minY) minY = y;
-    if (y > maxY) maxY = y;
-    if (z < minZ) minZ = z;
-    if (z > maxZ) maxZ = z;
-  }
-  // one scale for the three axes: a cell of the curve is a cube in space, whatever the shape of the model
-  const extent = Math.max(maxX - minX, maxY - minY, maxZ - minZ);
-  const sx = extent > 0 ? 1023 / extent : 0;
-  const sy = sx;
-  const sz = sx;
   const codes = new Uint32Array(n);
-  for (let i = 0; i < n; i++) {
-    const x = centers[i * 3], y = centers[i * 3 + 1], z = centers[i * 3 + 2];
-    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue; // stays 0: first, with the corner
-    codes[i] = (part1By2((x - minX) * sx) | (part1By2((y - minY) * sy) << 1) | (part1By2((z - minZ) * sz) << 2)) >>> 0;
-  }
   const order = new Uint32Array(n);
   for (let i = 0; i < n; i++) order[i] = i;
-  // equal codes keep their input order (the comparison falls back to the index)
-  return order.sort((a, b) => codes[a] - codes[b] || a - b);
+  // every round shrinks the box it works on at least a thousandfold, so the list of open pieces runs dry
+  const open: [number, number][] = [[0, n]];
+  for (let piece = open.pop(); piece; piece = open.pop()) {
+    const [from, to] = piece;
+    const part = order.subarray(from, to);
+    let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+    for (const i of part) {
+      const x = centers[i * 3], y = centers[i * 3 + 1], z = centers[i * 3 + 2];
+      if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+      if (z < minZ) minZ = z;
+      if (z > maxZ) maxZ = z;
+    }
+    // one scale for the three axes: a cell of the curve is a cube in space, whatever the shape of the model
+    const scale = 1023 / Math.max(maxX - minX, maxY - minY, maxZ - minZ);
+    if (!(scale > 0 && scale < Infinity)) continue; // all in one place (or nothing to go by): input order
+    for (const i of part) {
+      const x = centers[i * 3], y = centers[i * 3 + 1], z = centers[i * 3 + 2];
+      // invalid coordinates: first, with the corner
+      codes[i] = !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)
+        ? 0
+        : (part1By2((x - minX) * scale) | (part1By2((y - minY) * scale) << 1) | (part1By2((z - minZ) * scale) << 2)) >>> 0;
+    }
+    // equal codes keep their input order (the comparison falls back to the index)
+    part.sort((a, b) => codes[a] - codes[b] || a - b);
+    for (let start = from, k = from + 1; k <= to; k++) {
+      if (k < to && codes[order[k]] === codes[order[start]]) continue;
+      if (k - start > CELL_ITEMS) open.push([start, k]);
+      start = k;
+    }
+  }
+  return order;
 }
