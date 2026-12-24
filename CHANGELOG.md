@@ -2,13 +2,22 @@
 
 ## Unreleased
 
-## [1.91.0] - 2026-12-24
+## [1.92.0] - 2026-12-24
 
 ### Changed
 - IFC files of 2 MB and more are read by the engine in a web worker, next to the page instead of inside it, while the page reads names and property sets from the file text at the same time. One file of 100,000 elements (117 MB) opens in 15.7 s instead of 19.6 s, the page is held for 5.9 s in all instead of 8.5 s, and the single call that opened the file (1.5 s without a break) no longer runs in the page. The worker is closed after each file, which gives the engine's memory back. Smaller files, the command line tools and browsers without workers read in the calling thread as before; the model is the same either way.
 
 ### Fixed
 - A start-up load that the user's own files had replaced could put its loading screen back over the work when its current file finished late. Its reports are now ignored from the moment it is replaced.
+
+## [1.91.0] - 2026-12-23
+
+### Changed
+- The first view after a load, "zoom to extents" and "focus" frame a model by its own size. A 100 mm part now fills the view and the grid follows it, for every format; before, the view was never closer than about 2.5 m, so small parts looked like dots. Models of building size keep the view they had.
+
+### Fixed
+- Saving markup is five times faster once the stored markup nears its size limit: a save no longer writes the whole store out again for every old file it drops, and an unchanged file's text is reused. A pen stroke on a full store took about 50 ms of page time.
+
 
 ## [1.90.0] - 2026-12-23
 

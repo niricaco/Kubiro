@@ -2176,13 +2176,23 @@ test("measuring an uncalibrated PDF offers its scale once, with the measured len
   await expect(page.getByTestId("scale-control")).toBeVisible({ timeout: 30_000 });
   await page.waitForTimeout(1500);
   const canvas = page.locator("canvas").first();
+  await afterFraming(page);
   const b = (await canvas.boundingBox())!;
-  // the fixture's top and bottom walls lie at about 29 % and 71 % of the canvas height, from 30 % to 70 % of its width
-  const measure = async (fy: number) => {
+  // The wall box corners on screen, from the model (not from fixed pixels, which depend on how the view is framed).
+  // The model box is the two walls: the top wall at v=0 and the bottom wall at v=1.
+  const corners = await page.evaluate(async () => {
+    const k = (window as unknown as { kubiro: { run: (n: string, a?: object) => Promise<unknown> } }).kubiro;
+    const [m] = (await k.run("kubiro.models")) as { box: { min: number[]; max: number[] } }[];
+    const tl = (await k.run("kubiro.project", { point: [m.box.min[0], 0, m.box.min[2]] })) as { x: number; y: number };
+    const br = (await k.run("kubiro.project", { point: [m.box.max[0], 0, m.box.max[2]] })) as { x: number; y: number };
+    return { tl, br };
+  });
+  const at = (u: number, v: number): [number, number] => [b.x + corners.tl.x + (corners.br.x - corners.tl.x) * u, b.y + corners.tl.y + (corners.br.y - corners.tl.y) * v];
+  const measure = async (v: number) => {
     await page.keyboard.press("Escape");
     await page.getByTestId("main-dock").getByRole("button", { name: /^Measure$/ }).click();
-    for (const fx of [0.38, 0.62]) {
-      const p: [number, number] = [b.x + b.width * fx, b.y + b.height * fy];
+    for (const u of [0.2, 0.8]) {
+      const p = at(u, v);
       await page.mouse.move(...p);
       await page.waitForTimeout(250);
       await page.mouse.click(...p);
@@ -2190,7 +2200,7 @@ test("measuring an uncalibrated PDF offers its scale once, with the measured len
     }
   };
   await page.getByRole("complementary").getByRole("button", { name: /^Measure/ }).click();
-  await measure(217 / 752);
+  await measure(0);
   // the Files tab opens with the scale block and the length field focused
   const actual = page.getByLabel("Actual length");
   await expect(actual).toBeFocused({ timeout: 10_000 });
@@ -2198,7 +2208,7 @@ test("measuring an uncalibrated PDF offers its scale once, with the measured len
   // a second measurement leaves the panel and the keyboard alone
   await page.getByRole("complementary").getByRole("button", { name: /^Measure/ }).click();
   await canvas.click({ position: { x: 5, y: 5 }, button: "right" }).catch(() => undefined);
-  await measure(533 / 752);
+  await measure(1);
   await page.waitForTimeout(800);
   await expect(page.getByText(/M-2/).first()).toBeVisible();
   await expect(page.getByLabel("Actual length")).toHaveCount(0);
@@ -3262,6 +3272,48 @@ test("modules read the same clash results as the panel shows, and each element i
   expect(seen.count).toBe(panel);
   expect(seen.resolved.length).toBeGreaterThan(0);
   expect(seen.resolved.every(Boolean)).toBe(true);
+});
+
+test("the first view frames a model by its own size: a 100 mm part fills the view like a building does", async ({ page, browser }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  const ratio = async (page: Page) => {
+    await afterFraming(page);
+    return page.evaluate(async () => {
+      const k = (window as unknown as { kubiro: { run: (n: string, a?: object) => Promise<unknown> } }).kubiro;
+      const cam = (await k.run("kubiro.camera")) as { position: number[]; target: number[] };
+      const models = (await k.run("kubiro.models")) as { box: { min: number[]; max: number[] } }[];
+      const lo = [Infinity, Infinity, Infinity];
+      const hi = [-Infinity, -Infinity, -Infinity];
+      for (const m of models) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], m.box.min[i]); hi[i] = Math.max(hi[i], m.box.max[i]); }
+      const diag = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+      const dist = Math.hypot(cam.position[0] - cam.target[0], cam.position[1] - cam.target[1], cam.position[2] - cam.target[2]);
+      return { diag, dist, ratio: dist / diag };
+    });
+  };
+  await page.getByRole("button", { name: "Load Sample Project" }).click();
+  await expect(page.getByText(/IFC2X3|IFC4/).first()).toBeVisible({ timeout: 60_000 });
+  const building = await ratio(page);
+  expect(building.diag, "the sample is a building").toBeGreaterThan(10);
+  // a second, empty browser (the first view is not taken from the saved one)
+  const other = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 1400, height: 800 } });
+  let part: { diag: number; dist: number; ratio: number };
+  try {
+    const p2 = await other.newPage();
+    await p2.goto("/");
+    await p2.waitForSelector("canvas", { timeout: 30_000 });
+    await p2.setInputFiles("input[type=file]", "tests/fixtures/small-part.obj");
+    await expect(p2.getByText("small-part.obj").first()).toBeVisible({ timeout: 30_000 });
+    part = await ratio(p2);
+  } finally {
+    await other.close();
+  }
+  expect(part.diag, "the part is 100 mm").toBeLessThan(0.3);
+  // the distance follows the size in both cases: the same few diagonals away, never a fixed floor of metres
+  for (const r of [building.ratio, part.ratio]) {
+    expect(r).toBeGreaterThan(0.8);
+    expect(r).toBeLessThan(3.5);
+  }
+  expect(part.dist, "a 100 mm part is looked at from a short distance").toBeLessThan(0.6);
 });
 
 test("a file that fails stays named when another open follows right after it", async ({ page }, testInfo) => {
