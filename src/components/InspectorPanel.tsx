@@ -41,6 +41,7 @@ import { getIfcCategoryLabel } from '../utils/ifcCategories';
 import { formatDistance } from './BimViewport';
 import { formatAngle, formatArea, polygonPerimeter } from '../utils/measureMath';
 import { IMPERIAL_UNITS, METRIC_UNITS, isImperial } from '../utils/units';
+import { groupPairText } from '../utils/clashGroups';
 import { useTranslation, type Language } from '../i18n/useTranslation';
 import { LangChoice } from './LangChoice';
 import { CopyButton } from './CopyButton';
@@ -325,7 +326,7 @@ const ClashRows = React.memo(
                         B: {c.modelBName} · {c.storeyName}
                       </div>
                       <div className="text-[11px] text-sky-300/80 truncate min-h-[14px]">
-                        {c.groupAName !== undefined ? `${c.groupAName} × ${c.groupBName}` : ''}
+                        {groupPairText(c.groupAName, c.groupBName)}
                       </div>
                     </div>
                   );

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { clashCsvRows, csvCell, csvLine, csvSafeText } from '../../src/utils/csv';
+import { clashCsvRows, clashCsvText, CSV_FORMAT_HU, csvCell, csvLine, csvSafeText } from '../../src/utils/csv';
 import { clashCsv } from '../../src/cli/queries';
 import { en } from '../../src/i18n/en';
+import { hu } from '../../src/i18n/hu';
 import type { ClashRecord } from '../../src/types/bim';
 
 describe('CSV cells keep text from model files as text', () => {
@@ -31,5 +32,16 @@ describe('clash report CSV', () => {
     const cli = clashCsv([clash], 'en').replace('\ufeff', '').split('\r\n');
     expect(cli[0]).toBe(app[0]);
     expect(cli[1]).toBe(app[1].replace('"12.345"', '"12.3"'));
+  });
+
+  it('in Hungarian it opens in Hungarian Excel: semicolons, decimal commas, every header translated', () => {
+    const [head, row] = clashCsvText([clash], hu, CSV_FORMAT_HU).replace('\ufeff', '').split('\r\n');
+    expect(head.split(';')).toHaveLength(13);
+    expect(head.startsWith('"Sorszám";"Típus"')).toBe(true);
+    expect(row).toContain(';"12,345";');
+    expect(clashCsv([clash], 'hu')).toContain(';"12,3";');
+    // text from model files stays text with semicolons too
+    for (const cell of ["'=A.ifc", "'@name", `'+HYPERLINK(""x"")`, "'=g", "'\tLevel"]) expect(row, cell).toContain(`;"${cell}"`);
+    expect(row).not.toMatch(/(^|;)"[=@+\t]/);
   });
 });

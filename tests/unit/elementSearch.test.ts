@@ -92,4 +92,10 @@ describe('element search', () => {
       expect(reads).toBeLessThanOrEqual(2);
     });
   });
+  it('accents do not count, on either side', () => {
+    const hu = { id: 'm', elements: new Map([[1, el(1, 'Tűzgátló ajtó', 'IfcDoor', [['Anyag', 'Tölgy']])]]) } as unknown as LoadedIfcModel;
+    for (const q of ['tuzgatlo', 'TŰZGÁTLÓ', 'anyag=tolgy', 'ajto', 'tu\u030bzga\u0301tlo']) expect(searchElements([hu], q).total, q).toBe(1);
+    expect(searchElements([model], 'wáll').total).toBe(2);
+    expect(searchElements([hu], 'tolgyes').total).toBe(0);
+  });
 });

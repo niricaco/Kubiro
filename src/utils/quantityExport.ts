@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { csvSafeText } from './csv';
+import { CSV_FORMAT_EN, CSV_FORMAT_HU, csvSafeText, type CsvFormat } from './csv';
 import type { ElementMesh, IfcElementRecord, LoadedIfcModel } from '../types/bim';
 
 export interface QuantityRow {
@@ -110,14 +110,7 @@ export function buildQuantityRows(models: LoadedIfcModel[]): QuantityRow[] {
   return rows;
 }
 
-export interface CsvFormat {
-  /** Field separator: ',' for English Excel, ';' where the decimal mark is a comma (e.g. Hungarian Excel). */
-  sep: ',' | ';';
-  decimal: '.' | ',';
-}
-
-export const CSV_FORMAT_EN: CsvFormat = { sep: ',', decimal: '.' };
-export const CSV_FORMAT_HU: CsvFormat = { sep: ';', decimal: ',' };
+export { CSV_FORMAT_EN, CSV_FORMAT_HU, type CsvFormat };
 
 const safeText = csvSafeText;
 

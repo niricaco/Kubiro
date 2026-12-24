@@ -44,7 +44,7 @@ import { parseCadFile } from './engine/cadParser';
 import { isImperial, readUnitSystem, writeUnitSystem } from './utils/units';
 import { formatAngle, formatArea } from './utils/measureMath';
 import { buildQuantityRows, CSV_FORMAT_EN, CSV_FORMAT_HU, quantityCsv } from './utils/quantityExport';
-import { clashCsvRows, csvLine } from './utils/csv';
+import { clashCsvText } from './utils/csv';
 import { classifyPdf, pdfTitle, parsePdfFile } from './engine/pdfParser';
 import { IssuesPanel, type IssueForm } from './components/IssuesPanel';
 import { deliverFile } from './utils/exportFile';
@@ -2413,8 +2413,8 @@ export default function App() {
   };
 
   const handleExportClashesCsv = () => {
-    const csv = clashCsvRows(clashes, t).map((r) => csvLine(r)).join('\n');
-    const blob = new Blob(['\uFEFF' + csv], {
+    const csv = clashCsvText(clashes, t, lang === 'hu' ? CSV_FORMAT_HU : CSV_FORMAT_EN);
+    const blob = new Blob([csv], {
       type: 'text/csv;charset=utf-8;',
     });
     const url = URL.createObjectURL(blob);

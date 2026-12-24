@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [1.95.6] - 2026-12-24
+
+### Fixed
+- The clash report CSV opens in columns in Hungarian Excel: with the Hungarian language it uses semicolons and decimal commas, like the quantities CSV, and its first column header is translated. The command line tools do the same with `--lang hu`.
+- Element search ignores accents: "foldszint" finds "Földszint", and the other way round.
+- Clash rows no longer show "— × —" when groups are switched on but neither element is in one.
+
 ## [1.95.4] - 2026-12-24
 
 ### Fixed

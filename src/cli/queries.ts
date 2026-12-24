@@ -5,7 +5,7 @@ import type { ClashRecord, IfcElementRecord, LoadedIfcModel } from '../types/bim
 import { runClashDetectionAsync, MAX_CLASH_RESULTS } from '../engine/clashDetection';
 import { groupsPerModel, parseGroupConfig, type ClashGroupConfig } from '../utils/clashGroups';
 import { buildQuantityRows, quantityCsv, CSV_FORMAT_EN, CSV_FORMAT_HU, type QuantityRow } from '../utils/quantityExport';
-import { clashCsvRows, csvLine } from '../utils/csv';
+import { clashCsvText } from '../utils/csv';
 import { searchElements } from '../utils/elementSearch';
 import { getIfcCategoryLabel } from '../utils/ifcCategories';
 import { buildBcfZip, toBcf, type BcfComponent, type BcfTopic, type V3 } from '../engine/bcf';
@@ -260,8 +260,7 @@ export function clashJson(models: LoadedIfcModel[], c: ClashRecord) {
 
 /** Same columns as the app's clash CSV export. */
 export function clashCsv(clashes: ClashRecord[], lang: Language = 'en'): string {
-  const t = lang === 'hu' ? hu : en;
-  return '\ufeff' + clashCsvRows(clashes, t, (mm) => round(mm, 1)).map((r) => csvLine(r)).join('\r\n');
+  return clashCsvText(clashes, lang === 'hu' ? hu : en, lang === 'hu' ? CSV_FORMAT_HU : CSV_FORMAT_EN, (mm) => round(mm, 1));
 }
 
 function componentOf(model: LoadedIfcModel | undefined, expressID: number): BcfComponent {

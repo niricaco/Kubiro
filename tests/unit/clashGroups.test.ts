@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  UNGROUPED, emptyGroupConfig, groupIdsOf, groupLabel, groupsPerModel, isPairEnabled, pairKey,
+  UNGROUPED, emptyGroupConfig, groupIdsOf, groupLabel, groupPairText, groupsPerModel, isPairEnabled, pairKey,
   parseGroupConfig, serializeGroupConfig, setPairEnabled, shouldTestPair, type ClashGroupConfig,
 } from '../../src/utils/clashGroups';
 
@@ -62,6 +62,13 @@ describe('pairs and labels', () => {
     expect(isPairEnabled(off, 'b', 'a')).toBe(false);
     expect(isPairEnabled(setPairEnabled(off, 'a', 'b', true), 'a', 'b')).toBe(true);
     expect(isPairEnabled(cfg, 'b1', 'b1')).toBe(false);
+  });
+  it('a clash row names the groups only when at least one element is in a group', () => {
+    const none = groupLabel([], cfg);
+    expect(groupPairText('MEP', 'Sprinkler')).toBe('MEP × Sprinkler');
+    expect(groupPairText('MEP', none)).toBe('MEP × —');
+    expect(groupPairText(none, none)).toBe('');
+    expect(groupPairText(undefined, undefined)).toBe('');
   });
   it('groupLabel joins names', () => {
     expect(groupLabel(['mep', 'spr'], cfg)).toBe('MEP, Sprinkler');
