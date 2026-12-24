@@ -366,37 +366,59 @@ function goesThroughThinPart(thin: ElementMesh[], box: THREE.Box3, axis: 0 | 1 |
 /** How far a cut line may run inside the outline of a part and still count as following its edge. */
 const TOUCH_M = 0.002;
 
+/** Corners at heights closer than this (metres) are at the same height. */
+const FLAT_M = 5e-4;
+
+/**
+ * Are all faces either square to the axis or along it? Then the section is one and the same between two corner
+ * heights and one cut there tells everything. With `lo` and `hi` the square faces must also be at those two ends, so
+ * that the outline is the section all along. A turned or sloping shape is neither: its outline says nothing about
+ * where it really is.
+ */
+function isStraight(soup: TriangleSoup, axis: 0 | 1 | 2, lo?: number, hi?: number): boolean {
+  const T = soup.data;
+  const iu = (axis + 1) % 3, iv = (axis + 2) % 3;
+  for (let t = 0; t < soup.count * STRIDE; t += STRIDE) {
+    const bottom = T[t + 9 + axis], top = T[t + 12 + axis];
+    if (top - bottom <= FLAT_M) {
+      if (lo !== undefined && hi !== undefined && Math.min(Math.abs(bottom - lo), Math.abs(top - hi)) > FLAT_M) return false;
+      continue;
+    }
+    // along the axis: the lean of the face over its own height stays under the same limit
+    const e1u = T[t + 3 + iu] - T[t + iu], e1v = T[t + 3 + iv] - T[t + iv], e1h = T[t + 3 + axis] - T[t + axis];
+    const e2u = T[t + 6 + iu] - T[t + iu], e2v = T[t + 6 + iv] - T[t + iv], e2h = T[t + 6 + axis] - T[t + axis];
+    const nh = Math.abs(e1u * e2v - e1v * e2u), across = Math.hypot(e1v * e2h - e1h * e2v, e1h * e2u - e1u * e2h);
+    if (nh * (top - bottom) > FLAT_M * across) return false;
+  }
+  return true;
+}
+
 /**
  * Do the two only touch around the edges of `part`? The contacts of a stiffener with two flanges and the web, or of a
  * wall with the floor and the upstand of one slab, add up to a region as large as the whole part, although nothing
- * goes into anything.
+ * goes into anything. The answer is yes only for straight shapes, where the sections prove it (see isStraight).
  */
 function onlyTouchesAlongEdges(part: ElementMesh[], box: THREE.Box3, axis: 0 | 1 | 2, other: ElementMesh[]): boolean {
   const section = new SectionTest(part, box, axis, other, 0);
-  if (!section.usable) return false;
-  const lo = box.min.getComponent(axis), size = box.max.getComponent(axis) - lo;
-  const levels = section.levels(lo, lo + size, TOUCH_M);
+  const lo = box.min.getComponent(axis), hi = box.max.getComponent(axis);
+  if (!section.usable || !isStraight(_part, axis, lo, hi) || !isStraight(_other, axis)) return false;
+  const levels = section.levels(lo, hi, TOUCH_M);
   if (!levels) return false;
   if (levels.some((level) => section.at(level, TOUCH_M) !== 'none')) return false;
   // no line of the other in the outline also holds where the part lies wholly inside the other: not a touch
   const p = new THREE.Vector3();
   const T = _part.data;
-  const iu = (axis + 1) % 3, iv = (axis + 2) % 3;
-  const faces: number[] = [];
+  let faces = 0;
   for (let at = 0; at < _part.count * STRIDE; at += STRIDE) {
-    // a side face seen edge-on has its middle on the outline, where the other may touch
-    const area = (T[at + 3 + iu] - T[at + iu]) * (T[at + 6 + iv] - T[at + iv]) - (T[at + 3 + iv] - T[at + iv]) * (T[at + 6 + iu] - T[at + iu]);
-    if (Math.abs(area) > 1e-9) faces.push(at);
-  }
-  const step = Math.max(1, Math.ceil(faces.length / 8));
-  for (let k = 0; k < faces.length; k += step) {
-    const at = faces[k];
+    if (T[at + 12 + axis] - T[at + 9 + axis] > FLAT_M) continue; // a side face has its middle on the outline
+    if (T[at + 9 + axis] - lo > FLAT_M) continue; // one end is enough, the outline is the same all along
+    if (++faces > MAX_LEVELS) return false;
     p.set(T[at] + T[at + 3] + T[at + 6], T[at + 1] + T[at + 4] + T[at + 7], T[at + 2] + T[at + 5] + T[at + 8]).divideScalar(3);
     for (const level of levels) {
       if (pointInsideMeshes(p.setComponent(axis, level), other, true)) return false;
     }
   }
-  return faces.length > 0;
+  return faces > 0;
 }
 
 /** Depth of a hard contact: the smallest side of its region, unless one part goes through a thin one or only touches. */

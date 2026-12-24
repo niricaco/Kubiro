@@ -185,4 +185,17 @@ describe('clash narrow phase', () => {
     const pipe = model('b', new THREE.CylinderGeometry(0.05, 0.05, 1, 24).rotateX(Math.PI / 2), [moved(0, 0, 0.4005), moved(1, 0, 0.6)]);
     expect(run(wall, pipe).map((c) => [c.elementBExpressID, c.severity])).toEqual([[1, 'hard']]); // the second one only touches
   });
+
+  it('turned parts that cut into each other stay a clash', () => {
+    const solid = (id: string, half: number[], matrix: number[]) =>
+      model(id, new THREE.BoxGeometry(half[0] * 2, half[1] * 2, half[2] * 2), [new THREE.Matrix4().fromArray(matrix)]);
+    // a 20 mm plate 48 mm deep in the corner of a block
+    const block = solid('a', [0.427868, 0.201076, 0.100209], [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+    const plate = solid('b', [0.743638, 0.01, 0.123266], [0.534447, -0.625247, 0.568711, 0, 0.632028, -0.151101, -0.760071, 0, 0.561165, 0.76566, 0.314418, 0, 0.255, 0.17, -0.23, 1]);
+    expect(run(block, plate).map((c) => c.severity)).toEqual(['hard']);
+    // a beam 32 mm deep in a mirrored block
+    const beam = solid('a', [0.744562, 0.065185, 0.073584], [-0.622494, 0.634572, -0.458061, 0, -0.780185, -0.549334, 0.299237, 0, 0.061741, -0.543645, -0.837041, 0, 0, 0, 0, 1]);
+    const mirrored = solid('b', [0.307536, 0.235107, 0.066475], [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.28, 0.225, 0.115, 1]);
+    expect(run(beam, mirrored).map((c) => c.severity)).toEqual(['hard']);
+  });
 });
