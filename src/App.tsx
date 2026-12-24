@@ -462,6 +462,8 @@ export default function App() {
     loadGenRef.current++;
     setLoadCancelling(true);
   }, []);
+  // the loading screen as every load may set it; a load works through its own guarded copy (see loadFilesBuffers)
+  const showLoadingState = setLoadingState;
   const loadFilesBuffers = useCallback(
     async (
       entries: {
@@ -487,6 +489,12 @@ export default function App() {
       // write the sample project's shift into the workspace of the files that came after it (the models ended up far apart).
       let localShared: THREE.Vector3 | null = resetExisting ? null : sharedOffsetRef.current;
       const stillCurrent = () => loadGenRef.current === gen && (epoch === undefined || epoch === loadEpochRef.current);
+      // A start-up load that the user's own files replaced keeps running until its current file is read (the engine works
+      // in the background and reports late): it must not put its loading screen back over the user's work.
+      const setLoadingState: typeof showLoadingState = (state) => {
+        if (epoch !== undefined && epoch !== loadEpochRef.current) return;
+        showLoadingState(state);
+      };
       if (resetExisting && stillCurrent()) sharedOffsetRef.current = null;
 
       const loadStartedAt = performance.now();
