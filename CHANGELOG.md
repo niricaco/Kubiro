@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## [1.95.0] - 2026-12-24
+
+### Changed
+- X-ray and faded models draw every batch once per frame instead of twice, which halves the drawing work. Real glass is still drawn back faces first.
+- Clash detection works through the triangles of touching elements without making an object for every corner, and leaves a pair of triangles as soon as one lies clear of the other's plane. A complete run of everything against everything on 200,000 generated elements (450,000 overlapping pairs) takes 6.4 s instead of 9.8 s. Very detailed elements (5,000 triangles each) are tested twice as fast, and with a clearance distance about ten times as fast: triangles further apart than the clearance are no longer measured. The clashes, depths and places are the same.
+
+### Fixed
+- A beam or pipe straight through a flat part thinner than 5 mm (a steel plate, a pane) was taken for two faces that only touch and was not reported. It is now a hard clash. Parts that lie against each other, touch only along their edges (a stiffener in a beam) or sit in a groove are still left out.
+
 ## [1.94.1] - 2026-12-24
 
 ### Fixed

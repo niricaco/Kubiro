@@ -3716,6 +3716,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         mat.opacity = nextOpacity;
         mat.transparent = nextTransparent;
         mat.depthWrite = !nextTransparent;
+        // X-ray or a faded model: three.js would draw every see-through batch twice (back faces, then front faces) and
+        // look its shader up again each time. Only real glass keeps that; for a whole model it doubled the work.
+        mat.forceSinglePass = origOpacity >= 0.99;
         mat.clippingPlanes = nextClipPlanes;
         mat.clipShadows = nextClipPlanes.length > 0;
         mat.wireframe = displayMode === 'wireframe';
