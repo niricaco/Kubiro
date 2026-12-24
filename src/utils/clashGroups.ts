@@ -64,9 +64,17 @@ export function shouldTestPair(idsA: string[], idsB: string[], cfg: ClashGroupCo
   return A.some((x) => B.some((y) => isPairEnabled(cfg, x, y)));
 }
 
-export function groupLabel(ids: string[], cfg: ClashGroupConfig, ungroupedLabel = '—'): string {
+const NO_GROUP = '—';
+
+export function groupLabel(ids: string[], cfg: ClashGroupConfig, ungroupedLabel = NO_GROUP): string {
   if (ids.length === 0) return ungroupedLabel;
   return ids.map((id) => cfg.groups.find((g) => g.id === id)?.name ?? id).join(', ');
+}
+
+/** "Architecture × MEP" for a clash row; empty when neither element is in a group. */
+export function groupPairText(a: string | undefined, b: string | undefined): string {
+  const [x, y] = [a || NO_GROUP, b || NO_GROUP];
+  return x === NO_GROUP && y === NO_GROUP ? '' : `${x} × ${y}`;
 }
 
 let counter = 0;

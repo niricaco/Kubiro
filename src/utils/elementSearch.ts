@@ -16,6 +16,13 @@ export interface SearchTerm {
   value: string;
 }
 
+/** Text as it is compared: case and accents do not count, so "foldszint" finds "Földszint" (and the other way round). */
+export function foldText(s: string): string {
+  const lower = s.toLowerCase();
+  // most names are plain ASCII: leave out the costly step
+  return /[^\x00-\x7f]/.test(lower) ? lower.normalize('NFD').replace(/\p{M}/gu, '') : lower;
+}
+
 export function parseSearchQuery(query: string): SearchTerm[] {
   const terms: SearchTerm[] = [];
   const re = /"([^"]*)"|(\S+)/g;
@@ -26,9 +33,9 @@ export function parseSearchQuery(query: string): SearchTerm[] {
     // quoted text is plain text, never split on = or :
     const sep = m[1] !== undefined ? -1 : raw.search(/[=:]/);
     if (sep >= 0) {
-      terms.push({ key: raw.slice(0, sep).toLowerCase(), value: raw.slice(sep + 1).toLowerCase() });
+      terms.push({ key: foldText(raw.slice(0, sep)), value: foldText(raw.slice(sep + 1)) });
     } else {
-      terms.push({ key: null, value: raw.toLowerCase() });
+      terms.push({ key: null, value: foldText(raw) });
     }
   }
   return terms;
@@ -44,7 +51,7 @@ function setMatches(ps: IfcPropertySetInfo, term: SearchTerm, cache: SetCache): 
   const v = term.value;
   if (term.key === null) {
     for (const p of ps.properties) {
-      if (p.name.toLowerCase().includes(v) || String(p.value).toLowerCase().includes(v)) {
+      if (foldText(p.name).includes(v) || foldText(String(p.value)).includes(v)) {
         hit = true;
         break;
       }
@@ -52,7 +59,7 @@ function setMatches(ps: IfcPropertySetInfo, term: SearchTerm, cache: SetCache): 
   } else {
     const key = term.key;
     for (const p of ps.properties) {
-      if ((key === '' || p.name.toLowerCase().includes(key)) && String(p.value).toLowerCase().includes(v)) {
+      if ((key === '' || foldText(p.name).includes(key)) && foldText(String(p.value)).includes(v)) {
         hit = true;
         break;
       }
@@ -66,19 +73,19 @@ function matchesTerm(el: IfcElementRecord, term: SearchTerm, cache: SetCache): b
   if (term.key === null) {
     const v = term.value;
     if (
-      el.name.toLowerCase().includes(v) ||
-      el.ifcType.toLowerCase().includes(v) ||
-      el.storeyName.toLowerCase().includes(v) ||
-      el.globalId.toLowerCase().includes(v)
+      foldText(el.name).includes(v) ||
+      foldText(el.ifcType).includes(v) ||
+      foldText(el.storeyName).includes(v) ||
+      foldText(el.globalId).includes(v)
     ) {
       return true;
     }
   } else {
     const key = term.key;
-    if (key === 'name' && el.name.toLowerCase().includes(term.value)) return true;
-    if ((key === 'type' || key === 'category') && el.ifcType.toLowerCase().includes(term.value)) return true;
-    if ((key === 'level' || key === 'storey') && el.storeyName.toLowerCase().includes(term.value)) return true;
-    if ((key === 'guid' || key === 'globalid' || key === 'id') && el.globalId.toLowerCase().includes(term.value)) return true;
+    if (key === 'name' && foldText(el.name).includes(term.value)) return true;
+    if ((key === 'type' || key === 'category') && foldText(el.ifcType).includes(term.value)) return true;
+    if ((key === 'level' || key === 'storey') && foldText(el.storeyName).includes(term.value)) return true;
+    if ((key === 'guid' || key === 'globalid' || key === 'id') && foldText(el.globalId).includes(term.value)) return true;
   }
   for (const ps of el.propertySets) if (setMatches(ps, term, cache)) return true;
   return false;
