@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.95.2] - 2026-12-24
+
+### Fixed
+- A clash picture for modules draws only the corner of the canvas it needs, in the shape asked for, so it costs a fraction of a full frame. Pictures of other shapes than the viewport are no longer cropped from it: the camera is set for that shape.
+
 ## [1.95.0] - 2026-12-24
 
 ### Changed

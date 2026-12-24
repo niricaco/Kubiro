@@ -346,7 +346,7 @@ export interface ClashApi {
   /**
    * A picture of one clash as the viewer shows it: the two elements highlighted, the camera on the overlap (an
    * isometric view that fits the overlap with some of its surroundings). PNG; `width` and `height` default to the
-   * size of the viewport (at most 1280 wide) and the picture is cropped, not stretched, to a given shape.
+   * size of the viewport (at most 1280 wide); a given shape is drawn in that shape, not stretched.
    * The user's camera, selection and active clash are put back right after each picture; sections and hidden
    * elements stay as the user has them, so the picture shows what the user's view would show. Pictures are taken
    * one after another and the page is given time to draw between them, so a long list can be done in a loop.
