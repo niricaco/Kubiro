@@ -2369,6 +2369,21 @@ test("markup: draw, add a note, undo, keep it per file, export BCF/PDF", async (
   await again.setInputFiles("input[type=file]", "tests/fixtures/plan.pdf");
   await expect(again.getByTestId("scale-control")).toBeVisible({ timeout: 30_000 });
   await expect(again.getByTestId("markup-open")).toContainText("3");
+  // both pages have the file open: a mark made in one is not lost when the other one saves next
+  await page.getByTestId("markup-tool-text").click();
+  await page.mouse.click(cx - 60, cy + 170);
+  await page.getByTestId("markup-text-input").fill("From the first tab");
+  await page.getByTestId("markup-text-input").press("Enter");
+  await expect(page.getByTestId("markup-bar")).toContainText("4 marks");
+  await expect(again.getByTestId("markup-open")).toContainText("4");
+  await again.getByTestId("markup-open").click();
+  await again.getByTestId("markup-tool-text").click();
+  const box2 = (await again.getByTestId("markup-canvas").boundingBox())!;
+  await again.mouse.click(box2.x + box2.width / 2, box2.y + box2.height / 2);
+  await again.getByTestId("markup-text-input").fill("From the second tab");
+  await again.getByTestId("markup-text-input").press("Enter");
+  await expect(again.getByTestId("markup-bar")).toContainText("5 marks");
+  await expect(page.getByTestId("markup-bar")).toContainText("5 marks");
 });
 
 test("file cards can be reordered by dragging the grip (mouse) and with the arrow keys", async ({ page }) => {
@@ -3382,6 +3397,23 @@ test("modules get a picture of one clash; the user's view, selection and active 
   expect(await chosen.innerText()).toBe(chosenText);
   const camAfter = await page.evaluate(async () => (await (window as any).kubiro.run("kubiro.camera")) as { position: number[] });
   for (let i = 0; i < 3; i++) expect(camAfter.position[i]).toBeCloseTo(camBefore.position[i], 6);
+  // asked for together while the view cannot be drawn: no pictures, and the user's choice is still the active clash
+  const none = await page.evaluate(async () => {
+    const k = (window as any).kubiro;
+    const list = (await k.run("kubiro.clashes")).clashes as { id: string }[];
+    const canvases = [...document.querySelectorAll("canvas")];
+    const was = canvases.map((c) => c.style.display);
+    canvases.forEach((c) => (c.style.display = "none"));
+    try {
+      return await Promise.all(list.slice(-3).map((c) => k.run("kubiro.clashSnapshot", { id: c.id })));
+    } finally {
+      canvases.forEach((c, i) => (c.style.display = was[i]));
+    }
+  });
+  expect(none.every((p) => p === null)).toBe(true);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await expect(chosen).toHaveCount(1);
+  expect(await chosen.innerText()).toBe(chosenText);
 });
 
 test("the first view frames a model by its own size: a 100 mm part fills the view like a building does", async ({ page, browser }) => {

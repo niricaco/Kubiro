@@ -201,6 +201,7 @@ export function createRoundBodyTest(index: StepIndex): (elementId: number) => bo
   const b = index.buffer;
   const itemMemo = new Map<number, boolean>();
   const repMemo = new Map<number, boolean | null>();
+  const shapeMemo = new Map<number, boolean>(); // many elements may share one shape with a long list
   const refs: number[] = [];
 
   const roundItem = (id: number, depth: number): boolean => {
@@ -251,11 +252,7 @@ export function createRoundBodyTest(index: StepIndex): (elementId: number) => bo
     return result;
   };
 
-  return (elementId: number) => {
-    const off = index.offsetOf(elementId);
-    if (off < 0) return false;
-    // IfcProduct: GlobalId, OwnerHistory, Name, Description, ObjectType, ObjectPlacement, Representation
-    const shape = index.offsetOf(refAt(b, argAt(b, off, 6)));
+  const roundShape = (shape: number): boolean => {
     if (shape < 0 || typeAt(b, shape) !== 'IFCPRODUCTDEFINITIONSHAPE') return false;
     refs.length = 0;
     if (!refListAt(b, argAt(b, shape, 2), refs)) return false;
@@ -266,5 +263,18 @@ export function createRoundBodyTest(index: StepIndex): (elementId: number) => bo
       if (r === true) bodies++;
     }
     return bodies > 0;
+  };
+
+  return (elementId: number) => {
+    const off = index.offsetOf(elementId);
+    if (off < 0) return false;
+    // IfcProduct: GlobalId, OwnerHistory, Name, Description, ObjectType, ObjectPlacement, Representation
+    const id = refAt(b, argAt(b, off, 6));
+    let round = shapeMemo.get(id);
+    if (round === undefined) {
+      round = roundShape(index.offsetOf(id));
+      shapeMemo.set(id, round);
+    }
+    return round;
   };
 }

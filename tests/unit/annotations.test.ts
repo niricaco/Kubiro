@@ -45,6 +45,38 @@ describe('markup storage', () => {
     s.setItem('kubiro_annotations', JSON.stringify({ k: { t: 1, items: [{ id: 'x', kind: 'pen', pts: [[1, 2]] }, mark('ok')] } }));
     expect(loadAnnotations('k', s).map((x) => x.id)).toEqual(['ok']);
   });
+  it('keeps marks in place in a file with map coordinates', () => {
+    const s = mem();
+    const origin: [number, number, number] = [-650000, -120, 5200000]; // metres: 7 digits would be a 10 cm and a 1 m grid
+    const drawn: [number, number, number][] = [[1.2345, 0, 2.3456], [1.3345, 0, 2.5456]];
+    const note: [number, number, number] = [7.1234, 0, 3.4567];
+    saveAnnotations('site|1', [{ ...mark('a'), pts: drawn.map((p) => toStored(p, origin, 1)) }, { ...mark('t'), kind: 'text', pts: [toStored(note, origin, 1)] }], s);
+    const [line, text] = loadAnnotations('site|1', s);
+    line.pts.map((p) => fromStored(p, origin, 1)).forEach((p, i) => p.forEach((v, axis) => expect(Math.abs(v - drawn[i][axis])).toBeLessThan(1e-5)));
+    fromStored(text.pts[0], origin, 1).forEach((v, axis) => expect(Math.abs(v - note[axis])).toBeLessThanOrEqual(0.0051));
+  });
+  it('saves the marks just drawn even when the stored files are dated later than now', () => {
+    const s = mem();
+    const ahead = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`f${i}`, { t: Date.now() + 1e9 + i, items: [mark('a')] }]));
+    s.setItem('kubiro_annotations', JSON.stringify(ahead));
+    expect(saveAnnotations('new', [mark('n')], s)).toBe(true);
+    expect(loadAnnotations('new', s).map((x) => x.id)).toEqual(['n']);
+    expect(loadAnnotations('f0', s)).toEqual([]);
+    expect(loadAnnotations('f59', s).length).toBe(1);
+  });
+  it('a damaged entry of one file does not stop another file from being saved', () => {
+    const s = mem();
+    s.setItem('kubiro_annotations', JSON.stringify({ bad: null, ok: { t: 1, items: [mark('o')] } }));
+    expect(saveAnnotations('new', [mark('n')], s)).toBe(true);
+    expect(loadAnnotations('ok', s).length).toBe(1);
+  });
+  it('keeps what another tab stored for other files', () => {
+    const s = mem();
+    saveAnnotations('a', [mark('a')], s);
+    s.setItem('kubiro_annotations', JSON.stringify({ ...JSON.parse(s.getItem('kubiro_annotations')!), b: { t: Date.now(), items: [mark('b')] } }));
+    saveAnnotations('a', [mark('c')], s);
+    expect(loadAnnotations('b', s).map((x) => x.id)).toEqual(['b']);
+  });
   it('forgets the oldest files when the store gets too big', () => {
     const s = mem();
     for (let i = 0; i < 40; i++) saveAnnotations(`f${i}`, [mark('a', 12000)], s);
