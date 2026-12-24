@@ -24,20 +24,8 @@ export interface ClashRunOptions {
   groups?: ClashGroupConfig;
 }
 
-const _vA0 = new THREE.Vector3();
-const _vA1 = new THREE.Vector3();
-const _vA2 = new THREE.Vector3();
-const _vB0 = new THREE.Vector3();
-const _vB1 = new THREE.Vector3();
-const _vB2 = new THREE.Vector3();
-const _triBoxA = new THREE.Box3();
-const _triBoxB = new THREE.Box3();
 const _triA = new THREE.Triangle();
 const _triB = new THREE.Triangle();
-const _edge1 = new THREE.Vector3();
-const _edge2 = new THREE.Vector3();
-const _segDir = new THREE.Vector3();
-const _segStart = new THREE.Vector3();
 const _rayHit = new THREE.Vector3();
 
 function matchesFilter(
@@ -63,143 +51,167 @@ function isElementVisible(
 }
 
 /**
- * Checks whether segment (p0 -> p1) intersects triangle (t0, t1, t2)
+ * World triangles of one element in a flat array that is reused from pair to pair: a run over a huge model makes
+ * hundreds of thousands of narrow phases, and an object per corner and box spent more time in the garbage collector
+ * than in the tests. One triangle = 9 corner numbers and 6 box numbers (min x,y,z, max x,y,z).
  */
-function segmentIntersectsTriangle(
-  p0: THREE.Vector3,
-  p1: THREE.Vector3,
-  t0: THREE.Vector3,
-  t1: THREE.Vector3,
-  t2: THREE.Vector3
-): boolean {
-  _segDir.subVectors(p1, p0);
-  const len = _segDir.length();
-  if (len < 1e-7) return false;
-  _segDir.divideScalar(len);
+const STRIDE = 15;
+class TriangleSoup {
+  data = new Float64Array(STRIDE * 256);
+  count = 0;
 
-  // Möller–Trumbore ray-triangle test
-  _edge1.subVectors(t1, t0);
-  _edge2.subVectors(t2, t0);
-  const pvec = new THREE.Vector3().crossVectors(_segDir, _edge2);
-  const det = _edge1.dot(pvec);
-  if (Math.abs(det) < 1e-7) return false;
-
-  const invDet = 1.0 / det;
-  _segStart.subVectors(p0, t0);
-  const u = _segStart.dot(pvec) * invDet;
-  if (u < -1e-4 || u > 1 + 1e-4) return false;
-
-  const qvec = new THREE.Vector3().crossVectors(_segStart, _edge1);
-  const v = _segDir.dot(qvec) * invDet;
-  if (v < -1e-4 || u + v > 1 + 1e-4) return false;
-
-  const t = _edge2.dot(qvec) * invDet;
-  return t >= -1e-4 && t <= len + 1e-4;
+  /** Makes room for one more triangle and returns where it starts. */
+  slot(): number {
+    const at = this.count * STRIDE;
+    if (at + STRIDE > this.data.length) {
+      const grown = new Float64Array(this.data.length * 2);
+      grown.set(this.data);
+      this.data = grown;
+    }
+    return at;
+  }
 }
 
-function trianglesIntersect(
-  a0: THREE.Vector3,
-  a1: THREE.Vector3,
-  a2: THREE.Vector3,
-  b0: THREE.Vector3,
-  b1: THREE.Vector3,
-  b2: THREE.Vector3
-): boolean {
+/** Does the segment p -> q of `P` cross triangle `t` of `T`? (Möller–Trumbore; p, q and t are array offsets) */
+function segmentIntersectsTriangle(P: Float64Array, p: number, q: number, T: Float64Array, t: number): boolean {
+  const px = P[p], py = P[p + 1], pz = P[p + 2];
+  let dx = P[q] - px, dy = P[q + 1] - py, dz = P[q + 2] - pz;
+  const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  if (len < 1e-7) return false;
+  const s = 1 / len;
+  dx *= s;
+  dy *= s;
+  dz *= s;
+  const t0x = T[t], t0y = T[t + 1], t0z = T[t + 2];
+  const e1x = T[t + 3] - t0x, e1y = T[t + 4] - t0y, e1z = T[t + 5] - t0z;
+  const e2x = T[t + 6] - t0x, e2y = T[t + 7] - t0y, e2z = T[t + 8] - t0z;
+  const hx = dy * e2z - dz * e2y, hy = dz * e2x - dx * e2z, hz = dx * e2y - dy * e2x;
+  const det = e1x * hx + e1y * hy + e1z * hz;
+  if (Math.abs(det) < 1e-7) return false;
+  const inv = 1 / det;
+  const sx = px - t0x, sy = py - t0y, sz = pz - t0z;
+  const u = (sx * hx + sy * hy + sz * hz) * inv;
+  if (u < -1e-4 || u > 1 + 1e-4) return false;
+  const kx = sy * e1z - sz * e1y, ky = sz * e1x - sx * e1z, kz = sx * e1y - sy * e1x;
+  const v = (dx * kx + dy * ky + dz * kz) * inv;
+  if (v < -1e-4 || u + v > 1 + 1e-4) return false;
+  const along = (e2x * kx + e2y * ky + e2z * kz) * inv;
+  return along >= -1e-4 && along <= len + 1e-4;
+}
+
+/**
+ * Do all corners of triangle `p` lie on one side of the plane of triangle `t`, clear of it by more than the reach of
+ * the segment test (0.1 mm past the ends)? Then no edge of `p` can cross `t`. Most box overlaps end here.
+ */
+function clearOfPlane(P: Float64Array, p: number, T: Float64Array, t: number): boolean {
+  const x0 = T[t], y0 = T[t + 1], z0 = T[t + 2];
+  const e1x = T[t + 3] - x0, e1y = T[t + 4] - y0, e1z = T[t + 5] - z0;
+  const e2x = T[t + 6] - x0, e2y = T[t + 7] - y0, e2z = T[t + 8] - z0;
+  const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
+  const reach = 2e-4 * Math.sqrt(nx * nx + ny * ny + nz * nz);
+  const d0 = (P[p] - x0) * nx + (P[p + 1] - y0) * ny + (P[p + 2] - z0) * nz;
+  const d1 = (P[p + 3] - x0) * nx + (P[p + 4] - y0) * ny + (P[p + 5] - z0) * nz;
+  const d2 = (P[p + 6] - x0) * nx + (P[p + 7] - y0) * ny + (P[p + 8] - z0) * nz;
+  return (d0 > reach && d1 > reach && d2 > reach) || (d0 < -reach && d1 < -reach && d2 < -reach);
+}
+
+function trianglesIntersect(A: Float64Array, a: number, B: Float64Array, b: number): boolean {
   if (
-    segmentIntersectsTriangle(a0, a1, b0, b1, b2) ||
-    segmentIntersectsTriangle(a1, a2, b0, b1, b2) ||
-    segmentIntersectsTriangle(a2, a0, b0, b1, b2) ||
-    segmentIntersectsTriangle(b0, b1, a0, a1, a2) ||
-    segmentIntersectsTriangle(b1, b2, a0, a1, a2) ||
-    segmentIntersectsTriangle(b2, b0, a0, a1, a2)
+    !clearOfPlane(A, a, B, b) &&
+    (segmentIntersectsTriangle(A, a, a + 3, B, b) ||
+      segmentIntersectsTriangle(A, a + 3, a + 6, B, b) ||
+      segmentIntersectsTriangle(A, a + 6, a, B, b))
   ) {
     return true;
   }
-  return false;
+  return (
+    !clearOfPlane(B, b, A, a) &&
+    (segmentIntersectsTriangle(B, b, b + 3, A, a) ||
+      segmentIntersectsTriangle(B, b + 3, b + 6, A, a) ||
+      segmentIntersectsTriangle(B, b + 6, b, A, a))
+  );
 }
 
-interface WorldTri {
-  p0: THREE.Vector3;
-  p1: THREE.Vector3;
-  p2: THREE.Vector3;
-  box: THREE.Box3;
-}
-
-function extractTrianglesInBox(
-  meshes: ElementMesh[],
-  clipBox: THREE.Box3,
-  maxTriangles = 6000
-): WorldTri[] {
-  const tris: WorldTri[] = [];
+/** Fills `out` with the world triangles of these meshes whose box meets `clipBox`. */
+function extractTrianglesInBox(meshes: ElementMesh[], clipBox: THREE.Box3, out: TriangleSoup, maxTriangles = 6000): void {
+  out.count = 0;
+  const { min, max } = clipBox;
   for (const mesh of meshes) {
     const geom = mesh.geometry;
-    const posAttr = geom.getAttribute('position');
-    if (!posAttr) continue;
-    const indexAttr = geom.getIndex();
-    const matrix = mesh.matrixWorld;
-
-    const triCount = indexAttr
-      ? Math.floor(indexAttr.count / 3)
-      : Math.floor(posAttr.count / 3);
-
-    if (triCount > maxTriangles) {
-      // Fallback: sample stride for extremely dense curved meshes
-      const step = Math.ceil(triCount / maxTriangles);
-      for (let t = 0; t < triCount; t += step) {
-        const i0 = indexAttr ? indexAttr.getX(t * 3) : t * 3;
-        const i1 = indexAttr ? indexAttr.getX(t * 3 + 1) : t * 3 + 1;
-        const i2 = indexAttr ? indexAttr.getX(t * 3 + 2) : t * 3 + 2;
-
-        const p0 = new THREE.Vector3().fromBufferAttribute(posAttr, i0).applyMatrix4(matrix);
-        const p1 = new THREE.Vector3().fromBufferAttribute(posAttr, i1).applyMatrix4(matrix);
-        const p2 = new THREE.Vector3().fromBufferAttribute(posAttr, i2).applyMatrix4(matrix);
-
-        const box = new THREE.Box3().setFromPoints([p0, p1, p2]);
-        if (box.intersectsBox(clipBox)) {
-          tris.push({ p0, p1, p2, box });
-        }
+    const pos = geom.getAttribute('position');
+    if (!pos) continue;
+    const index = geom.getIndex();
+    const e = mesh.matrixWorld.elements;
+    const triCount = Math.floor((index ? index.count : pos.count) / 3);
+    // extremely dense curved meshes: every step-th triangle only
+    const step = triCount > maxTriangles ? Math.ceil(triCount / maxTriangles) : 1;
+    for (let t = 0; t < triCount; t += step) {
+      const at = out.slot();
+      const d = out.data;
+      for (let c = 0; c < 3; c++) {
+        const i = index ? index.getX(t * 3 + c) : t * 3 + c;
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        const w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
+        const o = at + c * 3;
+        d[o] = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w;
+        d[o + 1] = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w;
+        d[o + 2] = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
       }
-      continue;
-    }
-
-    for (let t = 0; t < triCount; t++) {
-      const i0 = indexAttr ? indexAttr.getX(t * 3) : t * 3;
-      const i1 = indexAttr ? indexAttr.getX(t * 3 + 1) : t * 3 + 1;
-      const i2 = indexAttr ? indexAttr.getX(t * 3 + 2) : t * 3 + 2;
-
-      _vA0.fromBufferAttribute(posAttr, i0).applyMatrix4(matrix);
-      _vA1.fromBufferAttribute(posAttr, i1).applyMatrix4(matrix);
-      _vA2.fromBufferAttribute(posAttr, i2).applyMatrix4(matrix);
-
-      _triBoxA.makeEmpty();
-      _triBoxA.expandByPoint(_vA0);
-      _triBoxA.expandByPoint(_vA1);
-      _triBoxA.expandByPoint(_vA2);
-
-      if (_triBoxA.intersectsBox(clipBox)) {
-        tris.push({
-          p0: _vA0.clone(),
-          p1: _vA1.clone(),
-          p2: _vA2.clone(),
-          box: _triBoxA.clone(),
-        });
-      }
+      const x0 = Math.min(d[at], d[at + 3], d[at + 6]), x1 = Math.max(d[at], d[at + 3], d[at + 6]);
+      if (!(x1 >= min.x && x0 <= max.x)) continue;
+      const y0 = Math.min(d[at + 1], d[at + 4], d[at + 7]), y1 = Math.max(d[at + 1], d[at + 4], d[at + 7]);
+      if (!(y1 >= min.y && y0 <= max.y)) continue;
+      const z0 = Math.min(d[at + 2], d[at + 5], d[at + 8]), z1 = Math.max(d[at + 2], d[at + 5], d[at + 8]);
+      if (!(z1 >= min.z && z0 <= max.z)) continue;
+      d[at + 9] = x0;
+      d[at + 10] = y0;
+      d[at + 11] = z0;
+      d[at + 12] = x1;
+      d[at + 13] = y1;
+      d[at + 14] = z1;
+      out.count++;
     }
   }
-  return tris;
 }
 
-function minDistanceBetweenPointsAndTri(
-  pts: THREE.Vector3[],
-  tri: WorldTri
-): number {
-  _triA.set(tri.p0, tri.p1, tri.p2);
+function boxesMeet(A: Float64Array, a: number, B: Float64Array, b: number): boolean {
+  return (
+    A[a + 12] >= B[b + 9] && A[a + 9] <= B[b + 12] &&
+    A[a + 13] >= B[b + 10] && A[a + 10] <= B[b + 13] &&
+    A[a + 14] >= B[b + 11] && A[a + 11] <= B[b + 14]
+  );
+}
+
+/** Are the two boxes not further apart than `reach`? */
+function boxesWithin(A: Float64Array, a: number, B: Float64Array, b: number, reach: number): boolean {
+  const dx = Math.max(0, A[a + 9] - B[b + 12], B[b + 9] - A[a + 12]);
+  const dy = Math.max(0, A[a + 10] - B[b + 13], B[b + 10] - A[a + 13]);
+  const dz = Math.max(0, A[a + 11] - B[b + 14], B[b + 11] - A[a + 14]);
+  return dx * dx + dy * dy + dz * dz <= reach * reach;
+}
+
+function setTriangle(tri: THREE.Triangle, T: Float64Array, t: number): THREE.Triangle {
+  tri.a.fromArray(T, t);
+  tri.b.fromArray(T, t + 3);
+  tri.c.fromArray(T, t + 6);
+  return tri;
+}
+
+/** Smallest distance between a corner of either triangle and the other triangle. */
+function cornerDistance(A: Float64Array, a: number, B: Float64Array, b: number): number {
+  const tA = setTriangle(_triA, A, a);
+  const tB = setTriangle(_triB, B, b);
   let best = Infinity;
-  for (const p of pts) {
-    _triA.closestPointToPoint(p, _rayHit);
-    const d = p.distanceTo(_rayHit);
-    if (d < best) best = d;
-  }
+  const measure = (p: THREE.Vector3, tri: THREE.Triangle) => {
+    tri.closestPointToPoint(p, _rayHit);
+    best = Math.min(best, p.distanceTo(_rayHit));
+  };
+  measure(tA.a, tB);
+  measure(tA.b, tB);
+  measure(tA.c, tB);
+  measure(tB.a, tA);
+  measure(tB.b, tA);
+  measure(tB.c, tA);
   return best;
 }
 
@@ -208,6 +220,17 @@ function elementMinSize(el: IfcElementRecord): number {
   const size = new THREE.Vector3();
   el.worldBox.getSize(size);
   return Math.min(size.x, size.y, size.z);
+}
+
+/**
+ * Depth of a contact along one axis. A part thinner than the flush limit (a 3 mm plate, a pane) can never be entered
+ * deeper than its own thickness, so a beam straight through it would pass for two faces that touch. For such a part
+ * the depth is how far it would have to move along the axis to come free: a lot when the other goes through, still
+ * next to nothing when the other only lies against it.
+ */
+function throughThinPart(depth: number, minA: number, maxA: number, minB: number, maxB: number, flush: number): number {
+  if (Math.min(maxA - minA, maxB - minB) > flush) return depth;
+  return Math.max(depth, Math.min(maxA - minB, maxB - minA));
 }
 
 const _ray = new THREE.Ray();
@@ -255,18 +278,19 @@ function anySampleInside(inner: ElementMesh[], outer: ElementMesh[]): boolean {
  * only one face of the other element is crossed (a pipe or beam that ends inside a wall); the vertices inside give
  * the real depth. Vertices on the other's box surface (flush contacts) are left out; at most `max` are tested.
  */
-function growByInsideVertices(tris: WorldTri[], outer: ElementMesh[], outerBox: THREE.Box3, region: THREE.Box3, max = 24): void {
+function growByInsideVertices(tris: TriangleSoup, outer: ElementMesh[], outerBox: THREE.Box3, region: THREE.Box3, max = 24): void {
   const inner = outerBox.clone().expandByScalar(-0.001);
   if (inner.isEmpty()) return;
   const seen = new Set<string>();
   const cand: THREE.Vector3[] = [];
-  for (const t of tris) {
-    for (const v of [t.p0, t.p1, t.p2]) {
-      if (!inner.containsPoint(v)) continue;
+  const v = new THREE.Vector3();
+  for (let t = 0; t < tris.count; t++) {
+    for (let c = 0; c < 9; c += 3) {
+      if (!inner.containsPoint(v.fromArray(tris.data, t * STRIDE + c))) continue;
       const k = `${Math.round(v.x * 1e4)},${Math.round(v.y * 1e4)},${Math.round(v.z * 1e4)}`;
       if (seen.has(k)) continue;
       seen.add(k);
-      cand.push(v);
+      cand.push(v.clone());
     }
   }
   const step = Math.max(1, Math.ceil(cand.length / max));
@@ -340,6 +364,8 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
 
   const clashes: ClashRecord[] = [];
   const seenPairs = new Set<string>();
+  const trisA = new TriangleSoup();
+  const trisB = new TriangleSoup();
   const intersectBox = new THREE.Box3();
   const clipBox = new THREE.Box3();
   const expandedBoxA = new THREE.Box3();
@@ -385,15 +411,14 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
     intersectBox.copy(boxA).intersect(boxB);
     const hasBoxOverlap = !intersectBox.isEmpty();
 
-    const pairKey =
-      itemA.el.id < itemB.el.id ? `${itemA.el.id}__${itemB.el.id}` : `${itemB.el.id}__${itemA.el.id}`;
-    if (seenPairs.has(pairKey)) continue;
-
     // Narrow phase: Triangle-level verification inside the overlapping clip region
     expandedBoxA.copy(boxA).expandByScalar(clearanceM);
     clipBox.copy(expandedBoxA).intersect(expandedBoxB.copy(boxB).expandByScalar(clearanceM)).expandByScalar(0.02);
-    const trisA = extractTrianglesInBox(itemA.el.meshes, clipBox);
-    const trisB = extractTrianglesInBox(itemB.el.meshes, clipBox);
+    extractTrianglesInBox(itemA.el.meshes, clipBox, trisA);
+    trisB.count = 0;
+    if (trisA.count > 0) extractTrianglesInBox(itemB.el.meshes, clipBox, trisB);
+    const A = trisA.data;
+    const B = trisB.data;
 
     // (no triangles in the contact region can still mean one element lies wholly inside the other: tested below)
 
@@ -401,30 +426,30 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
     let minClearance = Infinity;
     const clashRegion = new THREE.Box3();
 
-    for (const tA of trisA) {
-      for (const tB of trisB) {
+    for (let a = 0; a < trisA.count * STRIDE; a += STRIDE) {
+      for (let b = 0; b < trisB.count * STRIDE; b += STRIDE) {
         if (++steps % 64 === 0 && performance.now() - lastYieldAt > TIME_SLICE_MS) {
           lastYieldAt = performance.now();
           yield sweep.progress;
         }
-        if (tA.box.intersectsBox(tB.box)) {
-          if (trianglesIntersect(tA.p0, tA.p1, tA.p2, tB.p0, tB.p1, tB.p2)) {
-            confirmedHard = true;
-            const overlap = tA.box.clone().intersect(tB.box);
-            clashRegion.union(overlap);
-          }
+        if (boxesMeet(A, a, B, b) && trianglesIntersect(A, a, B, b)) {
+          confirmedHard = true;
+          pieceBox.min.set(Math.max(A[a + 9], B[b + 9]), Math.max(A[a + 10], B[b + 10]), Math.max(A[a + 11], B[b + 11]));
+          pieceBox.max.set(Math.min(A[a + 12], B[b + 12]), Math.min(A[a + 13], B[b + 13]), Math.min(A[a + 14], B[b + 14]));
+          clashRegion.union(pieceBox);
         }
-        if (!confirmedHard && clearanceM > 0) {
-          const d1 = minDistanceBetweenPointsAndTri([tA.p0, tA.p1, tA.p2], tB);
-          const d2 = minDistanceBetweenPointsAndTri([tB.p0, tB.p1, tB.p2], tA);
-          const d = Math.min(d1, d2);
+        // boxes further apart than the clearance: the triangles are too, no need to measure them
+        if (!confirmedHard && clearanceM > 0 && boxesWithin(A, a, B, b, clearanceM + 1e-6)) {
+          const d = cornerDistance(A, a, B, b);
           if (d < minClearance) minClearance = d;
           if (d <= clearanceM) {
-            clashRegion.union(tA.box.clone().expandByScalar(0.02));
+            pieceBox.min.fromArray(A, a + 9);
+            pieceBox.max.fromArray(A, a + 12);
+            clashRegion.union(pieceBox.expandByScalar(0.02));
           }
         }
       }
-      if (confirmedHard && clashRegion.isEmpty() === false && trisA.length * trisB.length > 60000) {
+      if (confirmedHard && clashRegion.isEmpty() === false && trisA.count * trisB.count > 60000) {
         break;
       }
     }
@@ -437,7 +462,11 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
       growByInsideVertices(trisB, itemA.el.meshes, boxA, clashRegion);
       const size = new THREE.Vector3();
       clashRegion.getSize(size);
-      penetrationM = Math.min(size.x, size.y, size.z);
+      penetrationM = Math.min(
+        throughThinPart(size.x, boxA.min.x, boxA.max.x, boxB.min.x, boxB.max.x, flushIgnoreM),
+        throughThinPart(size.y, boxA.min.y, boxA.max.y, boxB.min.y, boxB.max.y, flushIgnoreM),
+        throughThinPart(size.z, boxA.min.z, boxA.max.z, boxB.min.z, boxB.max.z, flushIgnoreM),
+      );
     }
     if (!confirmedHard && hasBoxOverlap) {
       const inside =
@@ -462,6 +491,9 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
 
     if (!confirmedHard && (clearanceM === 0 || minClearance > clearanceM)) continue;
 
+    const pairKey =
+      itemA.el.id < itemB.el.id ? `${itemA.el.id}__${itemB.el.id}` : `${itemB.el.id}__${itemA.el.id}`;
+    if (seenPairs.has(pairKey)) continue;
     seenPairs.add(pairKey);
 
     const finalBox = !clashRegion.isEmpty() ? clashRegion : !intersectBox.isEmpty() ? intersectBox : clipBox;
