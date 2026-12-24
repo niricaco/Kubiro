@@ -1783,7 +1783,7 @@ test("shared view link: copy it, open it in a new tab, load the file and the vie
   expect(link).toContain("#v=");
 
   const page2 = await context.newPage();
-  await page2.goto(link);
+  await openApp(page2, link); // the second tab starts beside the first one: wait for the app, then look for its notice
   // links carry no file names by default: the notice asks to load the same files (or the view is already applied)
   await expect(page2.getByTestId("info-toast")).toContainText(/Load the same files|Shared view applied/);
   if ((await page2.getByText("assembly.step").count()) === 0) {
