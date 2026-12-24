@@ -17,7 +17,7 @@ import { Blocks, Box, Camera, LayoutGrid, Maximize2, Minimize2, Cloud, Table2, M
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { ShortcutDialog, type ShortcutEntry } from './components/ShortcutDialog';
 import { baseName, shortcutBridge, shortcutPathsFromDrop, shortcutTarget } from './utils/shortcuts';
-import { BimViewport, CameraCommand, formatDistance } from './components/BimViewport';
+import { BimViewport, CameraCommand, ClashShotView, formatDistance } from './components/BimViewport';
 import { BottomDock } from './components/BottomDock';
 import { supportUrl, googleApiKey, DEFAULT_SUPPORT_URL, GITHUB_SPONSORS_URL } from './config';
 import { initialViewportBg, storeViewportBg } from './utils/viewportBackground';
@@ -1741,6 +1741,8 @@ export default function App() {
   // BCF issues (any format): camera, section planes and the selected object, plus a snapshot
   const snapshotGetterRef = useRef<(() => string | null) | null>(null);
   const pngGetterRef = useRef<(() => string | null) | null>(null);
+  const clashShotRef = useRef<((shot: ClashShotView) => HTMLCanvasElement | null) | null>(null);
+  const clashSnapshotRef = useRef<((id: string, opts?: { width?: number; height?: number }) => Promise<Blob | null>) | null>(null);
   const annotationApiRef = useRef<AnnotationApi | null>(null);
   // Run-time modules (Modules dialog): generic hooks only, see src/extensions/api.ts.
   const extensionViewportRef = useRef<HostViewport | null>(null);
@@ -1760,6 +1762,7 @@ export default function App() {
         viewport: () => extensionViewportRef.current,
         models: () => modelsRef.current,
         clashes: () => ({ list: clashesRef.current, truncated: clashTruncatedRef.current }),
+        clashSnapshot: (id, opts) => clashSnapshotRef.current?.(id, opts) ?? Promise.resolve(null),
         language: () => langRef.current,
         auth: { user: authUser, onChange: onAuthChange },
         setView: (v) => setWsViewRef.current?.(v),
@@ -2318,6 +2321,46 @@ export default function App() {
   // on a phone the panel covers the whole screen: when the camera is sent somewhere, show where it went
   const closePanelOnPhone = () => {
     if (window.innerWidth < 640) setInspectorOpen(false);
+  };
+
+  // A picture of one clash for modules (host.clash.snapshot): the clash is made the active one so both elements are
+  // highlighted, the camera looks at the overlap for the length of one drawing, and everything is put back afterwards.
+  // One picture at a time; the waits for the page to draw also let the rest of the page breathe between pictures.
+  const activeClashIdRef = useRef<string | null>(null);
+  activeClashIdRef.current = activeClashId;
+  const clashPictureQueue = useRef<Promise<unknown>>(Promise.resolve());
+  clashSnapshotRef.current = (id, opts) => {
+    const run = async (): Promise<Blob | null> => {
+      const c = clashesRef.current.find((x) => x.id === id);
+      if (!c || !clashShotRef.current) return null;
+      const el = (modelId: string, expressID: number) => modelsRef.current.find((m) => m.id === modelId)?.elements.get(expressID)?.worldBox;
+      const near = new THREE.Box3(new THREE.Vector3(...c.intersectionMin), new THREE.Vector3(...c.intersectionMax));
+      const both = new THREE.Box3();
+      for (const b of [el(c.modelAId, c.elementAExpressID), el(c.modelBId, c.elementBExpressID)]) if (b && !b.isEmpty()) both.union(b);
+      const overlapR = near.getSize(new THREE.Vector3()).length() / 2;
+      const bothR = both.isEmpty() ? Infinity : both.getSize(new THREE.Vector3()).length() / 2;
+      // the overlap with some surroundings, but never more than the two elements themselves
+      const radius = Math.min(Math.max(overlapR * 1.5, 0.6), Math.max(bothR * 1.1, 0.6));
+      const before = activeClashIdRef.current;
+      if (before !== id) setActiveClashId(id);
+      await new Promise<void>((done) => {
+        const fin = () => done();
+        requestAnimationFrame(() => requestAnimationFrame(fin));
+        window.setTimeout(fin, 150); // a hidden tab draws no frames
+      });
+      let canvas: HTMLCanvasElement | null = null;
+      try {
+        canvas = clashShotRef.current?.({ center: [...c.intersectionCenter] as [number, number, number], radius, width: opts?.width, height: opts?.height, cut: Math.max(overlapR * 1.2, 0.15) }) ?? null;
+      } finally {
+        if (before !== id && activeClashIdRef.current === id) setActiveClashId(before);
+      }
+      if (!canvas) return null;
+      const shot = canvas;
+      return new Promise<Blob | null>((res) => shot.toBlob((b) => res(b), 'image/png'));
+    };
+    const next = clashPictureQueue.current.then(run, run);
+    clashPictureQueue.current = next.catch(() => null);
+    return next;
   };
 
   const handleSelectClash = (clash: ClashRecord) => {
@@ -3165,6 +3208,7 @@ export default function App() {
             extensionViewportRef={extensionViewportRef}
             snapshotGetterRef={snapshotGetterRef}
             pngGetterRef={pngGetterRef}
+            clashShotRef={clashShotRef}
             models={models}
             rotateLock={rotateLock}
             onAxisAlignedChange={setAxisAligned}

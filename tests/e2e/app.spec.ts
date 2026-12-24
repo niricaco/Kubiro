@@ -3274,6 +3274,75 @@ test("modules read the same clash results as the panel shows, and each element i
   expect(seen.resolved.every(Boolean)).toBe(true);
 });
 
+test("modules get a picture of one clash; the user's view, selection and active clash are put back, and a long list does not freeze the page", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.getByRole("button", { name: "Load Sample Project" }).click();
+  await expect(page.getByText(/IFC2X3|IFC4/).first()).toBeVisible({ timeout: 60_000 });
+  const side = page.getByRole("complementary");
+  await side.getByRole("button", { name: /^Clash/ }).click();
+  await page.getByRole("button", { name: /Run clash detection|Run/i }).first().click();
+  await expect(page.getByTestId("clash-export-bcf")).toBeVisible({ timeout: 60_000 });
+  await afterFraming(page);
+  // a run makes its first clash the active one
+  const activeBefore = await page.locator('[data-active-clash="true"]').innerText();
+  const result = await page.evaluate(async () => {
+    const k = (window as unknown as { kubiro: { run: (n: string, a?: object) => Promise<unknown> } }).kubiro;
+    const list = ((await k.run("kubiro.clashes")) as { clashes: { id: string }[] }).clashes;
+    const cam = async () => (await k.run("kubiro.camera")) as { position: number[]; target: number[] };
+    const before = await cam();
+    // a timer that keeps ticking while the pictures are taken shows that the page is not blocked for long
+    let worst = 0;
+    let last = performance.now();
+    const tick = window.setInterval(() => {
+      const now = performance.now();
+      worst = Math.max(worst, now - last);
+      last = now;
+    }, 10);
+    const pics: ({ width: number; height: number; dataUrl: string } | null)[] = [];
+    for (const c of list.slice(0, 6)) pics.push((await k.run("kubiro.clashSnapshot", { id: c.id, width: 400, height: 300 })) as never);
+    const wide = (await k.run("kubiro.clashSnapshot", { id: list[0].id, width: 600, height: 200 })) as { width: number; height: number } | null;
+    window.clearInterval(tick);
+    const missing = await k.run("kubiro.clashSnapshot", { id: "no-such-clash" });
+    const after = await cam();
+    return { count: list.length, before, after, pics, wide, missing, worst };
+  });
+  expect(result.count).toBeGreaterThan(1);
+  for (const p of result.pics) {
+    expect(p).not.toBeNull();
+    expect([p!.width, p!.height]).toEqual([400, 300]);
+    expect(p!.dataUrl.startsWith("data:image/png;base64,")).toBe(true);
+    expect(p!.dataUrl.length).toBeGreaterThan(3000); // not an empty picture
+  }
+  expect(new Set(result.pics.map((p) => p!.dataUrl)).size, "different clashes give different pictures").toBeGreaterThan(1);
+  expect([result.wide!.width, result.wide!.height]).toEqual([600, 200]);
+  expect(result.missing).toBeNull();
+  for (let i = 0; i < 3; i++) {
+    expect(result.after.position[i]).toBeCloseTo(result.before.position[i], 6);
+    expect(result.after.target[i]).toBeCloseTo(result.before.target[i], 6);
+  }
+  // the clash that was active is active again
+  await expect(page.locator('[data-active-clash="true"]')).toHaveCount(1);
+  expect(await page.locator('[data-active-clash="true"]').innerText()).toBe(activeBefore);
+  expect(result.worst, "the page was never blocked for a long time").toBeLessThan(1500);
+  // with a clash chosen in the list, a picture of another one leaves that choice (and the camera it set) alone
+  await page.locator("[data-testid=clash-status]").first().locator("xpath=ancestor::div[contains(@class,'cursor-pointer')]").click();
+  const chosen = page.locator('[data-active-clash="true"]');
+  await expect(chosen).toHaveCount(1);
+  const chosenText = await chosen.innerText();
+  await afterFraming(page);
+  const camBefore = await page.evaluate(async () => (await (window as any).kubiro.run("kubiro.camera")) as { position: number[] });
+  const other = await page.evaluate(async () => {
+    const k = (window as any).kubiro;
+    const list = (await k.run("kubiro.clashes")).clashes as { id: string }[];
+    return (await k.run("kubiro.clashSnapshot", { id: list[list.length - 1].id, width: 320, height: 240 })) !== null;
+  });
+  expect(other).toBe(true);
+  await expect(chosen).toHaveCount(1);
+  expect(await chosen.innerText()).toBe(chosenText);
+  const camAfter = await page.evaluate(async () => (await (window as any).kubiro.run("kubiro.camera")) as { position: number[] });
+  for (let i = 0; i < 3; i++) expect(camAfter.position[i]).toBeCloseTo(camBefore.position[i], 6);
+});
+
 test("the first view frames a model by its own size: a 100 mm part fills the view like a building does", async ({ page, browser }) => {
   await page.setViewportSize({ width: 1400, height: 800 });
   const ratio = async (page: Page) => {

@@ -49,4 +49,23 @@ describe('clash results for modules', () => {
     manager.clashesChanged();
     expect(calls).toBe(2);
   });
+
+  it('give a picture only when the app can make one, and refuse bad sizes and ids before asking it', async () => {
+    const asked: unknown[] = [];
+    const png = new Blob(['x'], { type: 'image/png' });
+    const manager = new ExtensionManager({
+      viewport: () => null, models: () => [], language: () => 'en', appVersion: 't', notify: () => undefined,
+      clashes: () => ({ list: [clash()], truncated: false }),
+      clashSnapshot: async (id, opts) => (asked.push([id, opts]), png),
+    });
+    const h = (manager as unknown as { hostFor(id: string, c: (() => void)[]): import('../../src/extensions/api').ExtensionHost }).hostFor('m', []);
+    expect(await h.clash!.snapshot!('c1', { width: 400, height: 300 })).toBe(png);
+    expect(await h.clash!.snapshot!('c1')).toBe(png);
+    expect(await h.clash!.snapshot!('c1', { width: 0 })).toBeNull();
+    expect(await h.clash!.snapshot!('c1', { height: Number.NaN })).toBeNull();
+    expect(await h.clash!.snapshot!(5 as unknown as string)).toBeNull();
+    expect(asked).toEqual([['c1', { width: 400, height: 300 }], ['c1', undefined]]);
+    // an app that cannot draw does not offer it, so a module can tell
+    expect(host({ list: [], truncated: false }).host.clash!.snapshot).toBeUndefined();
+  });
 });

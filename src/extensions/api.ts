@@ -343,6 +343,17 @@ export interface ClashApi {
   truncated(): boolean;
   /** Called when a run finishes or a status changes. Returns an unsubscribe function. */
   onChange(cb: () => void): () => void;
+  /**
+   * A picture of one clash as the viewer shows it: the two elements highlighted, the camera on the overlap (an
+   * isometric view that fits the overlap with some of its surroundings). PNG; `width` and `height` default to the
+   * size of the viewport (at most 1280 wide) and the picture is cropped, not stretched, to a given shape.
+   * The user's camera, selection and active clash are put back right after each picture; sections and hidden
+   * elements stay as the user has them, so the picture shows what the user's view would show. Pictures are taken
+   * one after another and the page is given time to draw between them, so a long list can be done in a loop.
+   * null when the clash is unknown or nothing can be drawn (no model on screen, viewport hidden).
+   * Added in Kubiro 1.93: optional, check that it exists.
+   */
+  snapshot?(id: string, opts?: { width?: number; height?: number }): Promise<Blob | null>;
 }
 
 export interface ExtensionHost {

@@ -278,6 +278,7 @@ const ClashRows = React.memo(
                   return (
                     <div
                       key={c.id}
+                      data-active-clash={active ? 'true' : undefined}
                       onClick={() => onSelectRef.current.select(c)}
                       style={{ height: CLASH_ROW_H }}
                       className={`py-2.5 px-2 -mx-2 rounded-lg cursor-pointer transition-colors space-y-1.5 overflow-hidden border-b border-white/[0.06] ${

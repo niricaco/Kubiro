@@ -2,13 +2,18 @@
 
 ## Unreleased
 
-## [1.92.0] - 2026-12-24
+## [1.94.0] - 2026-12-24
 
 ### Changed
 - IFC files of 2 MB and more are read by the engine in a web worker, next to the page instead of inside it, while the page reads names and property sets from the file text at the same time. One file of 100,000 elements (117 MB) opens in 15.7 s instead of 19.6 s, the page is held for 5.9 s in all instead of 8.5 s, and the single call that opened the file (1.5 s without a break) no longer runs in the page. The worker is closed after each file, which gives the engine's memory back. Smaller files, the command line tools and browsers without workers read in the calling thread as before; the model is the same either way.
 
 ### Fixed
 - A start-up load that the user's own files had replaced could put its loading screen back over the work when its current file finished late. Its reports are now ignored from the moment it is replaced.
+
+## [1.93.0] - 2026-12-24
+
+### Added
+- Module API, one optional addition (API version stays 1): `host.clash.snapshot(id, { width?, height? })` gives a PNG picture of one clash as the viewer shows it, with the two elements highlighted, the camera on the overlap and everything in front of it cut away so walls do not hide it. The user's camera and active clash are put back right after each picture (the picture is drawn before the page paints, so the view does not jump), pictures are taken one at a time with a moment for the page to draw between them, and a viewer without it simply has no `snapshot`. The script command `kubiro.clashSnapshot` returns the same picture as a data URL. Sections and hidden elements stay as the user has them.
 
 ## [1.91.0] - 2026-12-23
 
