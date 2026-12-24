@@ -53,8 +53,7 @@ import type { AnnotationApi } from './utils/annotations';
 import { dialogOpen, isTextEntry } from './utils/keyTargets';
 import { clashTopics } from './cli/queries';
 import { buildBcfZip, newGuid, parseBcfZip, type BcfComponent, type BcfTopic, type BcfVersion, type BcfViewpointData, type V3 } from './engine/bcf';
-import { createIssueSync, ISSUES_KEY, loadAuthor, saveAuthor } from './utils/issueStorage';
-import { mergeLists } from './utils/mergeLists';
+import { createIssueSync, ISSUES_KEY, loadAuthor, mergeIssues, saveAuthor } from './utils/issueStorage';
 import { DocPanel, DocItem, DOC_DEFAULT_WIDTH, clampDocWidth } from './components/DocPanel';
 import { cadSolidsToObject } from './engine/occtConverter';
 import { fcstdToObject } from './engine/fcstdParser';
@@ -1883,7 +1882,7 @@ export default function App() {
   useEffect(() => {
     const { issues: merged, saved } = issueSync.sync(issues);
     if (!saved) setErrorMsg(t.issues.storageFull);
-    if (merged !== issues) setIssues((now) => (now === issues ? merged : mergeLists(issues, now, merged, (x) => x.guid)));
+    if (merged !== issues) setIssues((now) => (now === issues ? merged : mergeIssues(issues, now, merged)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [issues, issueStoreTick]);
   // another tab stored issues: take them in

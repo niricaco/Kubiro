@@ -75,8 +75,8 @@ export function loadAnnotations(
 }
 
 /**
- * The marks of a file with what another tab stored since `base` was read. A file missing from the store may have been
- * dropped to make room, so its marks stay.
+ * The marks of a file with what another tab stored since `base` was read. A file missing from the store was
+ * dropped to make room, so its marks stay; a file whose marks were all deleted has an empty entry.
  */
 export function mergeStoredAnnotations(
   key: string,
@@ -102,10 +102,13 @@ export function saveAnnotations(
   const store: Store = known ? { ...known.store } : read(storage);
   const part = known ? new Map(known.part) : new Map<string, string>();
   if (!known) part.clear();
-  if (items.length === 0) delete store[key];
-  else store[key] = { t: Date.now(), items: items.map(compact) };
-  // keep the most recently used files only
-  const keys = Object.keys(store).sort((a, b) => store[b].t - store[a].t);
+  // a file whose last mark was deleted keeps an empty entry: a missing one means it was dropped to make room, and
+  // another tab that still shows its marks then keeps them
+  if (items.length > 0 || key in store) store[key] = { t: Date.now(), items: items.map(compact) };
+  // keep the most recently used files only; empty entries go first
+  const isEmpty = (k: string) => !store[k].items?.length;
+  const newestFirst = (a: string, b: string) => Number(isEmpty(a)) - Number(isEmpty(b)) || store[b].t - store[a].t;
+  const keys = Object.keys(store).sort(newestFirst);
   for (const k of keys.slice(MAX_FILES)) delete store[k];
   for (const k of [...part.keys()]) if (!(k in store)) part.delete(k);
   // The stored text is `{"k":entry,"k2":entry2}`: write each changed entry out once, drop the oldest until it fits, and
@@ -119,7 +122,7 @@ export function saveAnnotations(
   if (total > MAX_BYTES) {
     const oldestFirst = Object.keys(store)
       .filter((k) => k !== key)
-      .sort((a, b) => store[a].t - store[b].t);
+      .sort((a, b) => newestFirst(b, a));
     for (const k of oldestFirst) {
       if (total <= MAX_BYTES) break;
       total -= (part.get(k)?.length ?? 0) + 1;

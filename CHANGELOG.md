@@ -5,7 +5,7 @@
 ## [1.95.4] - 2026-12-24
 
 ### Fixed
-- Kubiro open in two tabs: an issue or a markup made in one tab was deleted from the browser as soon as the other tab stored its own. Both are now kept, whichever tab stores last, and issues, markup and deletions made in one tab show up in the other at once. An issue there was no room to store is still kept by its own tab.
+- Kubiro open in two tabs: an issue or a markup made in one tab was deleted from the browser as soon as the other tab stored its own. Both are now kept, whichever tab stores last, and issues, markup and deletions made in one tab show up in the other at once. Comments added to the same issue in both tabs are all kept; when both tabs change the same field of an issue, the tab that stores last wins. An issue there was no room to store is still kept by its own tab.
 - The close button of the cloud link dialog has a Hungarian name for screen readers.
 
 ## [1.95.2] - 2026-12-24

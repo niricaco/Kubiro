@@ -78,6 +78,23 @@ const storedText = (): string | null => {
   }
 };
 
+const guidOf = (x: { guid: string }) => x.guid;
+
+/** One issue changed in two tabs: the comments and views of both stay, and of the other fields the ones changed here. */
+function joinTopics(base: BcfTopic, mine: BcfTopic, theirs: BcfTopic): BcfTopic {
+  const changedHere = Object.fromEntries(Object.entries(mine).filter(([k, v]) => v !== base[k as keyof BcfTopic]));
+  return {
+    ...theirs,
+    ...changedHere,
+    comments: mergeLists(base.comments, mine.comments, theirs.comments, guidOf),
+    viewpoints: mergeLists(base.viewpoints, mine.viewpoints, theirs.viewpoints, guidOf),
+  };
+}
+
+/** Three-way merge of issue lists, see mergeLists. */
+export const mergeIssues = (base: readonly BcfTopic[], mine: readonly BcfTopic[], theirs: readonly BcfTopic[]): BcfTopic[] =>
+  mergeLists(base, mine, theirs, guidOf, joinTopics);
+
 /**
  * Keeps the issues of this tab and the stored ones together. Several tabs write the same store: writing this tab's list
  * as it is would delete what another tab added since this one started.
@@ -91,7 +108,7 @@ export function createIssueSync() {
     /** Takes in what other tabs stored, stores what changed here. `issues` is the same array when nothing came in. */
     sync(mine: BcfTopic[]): { issues: BcfTopic[]; saved: boolean } {
       const stored = storedText();
-      const issues = stored === seen ? mine : mergeLists(base, mine, loadIssues(), (x) => x.guid);
+      const issues = stored === seen ? mine : mergeIssues(base, mine, loadIssues());
       const changedHere = mine !== base;
       if (changedHere && !saveIssues(issues)) return { issues: mine, saved: false };
       seen = changedHere ? storedText() : stored;

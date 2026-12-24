@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BcfTopic } from '../../src/engine/bcf';
-import { mergeStoredAnnotations, saveAnnotations, type Annotation } from '../../src/utils/annotations';
+import { loadAnnotations, mergeStoredAnnotations, saveAnnotations, type Annotation } from '../../src/utils/annotations';
 import { createIssueSync, loadIssues } from '../../src/utils/issueStorage';
 import { mergeLists } from '../../src/utils/mergeLists';
 
@@ -59,6 +59,17 @@ describe('issues of several tabs', () => {
     two.sync([topic('two')]);
     expect(one.sync(mine).issues.map((x) => x.guid).sort()).toEqual(['one', 'two']);
   });
+  it('comments and field changes made to the same issue in two tabs are joined', () => {
+    createIssueSync().sync([topic('x')]);
+    const one = createIssueSync();
+    const two = createIssueSync();
+    const comment = (guid: string) => ({ guid, author: '', date: '', text: guid });
+    one.sync([{ ...one.initial[0], comments: [comment('c1')], status: 'Closed' }]);
+    const [joined] = two.sync([{ ...two.initial[0], comments: [comment('c2')], title: 'new title' }]).issues;
+    expect(joined.comments.map((c) => c.guid).sort()).toEqual(['c1', 'c2']);
+    expect(joined).toMatchObject({ status: 'Closed', title: 'new title' });
+    expect(loadIssues()).toEqual([joined]);
+  });
   it('returns the same array when nothing came in', () => {
     const one = createIssueSync();
     const mine = [topic('one')];
@@ -76,5 +87,27 @@ describe('markup of several tabs', () => {
     expect(mergeStoredAnnotations('plan', [], [mark('mine')], s).map((x) => x.id).sort()).toEqual(['mine', 'theirs']);
     const kept = [mark('old')];
     expect(mergeStoredAnnotations('dropped', kept, kept, s)).toEqual(kept);
+  });
+
+  it('the last mark of a file deleted in one tab does not come back from the other', () => {
+    const m: Record<string, string> = {};
+    const s = { getItem: (k: string) => m[k] ?? null, setItem: (k: string, v: string) => void (m[k] = v) };
+    saveAnnotations('plan', [mark('m1')], s);
+    const baseA = loadAnnotations('plan', s);
+    const baseB = loadAnnotations('plan', s);
+    saveAnnotations('plan', mergeStoredAnnotations('plan', baseA, [], s), s);
+    // the other tab only looks (storage event) ...
+    expect(mergeStoredAnnotations('plan', baseB, baseB, s)).toEqual([]);
+    // ... or draws at the same moment
+    saveAnnotations('plan', mergeStoredAnnotations('plan', baseB, [...baseB, mark('m2')], s), s);
+    expect(loadAnnotations('plan', s).map((x) => x.id)).toEqual(['m2']);
+  });
+  it('the empty entry of a cleared file never pushes out a file with marks', () => {
+    const m: Record<string, string> = {};
+    const s = { getItem: (k: string) => m[k] ?? null, setItem: (k: string, v: string) => void (m[k] = v) };
+    for (let i = 0; i < 60; i++) saveAnnotations(`f${i}`, [mark('a')], s);
+    saveAnnotations('f59', [], s);
+    saveAnnotations('new', [mark('a')], s);
+    expect(loadAnnotations('f0', s)).toHaveLength(1);
   });
 });

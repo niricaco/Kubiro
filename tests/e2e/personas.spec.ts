@@ -474,7 +474,8 @@ test.describe("two tabs", () => {
     const other = await second(page);
     const draw = async (p: Page, dy: number) => {
       await p.bringToFront();
-      await p.getByTestId("markup-open").click();
+      if (!(await p.getByTestId("markup-bar").isVisible())) await p.getByTestId("markup-open").click();
+      await expect(p.getByTestId("markup-bar")).toBeVisible();
       const b = (await p.getByTestId("markup-canvas").boundingBox())!;
       const [x, y] = [b.x + b.width * 0.45, b.y + b.height * 0.5 + dy];
       await p.mouse.move(x, y);
@@ -491,5 +492,11 @@ test.describe("two tabs", () => {
     await expect.poll(stored).toBe(1);
     await draw(other, 40);
     await expect.poll(stored).toBe(2);
+    // everything deleted in one tab stays deleted when the other one draws again
+    page.once("dialog", (d) => void d.accept());
+    await page.getByTestId("markup-clear").click();
+    await expect.poll(stored).toBe(0);
+    await draw(other, 80);
+    await expect.poll(stored).toBe(1);
   });
 });
