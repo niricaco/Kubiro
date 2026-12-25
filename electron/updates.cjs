@@ -64,7 +64,13 @@ function canSelfUpdate(platform, env) {
   return false;
 }
 
-function setupUpdates({ app, dialog, shell, net, getWindow, updater = null, selfUpdate = canSelfUpdate(process.platform, process.env) }) {
+/** KUBIRO_NO_UPDATE=1 turns the whole updater off: no check, no download, nothing installed when the app closes (test runs, kiosks). */
+function updatesDisabled(env) {
+  return !!env && env.KUBIRO_NO_UPDATE === '1';
+}
+
+function setupUpdates({ app, dialog, shell, net, getWindow, updater = null, selfUpdate = canSelfUpdate(process.platform, process.env), env = process.env }) {
+  if (updatesDisabled(env)) return;
   const current = app.getVersion();
   let offered = null; // version already offered in this run, asked once only
   const choiceFile = path.join(app.getPath('userData'), 'update-choice.json');
@@ -143,4 +149,4 @@ function setupUpdates({ app, dialog, shell, net, getWindow, updater = null, self
   setInterval(check, CHECK_EVERY_MS);
 }
 
-module.exports = { setupUpdates, newerThan, canSelfUpdate, shouldOffer, choiceAfter, readChoice, writeChoice, REMIND_AFTER_MS };
+module.exports = { setupUpdates, updatesDisabled, newerThan, canSelfUpdate, shouldOffer, choiceAfter, readChoice, writeChoice, REMIND_AFTER_MS };

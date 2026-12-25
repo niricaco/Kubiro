@@ -76,3 +76,37 @@ describe('desktop update flow (electron-updater faked)', () => {
     expect(updater.quitAndInstall).not.toHaveBeenCalled();
   });
 });
+
+describe('KUBIRO_NO_UPDATE=1 (used by test runs that start the installed app)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kubiro-upd-off-'));
+  const app = { getVersion: () => '1.83.0', getPath: () => dir };
+  afterEach(() => vi.useRealTimers());
+  const run = (env: Record<string, string>, selfUpdate: boolean) => {
+    vi.useFakeTimers();
+    const updater = Object.assign(new EventEmitter(), { checkForUpdates: vi.fn(async () => undefined), quitAndInstall: vi.fn() });
+    const net = { fetch: vi.fn(async () => ({ ok: false })) };
+    const dialog = { showMessageBox: vi.fn(async () => ({ response: 0 })) };
+    setupUpdates({ app, dialog, shell: {}, net, getWindow: () => null, updater, selfUpdate, env });
+    vi.advanceTimersByTime(7 * 60 * 60 * 1000);
+    updater.emit('update-downloaded', { version: '9.9.9' });
+    return { updater, net, dialog };
+  };
+  it('neither checks, downloads, asks nor installs', async () => {
+    for (const selfUpdate of [true, false]) {
+      const { updater, net, dialog } = run({ KUBIRO_NO_UPDATE: '1' }, selfUpdate);
+      await Promise.resolve();
+      expect(updater.checkForUpdates).not.toHaveBeenCalled();
+      expect(net.fetch).not.toHaveBeenCalled();
+      expect(dialog.showMessageBox).not.toHaveBeenCalled();
+      expect(updater.quitAndInstall).not.toHaveBeenCalled();
+      expect(updater.autoInstallOnAppQuit).toBeUndefined();
+    }
+  });
+  it('leaves updates on for everyone else (unset, empty or another value)', () => {
+    for (const env of [{}, { KUBIRO_NO_UPDATE: '' }, { KUBIRO_NO_UPDATE: '0' }]) {
+      const { updater } = run(env, true);
+      expect(updater.checkForUpdates).toHaveBeenCalled();
+      expect(updater.autoInstallOnAppQuit).toBe(true);
+    }
+  });
+});

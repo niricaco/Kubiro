@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.95.7] - 2026-12-25
+
+### Fixed
+- The desktop app starts no update check and installs nothing when it is started with `KUBIRO_NO_UPDATE=1` in its environment (it was only a convention before; nothing read it). Runs that start the installed app for testing can no longer cause it to download an update, restart and open a visible window. Normal updates are unchanged.
+
 ## [1.95.6] - 2026-12-24
 
 ### Fixed
