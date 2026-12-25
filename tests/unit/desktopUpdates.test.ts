@@ -81,9 +81,9 @@ describe('KUBIRO_NO_UPDATE=1 (used by test runs that start the installed app)', 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kubiro-upd-off-'));
   const app = { getVersion: () => '1.83.0', getPath: () => dir };
   afterEach(() => vi.useRealTimers());
-  const run = (env: Record<string, string>, selfUpdate: boolean) => {
+  const run = (env: Record<string, string | undefined>, selfUpdate: boolean) => {
     vi.useFakeTimers();
-    const updater = Object.assign(new EventEmitter(), { checkForUpdates: vi.fn(async () => undefined), quitAndInstall: vi.fn() });
+    const updater: EventEmitter & { autoInstallOnAppQuit?: boolean; checkForUpdates: ReturnType<typeof vi.fn>; quitAndInstall: ReturnType<typeof vi.fn> } = Object.assign(new EventEmitter(), { checkForUpdates: vi.fn(async () => undefined), quitAndInstall: vi.fn() });
     const net = { fetch: vi.fn(async () => ({ ok: false })) };
     const dialog = { showMessageBox: vi.fn(async () => ({ response: 0 })) };
     setupUpdates({ app, dialog, shell: {}, net, getWindow: () => null, updater, selfUpdate, env });
@@ -103,7 +103,7 @@ describe('KUBIRO_NO_UPDATE=1 (used by test runs that start the installed app)', 
     }
   });
   it('leaves updates on for everyone else (unset, empty or another value)', () => {
-    for (const env of [{}, { KUBIRO_NO_UPDATE: '' }, { KUBIRO_NO_UPDATE: '0' }]) {
+    for (const env of [{} as Record<string, string | undefined>, { KUBIRO_NO_UPDATE: '' }, { KUBIRO_NO_UPDATE: '0' }]) {
       const { updater } = run(env, true);
       expect(updater.checkForUpdates).toHaveBeenCalled();
       expect(updater.autoInstallOnAppQuit).toBe(true);
