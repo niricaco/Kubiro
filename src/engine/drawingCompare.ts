@@ -215,6 +215,7 @@ function samplePoints(mask: Uint8Array, width: number, height: number, max: numb
   return Int32Array.from(pts);
 }
 
+/** `other` is the other drawing grown by the tolerance, so a line a pixel off for rounding is no disagreement. */
 function tilesAgree(points: Int32Array, other: Uint8Array, wide: Uint8Array, width: number, height: number, dx: number, dy: number): boolean {
   const tiles: number[][] = Array.from({ length: TILES * TILES }, () => []);
   for (let i = 0; i < points.length; i += 2) {
@@ -299,7 +300,7 @@ export function compareInk(a: InkImage, b: InkImage, options: CompareOptions = {
   // One shift for the whole sheet is not enough: a small rotation or a slightly different scale moves the lines by
   // a few pixels near the edges and nothing in the middle, and would show up as changes all over. Every tile with
   // lines must agree with the shift (a tile that is mostly changed lines does not vote).
-  if (!tilesAgree(ptsA, B, grow(B, width, height, 5), width, height, dx, dy)) return fail('mismatch', dx, dy, matchA, matchB);
+  if (!tilesAgree(ptsA, nearB, grow(B, width, height, 5), width, height, dx, dy)) return fail('mismatch', dx, dy, matchA, matchB);
 
   const Bm = moved(B, width, height, dx, dy);
   const Bn = grow(Bm, width, height, tolerance);

@@ -22,7 +22,7 @@ export const en = {
     legendNew: 'New',
     legendSame: 'Unchanged',
     summary: '{percent} % of the drawn lines differ.',
-    mismatch: 'These two do not line up: they may be at another scale or rotated, or they are not versions of one drawing. Nothing is shown rather than false changes.',
+    mismatch: 'These two do not line up: they may be at another scale or rotated, a large part of one may have moved, or they are not versions of one drawing. Nothing is shown rather than false changes.',
     empty: 'One of the two has nothing drawn to compare.',
     failed: 'The picture of one of the drawings could not be made.',
     sameModel: 'Pick two different files.',

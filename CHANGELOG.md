@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.96.2] - 2026-12-26
+
+### Fixed
+- Drawing comparison: the same drawing with its lines one pixel thick, placed half a pixel off (as happens when each drawing is centred on its own extent and drawn without smoothing), was refused as "do not line up". The tile check now allows for the one pixel by which thin lines round differently. The "do not line up" message also mentions that a large part of one drawing may have moved.
+
 ## [1.96.1] - 2026-12-26
 
 ### Fixed

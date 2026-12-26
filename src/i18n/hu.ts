@@ -22,7 +22,7 @@ export const hu = {
     legendNew: 'Új',
     legendSame: 'Változatlan',
     summary: 'A megrajzolt vonalak {percent} %-a különbözik.',
-    mismatch: 'Ez a kettő nem illeszthető egymásra: lehet, hogy más a méretarányuk vagy el vannak forgatva, vagy nem ugyanannak a rajznak a változatai. Inkább semmit nem mutatok, mint hamis változásokat.',
+    mismatch: 'Ez a kettő nem illeszthető egymásra: lehet, hogy más a méretarányuk vagy el vannak forgatva, vagy az egyik nagy része elmozdult, vagy nem ugyanannak a rajznak a változatai. Inkább semmit nem mutatok, mint hamis változásokat.',
     empty: 'Az egyikben nincs mit összevetni.',
     failed: 'Az egyik rajzról nem sikerült képet készíteni.',
     sameModel: 'Két különböző fájlt válassz.',

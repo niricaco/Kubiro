@@ -160,14 +160,14 @@ describe('a rotation or another scale is not shown as changes', () => {
   const GW = 1024;
   const GH = 768;
   /** A sheet of a frame, a grid and a few lines, drawn through a transform (rotation about the centre, scale). */
-  const drawn = (angle = 0, scale = 1, extra = false): InkImage => {
+  const drawn = (angle = 0, scale = 1, extra = false, ox = 0, oy = 0): InkImage => {
     const img: InkImage = { width: GW, height: GH, ink: new Uint8Array(GW * GH) };
     const c = Math.cos((angle * Math.PI) / 180);
     const s = Math.sin((angle * Math.PI) / 180);
     const map = (x: number, y: number): [number, number] => {
       const px = (x - GW / 2) * scale;
       const py = (y - GH / 2) * scale;
-      return [GW / 2 + px * c - py * s, GH / 2 + px * s + py * c];
+      return [GW / 2 + px * c - py * s + ox, GH / 2 + px * s + py * c + oy];
     };
     const seg = (a: number, b: number, c2: number, d: number) => {
       const [x0, y0] = map(a, b);
@@ -192,6 +192,36 @@ describe('a rotation or another scale is not shown as changes', () => {
     expect(more.aligned).toBe(true);
     expect(more.added).toBeGreaterThan(200);
     expect(more.removed).toBeLessThan(20);
+  });
+  it('lines up the same sheet drawn half a pixel off, where 1-pixel lines round differently', () => {
+    // a frame and 160 walls at random places (always the same ones), 1 pixel thick
+    const walls = (ox: number, oy: number): InkImage => {
+      const img: InkImage = { width: 1024, height: 724, ink: new Uint8Array(1024 * 724) };
+      let seed = 12345;
+      const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+      const seg = (x0: number, y0: number, x1: number, y1: number) => {
+        const n = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)));
+        for (let i = 0; i <= n; i++) {
+          const x = Math.round(x0 + ox + ((x1 - x0) * i) / n);
+          const y = Math.round(y0 + oy + ((y1 - y0) * i) / n);
+          if (x >= 0 && x < 1024 && y >= 0 && y < 724) img.ink[y * 1024 + x] = 255;
+        }
+      };
+      seg(40, 40, 980, 40); seg(980, 40, 980, 680); seg(980, 680, 40, 680); seg(40, 680, 40, 40);
+      for (let i = 0; i < 160; i++) {
+        const x = 60 + rnd() * 880;
+        const y = 60 + rnd() * 600;
+        const len = 30 + rnd() * 120;
+        if (rnd() < 0.5) seg(x, y, x + len, y + rnd() * 3);
+        else seg(x, y, x + rnd() * 3, y + len);
+      }
+      return img;
+    };
+    for (const [ox, oy] of [[0, 0.5], [0.5, 0.5], [10.3, -4.7], [0.3, 0.2]]) {
+      const r = compareInk(walls(0, 0), walls(ox, oy));
+      expect(r.aligned, `offset ${ox}, ${oy}`).toBe(true);
+      expect(r.changedPercent, `offset ${ox}, ${oy}`).toBeLessThan(1);
+    }
   });
   it('says mismatch for a rotation of a quarter of a degree', () => {
     expect(compareInk(drawn(), drawn(0.25)).aligned).toBe(false);
