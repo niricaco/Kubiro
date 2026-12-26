@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.96.0] - 2026-12-26
+
+### Added
+- Compare two drawing versions, free for everyone: with two files open, "Compare two drawings" in the Files tab asks for the older and the newer one, draws both from above at the same scale, finds the shift between them from the pictures and shows what was removed (red), what is new (blue) and what stayed (grey), with the changed texts listed ("DN50 → DN65") and the picture saved as PNG on request. It works from the rendered view, so it is the same for every drawing format, PDF pages included; where the two files put their origin does not matter. A rotation or another scale is not corrected: when the two cannot be lined up the dialog says so and shows nothing, not false changes. Everything runs in the browser.
+
 ## [1.95.7] - 2026-12-25
 
 ### Fixed

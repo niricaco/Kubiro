@@ -17,7 +17,7 @@ import { Blocks, Box, Camera, LayoutGrid, Maximize2, Minimize2, Cloud, Table2, M
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { ShortcutDialog, type ShortcutEntry } from './components/ShortcutDialog';
 import { baseName, shortcutBridge, shortcutPathsFromDrop, shortcutTarget } from './utils/shortcuts';
-import { BimViewport, CameraCommand, ClashShotView, formatDistance } from './components/BimViewport';
+import { BimViewport, CameraCommand, ClashShotView, PlanRequest, PlanPicture, formatDistance } from './components/BimViewport';
 import { BottomDock } from './components/BottomDock';
 import { supportUrl, googleApiKey, DEFAULT_SUPPORT_URL, GITHUB_SPONSORS_URL } from './config';
 import { initialViewportBg, storeViewportBg } from './utils/viewportBackground';
@@ -26,6 +26,8 @@ import { ModulesDialog } from './components/ModulesDialog';
 import { isShortDosName, nameFromTitle } from './utils/shortName';
 import { ReopenPrompt } from './components/ReopenPrompt';
 import { CloudLinkDialog } from './components/CloudLinkDialog';
+import { CompareDrawingsDialog } from './components/CompareDrawingsDialog';
+import { compareDrawings } from './utils/drawingCompareRun';
 import { useScrollFade } from './utils/useScrollFade';
 import { fetchCloudFile, listDriveFolder, CloudError, CONFIRM_BYTES, MAX_FOLDER_BYTES } from './engine/cloudFetch';
 import { parseCloudLink, readOpenParams } from './utils/cloudLink';
@@ -1742,6 +1744,8 @@ export default function App() {
   // BCF issues (any format): camera, section planes and the selected object, plus a snapshot
   const snapshotGetterRef = useRef<(() => string | null) | null>(null);
   const pngGetterRef = useRef<(() => string | null) | null>(null);
+  const planRenderRef = useRef<((req: PlanRequest) => PlanPicture | null) | null>(null);
+  const [compareOpen, setCompareOpen] = useState(false);
   const clashShotRef = useRef<((shot: ClashShotView) => HTMLCanvasElement | null) | null>(null);
   const clashSnapshotRef = useRef<((id: string, opts?: { width?: number; height?: number }) => Promise<Blob | null>) | null>(null);
   const annotationApiRef = useRef<AnnotationApi | null>(null);
@@ -2945,6 +2949,7 @@ export default function App() {
           onToggleAlignSharedOrigin={() => setAlignToSharedOrigin((v) => !v)}
           onOpenFilePicker={() => void openFilePicker()}
           onLoadDemoModels={handleLoadDemoModels}
+          onCompareDrawings={() => setCompareOpen(true)}
           pendingReopenCount={pendingFiles.length}
           fileOrder={fileOrder}
           onFileOrderChange={setFileOrder}
@@ -3198,6 +3203,7 @@ export default function App() {
             snapshotGetterRef={snapshotGetterRef}
             pngGetterRef={pngGetterRef}
             clashShotRef={clashShotRef}
+            planRenderRef={planRenderRef}
             models={models}
             rotateLock={rotateLock}
             onAxisAlignedChange={setAxisAligned}
@@ -3698,6 +3704,22 @@ export default function App() {
       )}
 
       {/* Help / Shortcuts Modal */}
+      <CompareDrawingsDialog
+        open={compareOpen}
+        onClose={() => setCompareOpen(false)}
+        models={models.map((m) => ({ id: m.id, fileName: m.fileName }))}
+        run={(olderId, newerId, onStep) => {
+          const bounds = (id: string) => {
+            const m = models.find((x) => x.id === id);
+            if (!m || m.worldBox.isEmpty()) return null;
+            return { id, min: m.worldBox.min.toArray() as [number, number, number], max: m.worldBox.max.toArray() as [number, number, number] };
+          };
+          const a = bounds(olderId);
+          const b = bounds(newerId);
+          if (!a || !b || !planRenderRef.current) return Promise.resolve({ status: 'failed' as const });
+          return compareDrawings((req) => planRenderRef.current?.(req) ?? null, a, b, onStep);
+        }}
+      />
       <CloudLinkDialog
         open={cloudOpen}
         onClose={() => setCloudOpen(false)}

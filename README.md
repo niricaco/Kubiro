@@ -109,6 +109,7 @@ All viewer features (selection, properties, layers, measuring with snapping, sec
 - **BCF issues (free)**: create issues from the current view (camera, section planes, selected object, snapshot), comment, set status and priority, fly back to a view, export/import `.bcfzip` (BCF 2.1 / 3.0). The Clash tab exports every clash as its own BCF issue (a view on the clash, both elements selected).
 - **Point clouds**: LAS/LAZ/XYZ/PTS/PCD with colour modes, point-size control and snapping to points.
 - **PDF & documents**: vector PDFs as measurable drawings (scale calibration), text PDFs in a side panel with search.
+- **Compare two drawing versions (free)**: open an older and a newer drawing (any drawing format, PDF pages included) and see what was removed (red), what is new (blue) and what stayed (grey), with the changed texts listed. A shift between the two is corrected; a rotation or another scale is not, and then Kubiro says so instead of showing false changes. Nothing leaves the browser.
 - **View compass & view cube**, rotation lock, orthogonal "Top" alignment, saved views per browser tab.
 - **English and Hungarian interface**, installable as an offline PWA or desktop app.
 - **Built-in sample project**: try it instantly with 3 IFC2X3 discipline models (with intentional MEP–structure clashes).

@@ -1,0 +1,44 @@
+%PDF-1.5
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [6 0 R] /D << /Order [6 0 R] /ON [6 0 R] >> >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 250] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> /Properties << /L1 6 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 167 >>
+stream
+/OC /L1 BDC
+1 0 0 RG 2 w
+56 46 m 256 46 l 256 146 l S
+EMC
+0 0 1 RG 1 w
+56 196 m 256 196 l S
+0 0.5 0 RG 1 w
+56 120 m 256 120 l S
+BT /F1 18 Tf 66 96 Td (ROOM 102) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+6 0 obj
+<< /Type /OCG /Name (Walls) >>
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000128 00000 n 
+0000000185 00000 n 
+0000000339 00000 n 
+0000000556 00000 n 
+0000000626 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+672
+%%EOF

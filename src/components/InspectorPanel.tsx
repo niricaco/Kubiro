@@ -60,6 +60,8 @@ interface InspectorPanelProps {
   onToggleAlignSharedOrigin: () => void;
   onOpenFilePicker: () => void;
   onLoadDemoModels: () => void;
+  /** Opens the comparison of two drawing versions. */
+  onCompareDrawings?: () => void;
   /** Models remembered from the last visit that need the browser's permission to reopen. */
   pendingReopenCount?: number;
   onReopenPending?: () => void;
@@ -353,6 +355,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     onToggleAlignSharedOrigin,
     onOpenFilePicker,
     onLoadDemoModels,
+    onCompareDrawings,
     pendingReopenCount = 0,
     onReopenPending,
     scaleFocus,
@@ -961,6 +964,15 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                 {t.inspector.loadSample}
               </button>
             </div>
+            {onCompareDrawings && models.length >= 2 && (
+              <button
+                onClick={onCompareDrawings}
+                data-testid="compare-open"
+                className="w-full px-3 py-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] text-slate-200 font-medium text-xs transition-colors"
+              >
+                {t.compare.open}
+              </button>
+            )}
 
             <label className="flex items-center justify-between gap-2 py-2 border-b border-white/[0.06] cursor-pointer">
               <div>

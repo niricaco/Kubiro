@@ -371,3 +371,44 @@ console.log('wrote mesh fixtures (obj, stl, dae, 3mf)');
   fs.writeFileSync('tests/fixtures/assembly.step', out);
   console.log('wrote tests/fixtures/assembly.step');
 }
+
+// ---- tests/fixtures/revision-a.dxf, revision-b.dxf: two versions of one small plan (drawing comparison) ----
+// B is A drawn 0.6 / -0.4 units off, with one wall removed, two walls added and two texts changed.
+{
+  const plan = (lines, texts) => {
+    const d = [];
+    const put = (...pairs) => pairs.forEach(([c, v]) => d.push(`${c}\n${v}\n`));
+    put([0, 'SECTION'], [2, 'HEADER'], [9, '$ACADVER'], [1, 'AC1015'], [9, '$INSUNITS'], [70, 6], [0, 'ENDSEC']);
+    put([0, 'SECTION'], [2, 'TABLES'], [0, 'TABLE'], [2, 'LAYER'], [70, 1], [0, 'LAYER'], [2, 'WALLS'], [70, 0], [62, 7], [6, 'CONTINUOUS'], [0, 'ENDTAB'], [0, 'ENDSEC']);
+    put([0, 'SECTION'], [2, 'ENTITIES']);
+    for (const [x0, y0, x1, y1] of lines) put([0, 'LINE'], [8, 'WALLS'], [10, x0], [20, y0], [30, 0], [11, x1], [21, y1], [31, 0]);
+    for (const [s, x, y] of texts) put([0, 'TEXT'], [8, 'WALLS'], [10, x], [20, y], [30, 0], [40, 0.4], [1, s]);
+    put([0, 'ENDSEC'], [0, 'EOF']);
+    return d.join('');
+  };
+  const base = [[0, 0, 12, 0], [12, 0, 12, 8], [12, 8, 0, 8], [0, 8, 0, 0], [5, 0, 5, 5], [5, 5, 8, 5], [8, 5, 8, 8], [1, 6, 4, 6], [9, 1, 11, 3], [9, 3, 11, 1]];
+  const rev = [...base.filter((l) => l.join() !== '1,6,4,6'), [6, 2, 6, 4], [1, 2, 4, 2]];
+  const move = (ls, dx, dy) => ls.map(([a, b, c, e]) => [+(a + dx).toFixed(2), +(b + dy).toFixed(2), +(c + dx).toFixed(2), +(e + dy).toFixed(2)]);
+  fs.writeFileSync('tests/fixtures/revision-a.dxf', plan(base, [['DN50', 1, 1.5], ['ROOM 101', 2, 4], ['Rev A', 10, 0.5]]));
+  fs.writeFileSync('tests/fixtures/revision-b.dxf', plan(move(rev, 0.6, -0.4), [['DN65', 1.6, 1.1], ['ROOM 101', 2.6, 3.6], ['Rev B', 10.6, 0.1]]));
+  console.log('wrote tests/fixtures/revision-a.dxf and revision-b.dxf');
+}
+
+// ---- tests/fixtures/plan-rev.pdf: a revision of plan.pdf (drawn 6 pt off, one line added, the room renumbered) ----
+{
+  const objs = [];
+  const content = '/OC /L1 BDC\n1 0 0 RG 2 w\n56 46 m 256 46 l 256 146 l S\nEMC\n0 0 1 RG 1 w\n56 196 m 256 196 l S\n0 0.5 0 RG 1 w\n56 120 m 256 120 l S\nBT /F1 18 Tf 66 96 Td (ROOM 102) Tj ET\n';
+  objs.push('<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [6 0 R] /D << /Order [6 0 R] /ON [6 0 R] >> >> >>');
+  objs.push('<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  objs.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 250] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> /Properties << /L1 6 0 R >> >> >>');
+  objs.push(`<< /Length ${content.length} >>\nstream\n${content}endstream`);
+  objs.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+  objs.push('<< /Type /OCG /Name (Walls) >>');
+  let out = '%PDF-1.5\n';
+  const offs = [];
+  objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const x = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`;
+  fs.writeFileSync('tests/fixtures/plan-rev.pdf', out, 'latin1');
+  console.log('wrote tests/fixtures/plan-rev.pdf');
+}

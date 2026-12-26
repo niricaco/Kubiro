@@ -115,6 +115,8 @@ interface BimViewportProps {
   snapshotGetterRef?: React.MutableRefObject<(() => string | null) | null>;
   /** Filled by the viewport: one picture from a given camera (clash pictures for modules); null when it cannot be drawn. */
   clashShotRef?: React.MutableRefObject<((shot: ClashShotView) => HTMLCanvasElement | null) | null>;
+  /** Filled by the viewport: one model seen from above for the drawing comparison. */
+  planRenderRef?: React.MutableRefObject<((req: PlanRequest) => PlanPicture | null) | null>;
   /** Filled by the viewport: the current view as a full-resolution PNG data URL (export). */
   pngGetterRef?: React.MutableRefObject<(() => string | null) | null>;
   /** Filled by the viewport: projection, picking and frame hooks for the markup layer. */
@@ -226,6 +228,25 @@ const _tmpColor = new THREE.Color();
 const _hsl = { h: 0, s: 0, l: 0 };
 
 export { formatDistance };
+
+/** One model seen from above, alone: the window (centre and size, viewer metres) and the picture size (pixels). */
+export interface PlanRequest {
+  modelId: string;
+  cx: number;
+  cz: number;
+  sizeX: number;
+  sizeZ: number;
+  width: number;
+  height: number;
+}
+
+/** The picture (RGBA, top row first) and the texts of the model placed in it (pixels). */
+export interface PlanPicture {
+  width: number;
+  height: number;
+  rgba: Uint8Array;
+  texts: { s: string; x: number; y: number }[];
+}
 
 /** Where and how big a picture of a clash is taken: the camera looks at `center` from far enough to fit `radius`. */
 export interface ClashShotView {
@@ -391,6 +412,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   snapshotGetterRef,
   pngGetterRef,
   clashShotRef,
+  planRenderRef,
   annotationApiRef,
   extensionViewportRef,
   splitApiRef,
@@ -556,6 +578,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     renderNow: () => void;
     /** One picture from a given camera; the user's own camera is put back before anything is drawn on screen. */
     captureFrom: (shot: ClashShotView) => HTMLCanvasElement | null;
+    /** One model seen from above, alone, as a picture of how much is drawn where (drawing comparison). */
+    renderPlan: (req: PlanRequest) => PlanPicture | null;
     applyCameraCommand: (cmd: Omit<CameraCommand, 'seq'>) => void;
     syncSceneScale: () => void;
   } | null>(null);
@@ -1703,6 +1727,66 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       thicknessCache: new WeakMap(),
       requestRender,
       renderNow: renderFrame,
+      renderPlan: (req) => {
+        const model = stateRef.current.models.find((m) => m.id === req.modelId);
+        if (!model || req.width < 1 || req.height < 1) return null;
+        const hidden: [THREE.Object3D, boolean][] = [];
+        const rt = new THREE.WebGLRenderTarget(req.width, req.height, { samples: isSoftwareGl ? 0 : 4 });
+        const prevTarget = renderer.getRenderTarget();
+        const prevBackground = scene.background;
+        const prevClear = renderer.getClearColor(new THREE.Color());
+        const prevAlpha = renderer.getClearAlpha();
+        try {
+          // only this model: everything else in the scene (other models, grid, markers, clashes) is off for the picture
+          for (const o of scene.children) {
+            if (o === modelsGroup || (o as THREE.Light).isLight) continue;
+            hidden.push([o, o.visible]);
+            o.visible = false;
+          }
+          for (const m of stateRef.current.models) {
+            hidden.push([m.group, m.group.visible]);
+            m.group.visible = m.id === req.modelId;
+          }
+          scene.background = null;
+          renderer.setClearColor(0x000000, 0);
+          const cam = new THREE.OrthographicCamera(-req.sizeX / 2, req.sizeX / 2, req.sizeZ / 2, -req.sizeZ / 2, 0.1, 1e6);
+          const top = Math.max(model.worldBox.max.y, 0) + 10;
+          cam.position.set(req.cx, top, req.cz);
+          cam.up.set(0, 0, -1);
+          cam.lookAt(req.cx, 0, req.cz);
+          cam.far = top - Math.min(model.worldBox.min.y, 0) + 100;
+          cam.updateProjectionMatrix();
+          cam.updateMatrixWorld(true);
+          renderer.setRenderTarget(rt);
+          renderer.clear();
+          renderer.render(scene, cam);
+          const rgba = new Uint8Array(req.width * req.height * 4);
+          renderer.readRenderTargetPixels(rt, 0, 0, req.width, req.height, rgba);
+          // the target is read bottom row first
+          const flipped = new Uint8Array(rgba.length);
+          const row = req.width * 4;
+          for (let y = 0; y < req.height; y++) flipped.set(rgba.subarray((req.height - 1 - y) * row, (req.height - y) * row), y * row);
+          const texts: PlanPicture['texts'] = [];
+          const v = new THREE.Vector3();
+          model.group.updateMatrixWorld(true);
+          model.group.traverse((o) => {
+            const list = o.userData?.cadTexts as { s: string; o: [number, number, number] }[] | undefined;
+            if (!list) return;
+            for (const t of list) {
+              v.set(t.o[0], t.o[1], t.o[2]).applyMatrix4(o.matrixWorld);
+              texts.push({ s: t.s, x: ((v.x - (req.cx - req.sizeX / 2)) / req.sizeX) * req.width, y: ((v.z - (req.cz - req.sizeZ / 2)) / req.sizeZ) * req.height });
+            }
+          });
+          return { width: req.width, height: req.height, rgba: flipped, texts };
+        } finally {
+          renderer.setRenderTarget(prevTarget);
+          rt.dispose();
+          scene.background = prevBackground;
+          renderer.setClearColor(prevClear, prevAlpha);
+          for (const [o, was] of hidden) o.visible = was;
+          requestRender();
+        }
+      },
       captureFrom: (shot) => {
         const w = renderer.domElement.width;
         const h = renderer.domElement.height;
@@ -4322,6 +4406,14 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       cameraStateGetterRef.current = null;
     };
   }, [cameraStateGetterRef]);
+
+  useEffect(() => {
+    if (!planRenderRef) return;
+    planRenderRef.current = (req) => sceneRefs.current?.renderPlan(req) ?? null;
+    return () => {
+      planRenderRef.current = null;
+    };
+  }, [planRenderRef]);
 
   useEffect(() => {
     if (!clashShotRef) return;

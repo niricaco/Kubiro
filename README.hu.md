@@ -115,6 +115,7 @@ Minden nézegető-funkció (kijelölés, tulajdonságok, rétegek, mérés snapp
 - **BCF észrevételek (ingyenes)**: észrevétel létrehozása az aktuális nézetből (kamera, metszősíkok, kijelölt objektum, pillanatkép), megjegyzések, státusz és prioritás, visszaugrás a nézetre, `.bcfzip` export/import (BCF 2.1 / 3.0). A Ütközés fülön minden ütközés külön BCF észrevételként exportálható (nézettel az ütközésre, mindkét elem kijelölve).
 - **Pontfelhők**: LAS/LAZ/XYZ/PTS/PCD színmódokkal, pontméret-szabályzóval és pontra snappeléssel.
 - **PDF és dokumentumok**: vektoros PDF mérhető rajzként (méretarány-kalibráció), szöveges PDF oldalpanelben, kereséssel.
+- **Két rajzváltozat összevetése (ingyenes)**: nyiss meg egy régebbi és egy újabb rajzot (bármely rajzformátum, a PDF-oldalak is), és megmutatja, mi tűnt el (piros), mi új (kék) és mi maradt (szürke), a megváltozott szövegek listájával. Az eltolódást kiegyenlíti; az elforgatást és a más méretarányt nem, ilyenkor hamis változások helyett ezt közli. Semmi nem hagyja el a böngészőt.
 - **Nézet-iránytű és nézetkocka**, forgatászár, merőleges „Felülnézet" igazítás, böngészőfülenként mentett nézetek.
 - **Angol és magyar felület**, offline PWA-ként vagy asztali appként telepíthető.
 - **Beépített 3 szakági minta projekt**: Azonnali kipróbálás 3 valós IFC2X3 modellel (szándékos gépészeti-szerkezeti ütközésekkel).

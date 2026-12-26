@@ -38,6 +38,7 @@ const SAME_IN_HU = new Set([
   'pwa.kinds.linux-deb', // Linux .deb (Debian, Ubuntu)
   'split.persp', // 3D
   'drive.chipDone', // Drive ✓
+  'compare.textChanged', // {from} → {to}
 ]);
 
 describe('i18n Hungarian text', () => {
