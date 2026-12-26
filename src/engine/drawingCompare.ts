@@ -40,6 +40,11 @@ export interface CompareResult {
 /** Lines of the pictures must match at least this much (both ways) for the pictures to count as lined up. */
 export const MIN_MATCH = 0.25;
 
+/** The picture is split into this many tiles each way; the shift must be the same in every tile that has lines. */
+const TILES = 4;
+/** A tile needs at least this many drawn pixels (in the sample) to vote on the shift. */
+const TILE_MIN_POINTS = 150;
+
 const nextPow2 = (n: number) => {
   let p = 1;
   while (p < n) p <<= 1;
@@ -210,6 +215,39 @@ function samplePoints(mask: Uint8Array, width: number, height: number, max: numb
   return Int32Array.from(pts);
 }
 
+function tilesAgree(points: Int32Array, other: Uint8Array, wide: Uint8Array, width: number, height: number, dx: number, dy: number): boolean {
+  const tiles: number[][] = Array.from({ length: TILES * TILES }, () => []);
+  for (let i = 0; i < points.length; i += 2) {
+    const t = Math.min(TILES - 1, Math.floor((points[i + 1] * TILES) / height)) * TILES + Math.min(TILES - 1, Math.floor((points[i] * TILES) / width));
+    tiles[t].push(points[i], points[i + 1]);
+  }
+  let voting = 0;
+  let against = 0;
+  for (const list of tiles) {
+    if (list.length / 2 < TILE_MIN_POINTS) continue;
+    const pts = Int32Array.from(list);
+    const at = (sx: number, sy: number) => matchAt(pts, other, width, height, sx, sy);
+    const here = at(dx, dy);
+    let best = { sx: dx, sy: dy, score: here };
+    for (let sy = dy - 4; sy <= dy + 4; sy++) for (let sx = dx - 4; sx <= dx + 4; sx++) {
+      const sc = at(sx, sy);
+      if (sc > best.score) best = { sx, sy, score: sc };
+    }
+    if (best.score < 0.6) {
+      // Lines that are close to the other drawing's lines everywhere but on none of them: the drawing is rotated or at
+      // another scale. (Lines that are simply not there any more are changed lines: no vote.)
+      if (matchAt(pts, wide, width, height, dx, dy) >= 0.85) {
+        voting++;
+        against++;
+      }
+      continue;
+    }
+    voting++;
+    if (Math.max(Math.abs(best.sx - dx), Math.abs(best.sy - dy)) >= 1 && best.score - here >= 0.2) against++;
+  }
+  return against < Math.max(2, Math.ceil(voting * 0.2));
+}
+
 export function compareInk(a: InkImage, b: InkImage, options: CompareOptions = {}): CompareResult {
   if (a.width !== b.width || a.height !== b.height) throw new Error('compareInk needs two pictures of the same size');
   const { width, height } = a;
@@ -258,6 +296,10 @@ export function compareInk(a: InkImage, b: InkImage, options: CompareOptions = {
   const matchA = matchAt(ptsA, nearB, width, height, dx, dy);
   const matchB = matchAt(ptsB, nearA, width, height, -dx, -dy);
   if (Math.min(matchA, matchB) < MIN_MATCH) return fail('mismatch', dx, dy, matchA, matchB);
+  // One shift for the whole sheet is not enough: a small rotation or a slightly different scale moves the lines by
+  // a few pixels near the edges and nothing in the middle, and would show up as changes all over. Every tile with
+  // lines must agree with the shift (a tile that is mostly changed lines does not vote).
+  if (!tilesAgree(ptsA, B, grow(B, width, height, 5), width, height, dx, dy)) return fail('mismatch', dx, dy, matchA, matchB);
 
   const Bm = moved(B, width, height, dx, dy);
   const Bn = grow(Bm, width, height, tolerance);

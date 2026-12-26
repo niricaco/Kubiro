@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.96.1] - 2026-12-26
+
+### Fixed
+- Drawing comparison: a small rotation (a quarter of a degree) or a scale one percent off no longer passes as "lined up" and shows changes all over; the sheet is checked tile by tile, and when the tiles disagree about the shift the dialog says the two do not line up. A drawing that grew on one side (a wing added) keeps its new part in the picture, because the window now holds both drawings after the shift. When neither drawing has texts Kubiro can read (SVG, IFC and other formats), the dialog says text comparison is not available for them instead of "No text changed".
+
 ## [1.96.0] - 2026-12-26
 
 ### Added

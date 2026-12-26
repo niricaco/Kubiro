@@ -18,7 +18,7 @@ export interface ModelBounds {
 }
 
 export type DrawingCompareOutcome =
-  | { status: 'ok'; result: CompareResult & { rgba: Uint8ClampedArray }; width: number; height: number; texts: TextChange[]; shiftMetres: { x: number; z: number } }
+  | { status: 'ok'; result: CompareResult & { rgba: Uint8ClampedArray }; width: number; height: number; texts: TextChange[]; textsAvailable: boolean; shiftMetres: { x: number; z: number } }
   | { status: 'mismatch' | 'empty' | 'failed'; matchA?: number; matchB?: number };
 
 const MAX_SIDE = 2048;
@@ -37,8 +37,11 @@ export async function compareDrawings(
   const ext = (m: ModelBounds) => ({ x: Math.max(m.max[0] - m.min[0], 1e-6), z: Math.max(m.max[2] - m.min[2], 1e-6) });
   const ea = ext(a);
   const eb = ext(b);
-  const sizeX = Math.max(ea.x, eb.x) * 1.04;
-  const sizeZ = Math.max(ea.z, eb.z) * 1.04;
+  // Both drawings sit in their own window, and one of them is moved by the shift found later: if one grew on a side,
+  // its new part lies that much further out, so the window holds 2 * the larger extent less the smaller one.
+  const frame = (p: number, q: number) => (2 * Math.max(p, q) - Math.min(p, q)) * 1.04;
+  const sizeX = frame(ea.x, eb.x);
+  const sizeZ = frame(ea.z, eb.z);
   const scale = Math.min(MAX_SIDE / sizeX, MAX_SIDE / sizeZ);
   const width = Math.max(64, Math.round(sizeX * scale));
   const height = Math.max(64, Math.round(sizeZ * scale));
@@ -65,6 +68,7 @@ export async function compareDrawings(
     width,
     height,
     texts,
+    textsAvailable: pa.texts.length + pb.texts.length > 0,
     shiftMetres: { x: result.shift.dx / scale, z: result.shift.dy / scale },
   };
 }

@@ -122,7 +122,7 @@ export function CompareDrawingsDialog({ open, onClose, models, run }: Props) {
             <div className="space-y-1">
               <h3 className="text-xs font-semibold text-slate-200">{t.compare.textsTitle}</h3>
               {result.texts.length === 0 ? (
-                <p className="text-[11px] text-slate-400">{t.compare.noTexts}</p>
+                <p className="text-[11px] text-slate-400" data-testid="compare-no-texts">{result.textsAvailable ? t.compare.noTexts : t.compare.noTextsKnown}</p>
               ) : (
                 <ul className="text-[11px] text-slate-300 space-y-0.5 max-h-40 overflow-y-auto" data-testid="compare-texts">
                   {result.texts.map((c, i) => (

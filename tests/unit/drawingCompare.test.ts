@@ -155,3 +155,85 @@ describe('comparing two models that sit at different places', () => {
     expect((await compareDrawings(() => null, bounds('a'), bounds('b'))).status).toBe('failed');
   });
 });
+
+describe('a rotation or another scale is not shown as changes', () => {
+  const GW = 1024;
+  const GH = 768;
+  /** A sheet of a frame, a grid and a few lines, drawn through a transform (rotation about the centre, scale). */
+  const drawn = (angle = 0, scale = 1, extra = false): InkImage => {
+    const img: InkImage = { width: GW, height: GH, ink: new Uint8Array(GW * GH) };
+    const c = Math.cos((angle * Math.PI) / 180);
+    const s = Math.sin((angle * Math.PI) / 180);
+    const map = (x: number, y: number): [number, number] => {
+      const px = (x - GW / 2) * scale;
+      const py = (y - GH / 2) * scale;
+      return [GW / 2 + px * c - py * s, GH / 2 + px * s + py * c];
+    };
+    const seg = (a: number, b: number, c2: number, d: number) => {
+      const [x0, y0] = map(a, b);
+      const [x1, y1] = map(c2, d);
+      const n = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)));
+      for (let i = 0; i <= n; i++) {
+        const x = Math.round(x0 + ((x1 - x0) * i) / n);
+        const y = Math.round(y0 + ((y1 - y0) * i) / n);
+        if (x >= 0 && x < GW && y >= 0 && y < GH) img.ink[y * GW + x] = 255;
+      }
+    };
+    for (let x = 100; x <= 920; x += 80) seg(x, 80, x, 700);
+    for (let y = 80; y <= 700; y += 70) seg(100, y, 920, y);
+    seg(150, 150, 400, 560); seg(600, 120, 860, 600);
+    if (extra) seg(300, 300, 700, 330);
+    return img;
+  };
+  it('still sees the plain sheet and one new line', () => {
+    const same = compareInk(drawn(), drawn());
+    expect(same.aligned).toBe(true);
+    const more = compareInk(drawn(), drawn(0, 1, true));
+    expect(more.aligned).toBe(true);
+    expect(more.added).toBeGreaterThan(200);
+    expect(more.removed).toBeLessThan(20);
+  });
+  it('says mismatch for a rotation of a quarter of a degree', () => {
+    expect(compareInk(drawn(), drawn(0.25)).aligned).toBe(false);
+    expect(compareInk(drawn(), drawn(-0.5)).aligned).toBe(false);
+  });
+  it('says mismatch for a scale one percent off', () => {
+    expect(compareInk(drawn(), drawn(0, 1.01)).aligned).toBe(false);
+    expect(compareInk(drawn(), drawn(0, 0.99)).aligned).toBe(false);
+  });
+});
+
+describe('a drawing that grew on one side', () => {
+  it('keeps the new part in the picture', async () => {
+    type Seg = [number, number, number, number];
+    const small: Seg[] = [[0, 0, 10, 0], [10, 0, 10, 8], [10, 8, 0, 8], [0, 8, 0, 0], [5, 0, 5, 5], [2, 2, 8, 6]];
+    // the same plan with a wing of 20 units added to the right
+    const big: Seg[] = [...small, [10, 0, 30, 0], [30, 0, 30, 8], [30, 8, 10, 8], [15, 0, 15, 8], [20, 2, 28, 6]];
+    const models: Record<string, Seg[]> = { a: small, b: big };
+    const bounds = (id: string) => {
+      const m = models[id];
+      return { id, min: [0, 0, 0] as [number, number, number], max: [Math.max(...m.map((s) => Math.max(s[0], s[2]))), 0, 8] as [number, number, number] };
+    };
+    const render: PlanPictureSource = (req) => {
+      const rgba = new Uint8Array(req.width * req.height * 4);
+      for (const [x0, z0, x1, z1] of models[req.modelId]) {
+        const px = (x: number, z: number): [number, number] => [((x - (req.cx - req.sizeX / 2)) / req.sizeX) * req.width, ((z - (req.cz - req.sizeZ / 2)) / req.sizeZ) * req.height];
+        const [ax, ay] = px(x0, z0);
+        const [bx, by] = px(x1, z1);
+        const n = Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(by - ay)));
+        for (let i = 0; i <= n; i++) {
+          const x = Math.round(ax + ((bx - ax) * i) / n);
+          const y = Math.round(ay + ((by - ay) * i) / n);
+          if (x >= 0 && x < req.width && y >= 0 && y < req.height) rgba.set([255, 255, 255, 255], 4 * (y * req.width + x));
+        }
+      }
+      return { width: req.width, height: req.height, rgba, texts: [] };
+    };
+    const out = await compareDrawings(render, bounds('a'), bounds('b'));
+    expect(out.status).toBe('ok');
+    if (out.status !== 'ok') return;
+    // the wing is about 4/5 of the new drawing's lines: all of it must be there as new lines
+    expect(out.result.added).toBeGreaterThan(out.result.unchanged * 1.2);
+    expect(out.textsAvailable).toBe(false);
+  });
+});

@@ -28,6 +28,7 @@ export const hu = {
     sameModel: 'Két különböző fájlt válassz.',
     textsTitle: 'Megváltozott szövegek',
     noTexts: 'Egy szöveg sem változott.',
+    noTextsKnown: 'Egyik rajzban sincs olyan szöveg, amit a Kubiro ki tud olvasni (a szövegek összevetése szöveges rajzoknál működik, például DXF, DWG és PDF).',
     textChanged: '{from} → {to}',
     textRemoved: 'Eltűnt: {text}',
     textAdded: 'Új: {text}',

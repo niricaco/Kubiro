@@ -28,6 +28,7 @@ export const en = {
     sameModel: 'Pick two different files.',
     textsTitle: 'Changed texts',
     noTexts: 'No text changed.',
+    noTextsKnown: 'Neither drawing has texts Kubiro can read (text comparison works for drawings with text, such as DXF, DWG and PDF).',
     textChanged: '{from} → {to}',
     textRemoved: 'Removed: {text}',
     textAdded: 'New: {text}',
