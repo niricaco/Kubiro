@@ -553,6 +553,40 @@ export interface ClashRunResult {
   truncated: boolean;
 }
 
+/**
+ * Which pairs of elements a run with these options checks against each other, kept as it was when the run started
+ * (models then open and shown, the filters, the group rules), so it can still be asked once the user has changed
+ * the view or opened more files. Pairs that are far apart count as checked: they were eligible and cannot clash.
+ */
+export function makePairTester(options: ClashRunOptions): (a: { model: LoadedIfcModel; el: IfcElementRecord }, b: { model: LoadedIfcModel; el: IfcElementRecord }) => boolean {
+  const { targetA, targetB, visibleOnly, groups: groupCfg } = options;
+  const rules = groupCfg ? compileGroupRules(groupCfg) : null;
+  const known = new Set(options.models.map((m) => m.id));
+  const shown = new Set(options.models.filter((m) => m.visible).map((m) => m.id));
+  const hiddenTypes = new Set(options.hiddenTypes);
+  const hiddenStoreys = new Set(options.hiddenStoreys);
+  const eligible = (model: LoadedIfcModel, el: IfcElementRecord) => {
+    if (!known.has(model.id) || model.elements.get(el.expressID) !== el) return false;
+    if (visibleOnly && (!shown.has(model.id) || hiddenTypes.has(el.ifcType) || hiddenStoreys.has(el.storeyName))) return false;
+    return !el.worldBox.isEmpty();
+  };
+  return (a, b) => {
+    if (a.el === b.el || !eligible(a.model, a.el) || !eligible(b.model, b.el)) return false;
+    const aInA = rules ? true : matchesFilter(a.model, a.el, targetA);
+    const aInB = rules ? true : matchesFilter(a.model, a.el, targetB);
+    const bInA = rules ? true : matchesFilter(b.model, b.el, targetA);
+    const bInB = rules ? true : matchesFilter(b.model, b.el, targetB);
+    if (!((aInA && bInB) || (bInA && aInB))) return false;
+    if (rules) {
+      const ga = rules.indicesOf(a.model.fileName, a.el.ifcType);
+      const gb = rules.indicesOf(b.model.fileName, b.el.ifcType);
+      if (!shouldTestPairCompiled(ga, gb, rules)) return false;
+      if (!groupCfg?.checkWithinModel && a.model.id === b.model.id && ga.length === 0 && gb.length === 0) return false;
+    }
+    return true;
+  };
+}
+
 interface Item {
   model: LoadedIfcModel;
   el: IfcElementRecord;

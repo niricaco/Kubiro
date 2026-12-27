@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { clashInfo, ExtensionManager } from '../../src/extensions/host';
+import * as THREE from 'three';
+import { clashInfo, elementGeometry, ExtensionManager } from '../../src/extensions/host';
 import type { ClashRecord } from '../../src/types/bim';
 
 const clash = (extra: Partial<ClashRecord> = {}): ClashRecord => ({
@@ -67,5 +68,35 @@ describe('clash results for modules', () => {
     expect(asked).toEqual([['c1', { width: 400, height: 300 }], ['c1', undefined]]);
     // an app that cannot draw does not offer it, so a module can tell
     expect(host({ list: [], truncated: false }).host.clash!.snapshot).toBeUndefined();
+  });
+
+  it('say when the last run was, and whether a pair was checked, only when the app tells them', () => {
+    const none = host({ list: [], truncated: false }).host;
+    expect(none.clash!.lastRun).toBeUndefined();
+    expect(none.clash!.tested).toBeUndefined();
+    let run: { at: string; modelIds: string[]; toleranceMm: number; clearanceMm: number; tested: () => boolean } | null = null;
+    const els = new Map([[1, { id: 'mA:1', expressID: 1 }]]);
+    const manager = new ExtensionManager({
+      viewport: () => null, language: () => 'en', appVersion: 't', notify: () => undefined,
+      models: () => [{ id: 'mA', elements: els }] as never,
+      clashes: () => ({ list: [], truncated: false }),
+      clashRun: () => run as never,
+    });
+    const h = (manager as unknown as { hostFor(id: string, c: (() => void)[]): import('../../src/extensions/api').ExtensionHost }).hostFor('m', []);
+    expect(h.clash!.lastRun!()).toBeNull();
+    expect(h.clash!.tested!('mA:1', 'mA:1')).toBe(false);
+    run = { at: '2026-12-27T10:00:00Z', modelIds: ['mA'], toleranceMm: 5, clearanceMm: 0, tested: () => true };
+    expect(h.clash!.lastRun!()).toEqual({ at: '2026-12-27T10:00:00Z', modelIds: ['mA'], toleranceMm: 5, clearanceMm: 0 });
+    expect(h.clash!.tested!('mA:1', 'mA:1')).toBe(true);
+    expect(h.clash!.tested!('mA:1', 'mB:9')).toBe(false); // an element that is not known
+    expect(h.clash!.tested!('nonsense', 'mA:1')).toBe(false);
+  });
+
+  it('give the number of sides of a round part with its triangles, and nothing for other parts', () => {
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 3, 16));
+    mesh.updateMatrixWorld(true);
+    const el = (extra: object) => ({ meshes: [mesh], ...extra }) as never;
+    expect(elementGeometry(el({ roundSides: 16 }))!.roundSides).toBe(16);
+    expect('roundSides' in elementGeometry(el({}))!).toBe(false);
   });
 });

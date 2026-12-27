@@ -1260,6 +1260,45 @@ test("removing the model also removes its measurements", async ({ page }) => {
   await expect(page.getByText(/\d+\.\d{3} m|\d+ mm|\d+\.\d cm/)).toHaveCount(0);
 });
 
+test("measurements come back when the same file is opened again", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(1500);
+  await main(page).getByRole("button", { name: "Measure", exact: true }).click();
+  const b = await canvasBox(page);
+  for (const [fx, fy] of [
+    [0.45, 0.5],
+    [0.55, 0.52],
+  ]) {
+    await page.mouse.move(b.x + b.width * fx, b.y + b.height * fy);
+    await page.waitForTimeout(250);
+    await page.mouse.click(b.x + b.width * fx, b.y + b.height * fy);
+    await page.waitForTimeout(250);
+  }
+  const tab = () => page.getByRole("complementary").getByRole("button", { name: /^Measure( \d+)?$/ });
+  const value = page.getByText(/\d+\.\d{3} m|\d+ mm|\d+\.\d cm/);
+  await tab().click();
+  await expect(value.first()).toBeVisible();
+  const first = (await value.first().innerText()).trim();
+  const stored = () => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("kubiro_measurements") || "{}")));
+  await expect.poll(async () => (await stored()).length).toBe(1);
+  // closing the file and opening it again brings the measurement back, with the same length
+  await page.getByRole("button", { name: /^Files/ }).first().click();
+  await page.getByTitle("Remove model").first().click();
+  await tab().click();
+  await expect(value).toHaveCount(0);
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
+  await tab().click();
+  await expect(value.first()).toBeVisible({ timeout: 10_000 });
+  expect((await value.first().innerText()).trim()).toBe(first);
+  // a measurement deleted by the user does not come back
+  await page.getByRole("button", { name: /^Clear/ }).first().click();
+  await expect(value).toHaveCount(0);
+  await expect.poll(stored).toEqual([]);
+});
+
 test("a measurement leaves with its own file even when another file overlaps it", async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 800 });
   await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
@@ -1450,6 +1489,36 @@ test("a plan PDF is visible right after opening (camera frames the drawing)", as
   expect(Math.abs(dist[0] - dist[1])).toBeLessThan(
     Math.max(0.5, dist[1] * 0.25),
   );
+});
+
+test("jumping to an issue whose file is not open names the file to open", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/layers.dxf");
+  await expect(page.getByText("layers.dxf").first()).toBeVisible({ timeout: 30_000 });
+  await fitView(page);
+  const edge = await page.evaluate(async () => {
+    const k = (window as unknown as { kubiro: { run: (n: string, a?: object) => Promise<unknown> } }).kubiro;
+    const [m] = (await k.run("kubiro.models")) as { box: { min: number[]; max: number[] } }[];
+    const { min, max } = m.box;
+    return (await k.run("kubiro.project", { point: [min[0], (min[1] + max[1]) / 2, (min[2] + max[2]) / 2] })) as { x: number; y: number } | null;
+  });
+  const cbox = await canvasBox(page);
+  for (const dx of [0, 1, -1, 2, -2]) {
+    await page.mouse.click(cbox.x + edge!.x + dx, cbox.y + edge!.y);
+    await page.waitForTimeout(100);
+    if ((await page.getByText("Bounding Box").count()) > 0) break;
+  }
+  await expect(page.getByText("Bounding Box").first()).toBeVisible();
+  await page.getByRole("complementary").getByRole("button", { name: /^Issues/ }).click();
+  await page.getByTestId("issue-new").click();
+  await page.getByLabel("Title").fill("Edge issue");
+  await page.getByTestId("issue-create-submit").click();
+  await expect(page.getByTestId("issue-item")).toHaveCount(1);
+  await page.getByRole("button", { name: /^Files/ }).first().click();
+  await page.getByTitle("Remove model").first().click();
+  await page.getByRole("complementary").getByRole("button", { name: /^Issues/ }).click();
+  await page.getByTestId("issue-item").getByRole("button", { name: "Edge issue" }).click();
+  await expect(page.getByText(/layers\.dxf, which is not open/)).toBeVisible();
 });
 
 test("BCF: create an issue on a drawing, export, delete, import and jump back (selection restored)", async ({

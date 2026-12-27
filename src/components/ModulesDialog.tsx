@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Layers, Droplets, Warehouse, Cloud, X, Upload, Trash2, Puzzle } from 'lucide-react';
+import { Layers, Droplets, Thermometer, Warehouse, Cloud, X, Upload, Trash2, Puzzle } from 'lucide-react';
 import type { ExtensionManager, InstalledModule } from '../extensions/host';
 import { useTranslation } from '../i18n/useTranslation';
 import { useBackdropDismiss } from '../hooks/useBackdropDismiss';
@@ -135,6 +135,7 @@ export const ModulesDialog: React.FC<Props> = ({ onClose, manager }) => {
   const items = [
     { key: 'cloud' as const, icon: Cloud, ...t.modules.cloud },
     { key: 'sprinkler' as const, icon: Droplets, ...t.modules.sprinkler },
+    { key: 'thermal' as const, icon: Thermometer, ...t.modules.thermal },
     { key: 'stock' as const, icon: Warehouse, ...t.modules.stock },
   ];
   return (

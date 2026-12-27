@@ -49,6 +49,14 @@ export interface HostDeps {
   models: () => LoadedIfcModel[];
   /** The clash results of the last run, and whether that run stopped at the result limit. */
   clashes?: () => { list: ClashRecord[]; truncated: boolean };
+  /** How the last clash run was started, or null before the first run (and after the results were cleared). */
+  clashRun?: () => {
+    at: string;
+    modelIds: string[];
+    toleranceMm: number;
+    clearanceMm: number;
+    tested: (a: { model: LoadedIfcModel; el: IfcElementRecord }, b: { model: LoadedIfcModel; el: IfcElementRecord }) => boolean;
+  } | null;
   /** A picture of one clash (the app moves the camera for it and puts everything back). */
   clashSnapshot?: (id: string, opts?: { width?: number; height?: number }) => Promise<Blob | null>;
   language: () => string;
@@ -143,7 +151,9 @@ export function elementGeometry(el: IfcElementRecord, maxTriangles = Infinity): 
     }
     vo += p.pos.count;
   }
-  return index ? { positions, index } : { positions };
+  const out: ElementGeometry = index ? { positions, index } : { positions };
+  if (el.roundSides) out.roundSides = el.roundSides;
+  return out;
 }
 
 export function listElements(models: LoadedIfcModel[], q: ElementQuery = {}): ElementSummary[] {
@@ -625,6 +635,27 @@ export class ExtensionManager {
             clash: {
               results: () => d.clashes!().list.map(clashInfo),
               truncated: () => d.clashes!().truncated,
+              ...(d.clashRun
+                ? {
+                    lastRun: () => {
+                      const r = d.clashRun!();
+                      return r ? { at: r.at, modelIds: [...r.modelIds], toleranceMm: r.toleranceMm, clearanceMm: r.clearanceMm } : null;
+                    },
+                    tested: (idA: string, idB: string) => {
+                      const r = d.clashRun!();
+                      if (!r || typeof idA !== 'string' || typeof idB !== 'string') return false;
+                      const find = (id: string) => {
+                        const cut = id.lastIndexOf(':');
+                        const model = d.models().find((x) => x.id === id.slice(0, cut));
+                        const el = model?.elements.get(Number(id.slice(cut + 1)));
+                        return model && el ? { model, el } : null;
+                      };
+                      const a = find(idA);
+                      const b = find(idB);
+                      return !!a && !!b && r.tested(a, b);
+                    },
+                  }
+                : {}),
               ...(d.clashSnapshot
                 ? {
                     snapshot: async (id: string, opts?: { width?: number; height?: number }) => {

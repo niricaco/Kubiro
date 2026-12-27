@@ -1,10 +1,10 @@
 // Links to the planned modules shown in the Modules dialog. Nothing private is built in: a link exists only when
 // the build sets it or the user adds one on this computer.
 //
-// VITE_MODULE_LINKS  JSON object, e.g. {"stock":"https://example.com/stock"}. Keys: cloud, sprinkler, stock.
+// VITE_MODULE_LINKS  JSON object, e.g. {"stock":"https://example.com/stock"}. Keys: cloud, sprinkler, thermal, stock.
 //                    Only https:// addresses are used. Unset = every module shows "Coming soon".
 
-export const MODULE_KEYS = ['cloud', 'sprinkler', 'stock'] as const;
+export const MODULE_KEYS = ['cloud', 'sprinkler', 'thermal', 'stock'] as const;
 export type ModuleKey = (typeof MODULE_KEYS)[number];
 export type ModuleLinks = Partial<Record<ModuleKey, string>>;
 

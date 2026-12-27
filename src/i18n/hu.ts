@@ -258,6 +258,8 @@ export const hu = {
   issues: {
     tab: 'Problémák',
     author: 'Szerző',
+    objectNotOpen: 'A hibajegy tárgya nincs a megnyitott fájlok között. Nyisd meg azt a modellt, amelyen készült, hogy kijelölve lásd.',
+    objectFileMissing: 'A hibajegy tárgya a(z) {files} fájlban van, ami nincs megnyitva. Nyisd meg, hogy kijelölve lásd.',
     newIssue: 'Új probléma ebből a nézetből',
     titlePlaceholder: 'Cím',
     descriptionPlaceholder: 'Leírás',
@@ -450,6 +452,7 @@ export const hu = {
     soon: 'Hamarosan',
     cloud: { name: 'Kubiro Cloud', desc: 'Megosztás, csapatmunka és riportok projektekhez és csapatokhoz.' },
     sprinkler: { name: 'Kubiro Sprinkler', desc: 'Sprinklerrendszer-tervezés és hidraulikai méretezés a 3D modellen.' },
+    thermal: { name: 'Kubiro Thermal', desc: 'Épületek hőveszteség- és energiaszámítása a 3D modell alapján.' },
     stock: { name: 'Kubiro Stock', desc: 'Raktár- és készletkezelés anyagokhoz és alkatrészekhez.' },
     open: 'Megnyitás',
     linkLabel: 'Link ehhez a modulhoz',

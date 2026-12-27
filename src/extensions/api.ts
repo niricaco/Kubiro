@@ -251,6 +251,12 @@ export interface ElementGeometry {
   positions: Float32Array;
   /** Three vertex numbers per triangle; left out when every three vertices in `positions` are one triangle. */
   index?: Uint32Array;
+  /**
+   * For a part that is round all along (a round column, a pipe) read from IFC: the number of sides of the polygon that
+   * stands for the circle. Kubiro corrects the volume of such a part for it; a module that wants the same volume
+   * as Kubiro's own divides by that factor. Left out for other parts. Added in Kubiro 1.97: optional.
+   */
+  roundSides?: number;
 }
 
 export interface ModelsApi {
@@ -354,6 +360,19 @@ export interface ClashApi {
    * Added in Kubiro 1.93: optional, check that it exists.
    */
   snapshot?(id: string, opts?: { width?: number; height?: number }): Promise<Blob | null>;
+  /**
+   * How the last run was started: null before the first run (so "no clash found" differs from "not run yet") and
+   * after the results were cleared. `at` is an ISO time; `modelIds` are the files open at the start.
+   * Added in Kubiro 1.97: optional, check that it exists.
+   */
+  lastRun?(): { at: string; modelIds: string[]; toleranceMm: number; clearanceMm: number } | null;
+  /**
+   * Were these two elements (ids as in `models.elements`, `modelId:id`) checked against each other in the last run, after
+   * the filters it was started with: target A and B, groups, hidden types and storeys, "visible only"? Pairs that lie
+   * far apart count as checked. false for an element that is not known, one opened after the run, and when there was no run.
+   * Added in Kubiro 1.97: optional, check that it exists.
+   */
+  tested?(elementIdA: string, elementIdB: string): boolean;
 }
 
 export interface ExtensionHost {

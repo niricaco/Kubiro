@@ -12,6 +12,10 @@ describe('module links', () => {
     expect(parseModuleLinks(raw)).toEqual({ stock: 'https://example.com/stock' });
   });
 
+  it('knows the thermal module', () => {
+    expect(parseModuleLinks(JSON.stringify({ thermal: 'https://example.com/t' }))).toEqual({ thermal: 'https://example.com/t' });
+  });
+
   it('is empty for unset, blank or broken values', () => {
     expect(parseModuleLinks(undefined)).toEqual({});
     expect(parseModuleLinks('')).toEqual({});

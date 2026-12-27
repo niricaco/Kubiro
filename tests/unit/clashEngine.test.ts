@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { clashJob, runClashDetection, runClashDetectionAsync, type ClashRunOptions } from '../../src/engine/clashDetection';
+import { clashJob, makePairTester, runClashDetection, runClashDetectionAsync, type ClashRunOptions } from '../../src/engine/clashDetection';
 import { groupsPerModel, type ClashGroupConfig } from '../../src/utils/clashGroups';
 import type { IfcElementRecord, LoadedIfcModel } from '../../src/types/bim';
 
@@ -169,5 +169,44 @@ describe('clash engine', () => {
     expect(runClashDetection(base([wallA, butt]))).toHaveLength(0);
     const slab = meshModel('s.ifc', [{ geom: new THREE.BoxGeometry(3, 5, 0.2), pos: [0, 0, 1.6] }]); // bottom on the wall top z = 1.5
     expect(runClashDetection(base([wallA, slab]))).toHaveLength(0);
+  });
+});
+
+describe('which pairs a run checked (host.clash.tested)', () => {
+  const pair = (m1: LoadedIfcModel, m2: LoadedIfcModel, i = 1, j = 1) => [
+    { model: m1, el: m1.elements.get(i)! },
+    { model: m2, el: m2.elements.get(j)! },
+  ] as const;
+
+  it('counts pairs the run could test, near or far, and not the ones its filters left out', () => {
+    const m1 = makeModel('a.ifc', [{ pos: [0, 0, 0], type: 'IFCWALL' }, { pos: [50, 0, 0], type: 'IFCSLAB' }]);
+    const m2 = makeModel('b.ifc', [{ pos: [0.5, 0, 0], type: 'IFCWALL' }]);
+    const options = base([m1, m2], { hiddenTypes: new Set(['IFCSLAB']) });
+    runClashDetection(options); // fills the element boxes
+    const tested = makePairTester(options);
+    expect(tested(...pair(m1, m2, 1, 1))).toBe(true);
+    expect(tested(pair(m1, m2, 1, 1)[1], pair(m1, m2, 1, 1)[0])).toBe(true);
+    // a type hidden at the start is not tested, however the view changes later
+    expect(tested(...pair(m1, m2, 2, 1))).toBe(false);
+    const later = makePairTester(base([m1, m2]));
+    expect(later(...pair(m1, m2, 2, 1))).toBe(true);
+  });
+
+  it('follows the targets, the groups and visibility as they were at the start, and never pairs an element with itself', () => {
+    const m1 = makeModel('a.ifc', [{ pos: [0, 0, 0], type: 'IFCWALL' }, { pos: [2, 0, 0], type: 'IFCBEAM' }]);
+    const m2 = makeModel('b.ifc', [{ pos: [0.5, 0, 0], type: 'IFCWALL' }]);
+    const options = base([m1, m2], { targetA: { kind: 'layer', ifcType: 'IFCWALL' }, targetB: { kind: 'model', modelId: m2.id } });
+    runClashDetection(options);
+    const tested = makePairTester(options);
+    expect(tested(...pair(m1, m2, 1, 1))).toBe(true);
+    expect(tested(...pair(m1, m2, 2, 1))).toBe(false); // a beam is not in target A
+    expect(tested({ model: m1, el: m1.elements.get(1)! }, { model: m1, el: m1.elements.get(1)! })).toBe(false);
+    // a model hidden at the start, shown later, is still left out; a model opened after the run is unknown
+    m2.visible = false;
+    const hidden = makePairTester(options);
+    m2.visible = true;
+    expect(hidden(...pair(m1, m2, 1, 1))).toBe(false);
+    const m3 = makeModel('c.ifc', [{ pos: [0.5, 0, 0], type: 'IFCWALL' }]);
+    expect(tested(...pair(m1, m3, 1, 1))).toBe(false);
   });
 });

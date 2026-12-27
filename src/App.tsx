@@ -39,12 +39,13 @@ import { readEdgesSetting, writeEdgesSetting } from './utils/edgesSetting';
 import { InspectorPanel, SIDEBAR_DEFAULT_WIDTH, clampSidebarWidth } from './components/InspectorPanel';
 import { emptyGroupConfig, parseGroupConfig, serializeGroupConfig, type ClashGroupConfig } from './utils/clashGroups';
 import { PropertiesPanel } from './components/PropertiesPanel';
-import { ClashTargetFilter, MAX_CLASH_RESULTS, runClashDetectionAsync } from './engine/clashDetection';
+import { ClashRunOptions, ClashTargetFilter, MAX_CLASH_RESULTS, makePairTester, runClashDetectionAsync } from './engine/clashDetection';
 import { parseIfcFile, ParseProgressInfo } from './engine/ifcParser';
 import { parseMeshFile } from './engine/meshParser';
 import { parseCadFile } from './engine/cadParser';
 import { isImperial, readUnitSystem, writeUnitSystem } from './utils/units';
 import { formatAngle, formatArea } from './utils/measureMath';
+import { fromStoredMeasurement, loadStoredMeasurements, saveStoredMeasurements, toStoredMeasurement, type StoredMeasurement } from './utils/measurementStore';
 import { buildQuantityRows, CSV_FORMAT_EN, CSV_FORMAT_HU, quantityCsv } from './utils/quantityExport';
 import { clashCsvText } from './utils/csv';
 import { classifyPdf, pdfTitle, parsePdfFile } from './engine/pdfParser';
@@ -903,6 +904,7 @@ export default function App() {
         setClashes([]);
         setActiveClashId(null);
         setClashHasRun(false);
+        clashRunRef.current = null;
         setSelectedElement(null);
         setMeasurements([]);
         setHiddenTypes(new Set());
@@ -1557,7 +1559,10 @@ export default function App() {
     const leftClashes = clashes.filter((c) => c.modelAId !== modelId && c.modelBId !== modelId);
     setClashes(leftClashes);
     // nothing is left to show, and nothing was checked without that model: say "not run", not "no clashes found"
-    if (leftClashes.length === 0) setClashHasRun(false);
+    if (leftClashes.length === 0) {
+      setClashHasRun(false);
+      clashRunRef.current = null;
+    }
   };
 
   const FOLDER_CONFIRM_FILES = 20;
@@ -1756,6 +1761,7 @@ export default function App() {
   const clashesRef = useRef<ClashRecord[]>([]);
   clashesRef.current = clashes;
   const clashTruncatedRef = useRef(false);
+  const clashRunRef = useRef<{ at: string; modelIds: string[]; toleranceMm: number; clearanceMm: number; tested: ReturnType<typeof makePairTester> } | null>(null);
   const langRef = useRef<string>(lang);
   langRef.current = lang;
   const setWsViewRef = useRef<((v: { projection?: 'ortho' | 'perspective'; direction?: 'top' | 'free'; cutAbove?: number | null; split?: SplitMode }) => void) | null>(null);
@@ -1767,6 +1773,7 @@ export default function App() {
         viewport: () => extensionViewportRef.current,
         models: () => modelsRef.current,
         clashes: () => ({ list: clashesRef.current, truncated: clashTruncatedRef.current }),
+        clashRun: () => clashRunRef.current,
         clashSnapshot: (id, opts) => clashSnapshotRef.current?.(id, opts) ?? Promise.resolve(null),
         language: () => langRef.current,
         auth: { user: authUser, onChange: onAuthChange },
@@ -2026,6 +2033,11 @@ export default function App() {
       if (found) break;
     }
     setSelectedElement(found);
+    // the object of the issue is not in the open files: say which file to open when the viewpoint names it
+    if (!found && vp.components.length > 0) {
+      const files = [...new Set(vp.components.map((c) => (c.authoringToolId ? c.authoringToolId.split('|')[0] : '')).filter(Boolean))];
+      setInfoMsg(files.length > 0 ? t.issues.objectFileMissing.replace('{files}', files.join(', ')) : t.issues.objectNotOpen);
+    }
     // components the viewpoint hides (BCF visibility exceptions); a viewpoint without any shows everything
     setHiddenElementIds(
       resolveHiddenKeys(
@@ -2306,8 +2318,7 @@ export default function App() {
     clashCancelRef.current = signal;
     setClashProgress(0);
     try {
-      const res = await runClashDetectionAsync(
-        {
+      const runOptions: ClashRunOptions = {
           models,
           targetA: clashTargetA,
           targetB: clashTargetB,
@@ -2317,10 +2328,12 @@ export default function App() {
           hiddenTypes,
           hiddenStoreys,
           visibleOnly: clashVisibleOnly,
-        },
-        { onProgress: (f) => setClashProgress(Math.round(f * 100)), signal },
-      );
+      };
+      const startedAt = new Date().toISOString();
+      const tester = makePairTester(runOptions);
+      const res = await runClashDetectionAsync(runOptions, { onProgress: (f) => setClashProgress(Math.round(f * 100)), signal });
       if (!res) return; // cancelled
+      clashRunRef.current = { at: startedAt, modelIds: models.map((m) => m.id), toleranceMm: clashToleranceMm, clearanceMm: clashClearanceMm, tested: tester };
       // a clash keeps the status the user gave it (Approved, Resolved ...) when the check runs again, also after a reload
       setClashes(res.clashes.map((c) => ({ ...c, status: recalledClashStatus(c) ?? c.status })));
       setClashHasRun(true);
@@ -2475,6 +2488,61 @@ export default function App() {
     });
   }, [models]);
 
+  // Measurements come back with the file they were made on, also after a reload: they are kept next to the file's name and size.
+  const measureLoadedRef = useRef<Set<string>>(new Set());
+  const measurePendingRef = useRef<Map<string, Set<string>>>(new Map());
+  const measureSavedRef = useRef<Map<string, string>>(new Map());
+  const measureLabel = useCallback(
+    (m: Omit<MeasurementRecord, 'label'>) =>
+      m.kind === 'angle' ? formatAngle(m.angleDeg ?? 0) : m.kind === 'area' ? formatArea(m.area ?? 0, unitSystem) : formatDistance(m.distance, unitSystem),
+    [unitSystem],
+  );
+  const placementOf = (m: LoadedIfcModel) => ({ origin: m.originOffset, ratio: m.drawingScale?.ratio ?? 1 });
+  useEffect(() => {
+    const back: MeasurementRecord[] = [];
+    for (const m of models) {
+      if (measureLoadedRef.current.has(m.id)) continue;
+      measureLoadedRef.current.add(m.id);
+      const key = `${m.fileName}|${m.fileSize}`;
+      const stored = loadStoredMeasurements(key);
+      if (stored.length === 0) continue;
+      for (const s of stored) {
+        const rec = fromStoredMeasurement(s, placementOf(m));
+        const ids = [m.id, ...(s.others ?? []).map((k) => models.find((x) => `${x.fileName}|${x.fileSize}` === k)?.id).filter((x): x is string => !!x)];
+        back.push({ ...rec, modelIds: ids, label: measureLabel(rec) });
+      }
+      measurePendingRef.current.set(key, new Set(stored.map((x) => x.id)));
+    }
+    if (back.length > 0) setMeasurements((prev) => [...prev, ...back.filter((b) => !prev.some((x) => x.id === b.id))]);
+  }, [models, measureLabel]);
+  useEffect(() => {
+    const groups = new Map<string, StoredMeasurement[]>();
+    for (const m of measurements) {
+      const primary = models.find((x) => x.id === m.modelIds?.[0]);
+      if (!primary) continue;
+      const key = `${primary.fileName}|${primary.fileSize}`;
+      const others = (m.modelIds ?? []).slice(1).map((id) => models.find((x) => x.id === id)).filter((x): x is LoadedIfcModel => !!x).map((x) => `${x.fileName}|${x.fileSize}`);
+      const list = groups.get(key) ?? [];
+      list.push(toStoredMeasurement(m, placementOf(primary), others));
+      groups.set(key, list);
+    }
+    for (const m of models) {
+      if (!measureLoadedRef.current.has(m.id)) continue;
+      const key = `${m.fileName}|${m.fileSize}`;
+      const pending = measurePendingRef.current.get(key);
+      if (pending) {
+        // the stored ones are on their way into the list: do not store the list before they are in
+        if (![...pending].every((id) => measurements.some((x) => x.id === id))) continue;
+        measurePendingRef.current.delete(key);
+      }
+      const list = groups.get(key) ?? [];
+      const text = JSON.stringify(list);
+      if (measureSavedRef.current.get(key) === text) continue;
+      if (measureSavedRef.current.has(key) || list.length > 0) saveStoredMeasurements(key, list);
+      measureSavedRef.current.set(key, text);
+    }
+  }, [measurements, models]);
+
   const handleAddMeasurement = useCallback(
     (m: Omit<MeasurementRecord, 'id' | 'label'>) => {
       const id = `m_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -2611,7 +2679,16 @@ export default function App() {
       });
       if (auto) {
         // the detected scale arrives later: only this file's measurements are invalid, the camera stays where it is
-        setMeasurements((prev) => prev.filter((x) => !x.modelIds?.includes(modelId)));
+        // (a measurement on this file alone follows the new scale; one that also touches another file cannot)
+        const oldRatio = m.drawingScale.ratio;
+        setMeasurements((prev) =>
+          prev.flatMap((x) => {
+            if (!x.modelIds?.includes(modelId)) return [x];
+            if (x.modelIds.length !== 1 || !(oldRatio > 0)) return [];
+            const moved = fromStoredMeasurement(toStoredMeasurement(x, { origin: m.originOffset, ratio: oldRatio }), { origin: m.originOffset, ratio });
+            return [{ ...x, ...moved, label: measureLabel(moved) }];
+          }),
+        );
       } else {
         setMeasurements([]);
         setSelectedElement(null);
@@ -3116,6 +3193,7 @@ export default function App() {
             setClashes([]);
             setActiveClashId(null);
             setClashHasRun(false);
+            clashRunRef.current = null;
           }}
           onSelectClash={handleSelectClash}
           onChangeClashStatus={handleChangeClashStatus}

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## [1.97.0] - 2026-12-27
+
+### Added
+- Measurements are kept with the file they were made on (by name and size) and come back after a reload or when the same file is opened again. They follow the drawing scale of a PDF when the scale is detected after the file opened.
+- The Modules panel lists Kubiro Thermal.
+- Module API (optional, version stays 1): `models.geometry(id)` also gives `roundSides` for a part that is round all along; `host.clash.lastRun()` says how the last run was started (null before the first run); `host.clash.tested(idA, idB)` says whether two elements were checked against each other in that run, after its targets, groups and filters.
+
+### Changed
+- Jumping to an issue whose object is not in the open files now says so, and names the file to open when the issue knows it.
+
 ## [1.96.2] - 2026-12-26
 
 ### Fixed

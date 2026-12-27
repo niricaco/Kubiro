@@ -32,6 +32,7 @@ const SAME_IN_HU = new Set([
   'modules.cloud.name',
   'modules.sprinkler.name',
   'modules.stock.name',
+  'modules.thermal.name',
   'help.sponsors', // GitHub Sponsors
   'help.kofi', // Ko-fi
   'pwa.kinds.mac-x64', // macOS, Intel
