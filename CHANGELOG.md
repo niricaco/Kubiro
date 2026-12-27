@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [1.97.1] - 2026-12-27
+
+### Fixed
+- Setting the scale of a drawing by hand no longer removes the measurements of the other open files (and no longer deletes their stored copies); a measurement on that drawing alone follows the new scale.
+- `host.clash.tested()` counts a pair as checked in a run that stopped at the result limit only when the pair is among the results; `lastRun()` now also says `truncated`.
+- A measurement between two files is kept with its first file when the second one is closed, and comes back when both are open. The stored measurements stay within about 1 MB of the browser's storage; the files used longest ago make room.
+- The clash test reported "No clashes found" for files that do clash when a file chosen as a clash target had been closed: the target kept naming the closed file, matched nothing, and the select still showed "All models". A target whose file (or type) is no longer open now goes back to "All models & layers".
+
 ## [1.97.0] - 2026-12-27
 
 ### Added

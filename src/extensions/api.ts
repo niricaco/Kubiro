@@ -365,11 +365,11 @@ export interface ClashApi {
    * after the results were cleared. `at` is an ISO time; `modelIds` are the files open at the start.
    * Added in Kubiro 1.97: optional, check that it exists.
    */
-  lastRun?(): { at: string; modelIds: string[]; toleranceMm: number; clearanceMm: number } | null;
+  lastRun?(): { at: string; modelIds: string[]; toleranceMm: number; clearanceMm: number; truncated: boolean } | null;
   /**
    * Were these two elements (ids as in `models.elements`, `modelId:id`) checked against each other in the last run, after
    * the filters it was started with: target A and B, groups, hidden types and storeys, "visible only"? Pairs that lie
-   * far apart count as checked. false for an element that is not known, one opened after the run, and when there was no run.
+   * far apart count as checked, except in a run that stopped at the result limit (`truncated`), where only the pairs it reported count. false for an element that is not known, one opened after the run, and when there was no run.
    * Added in Kubiro 1.97: optional, check that it exists.
    */
   tested?(elementIdA: string, elementIdB: string): boolean;

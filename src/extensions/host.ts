@@ -55,6 +55,8 @@ export interface HostDeps {
     modelIds: string[];
     toleranceMm: number;
     clearanceMm: number;
+    /** The run stopped at the result limit: pairs it did not reach were not checked. */
+    truncated: boolean;
     tested: (a: { model: LoadedIfcModel; el: IfcElementRecord }, b: { model: LoadedIfcModel; el: IfcElementRecord }) => boolean;
   } | null;
   /** A picture of one clash (the app moves the camera for it and puts everything back). */
@@ -639,7 +641,7 @@ export class ExtensionManager {
                 ? {
                     lastRun: () => {
                       const r = d.clashRun!();
-                      return r ? { at: r.at, modelIds: [...r.modelIds], toleranceMm: r.toleranceMm, clearanceMm: r.clearanceMm } : null;
+                      return r ? { at: r.at, modelIds: [...r.modelIds], toleranceMm: r.toleranceMm, clearanceMm: r.clearanceMm, truncated: r.truncated } : null;
                     },
                     tested: (idA: string, idB: string) => {
                       const r = d.clashRun!();
@@ -652,7 +654,10 @@ export class ExtensionManager {
                       };
                       const a = find(idA);
                       const b = find(idB);
-                      return !!a && !!b && r.tested(a, b);
+                      if (!a || !b || !r.tested(a, b)) return false;
+                      // a run that stopped at the result limit checked only the pairs it reported
+                      if (r.truncated) return d.clashes!().list.some((c) => (c.modelAId === a.model.id && c.elementAExpressID === a.el.expressID && c.modelBId === b.model.id && c.elementBExpressID === b.el.expressID) || (c.modelAId === b.model.id && c.elementAExpressID === b.el.expressID && c.modelBId === a.model.id && c.elementBExpressID === a.el.expressID));
+                      return true;
                     },
                   }
                 : {}),

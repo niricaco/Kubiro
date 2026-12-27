@@ -56,4 +56,14 @@ describe('measurement store', () => {
     expect(loadStoredMeasurements('f69|1', st)).toHaveLength(1);
     expect(loadStoredMeasurements('f0|1', st)).toEqual([]);
   });
+
+  it('stays within its share of the browser storage, dropping the files used longest ago', () => {
+    const st = memory();
+    const poly = Array.from({ length: 60 }, (_, k) => [k * 1.123456789, k * 0.987654321, 0] as [number, number, number]);
+    const many = Array.from({ length: 300 }, (_, i) => toStoredMeasurement({ ...dist, id: `m${i}`, kind: 'area', area: 3, points: poly }, { ratio: 1 }));
+    for (let i = 0; i < 40; i++) saveStoredMeasurements(`big${i}|1`, many, st);
+    expect((st.getItem('kubiro_measurements') ?? '').length).toBeLessThanOrEqual(1_000_000);
+    expect(loadStoredMeasurements("big39|1", st)).toHaveLength(300);
+    expect(loadStoredMeasurements('big0|1', st)).toEqual([]);
+  });
 });

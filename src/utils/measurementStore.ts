@@ -6,7 +6,9 @@ import { fromStored, toStored, type V3 } from './annotations';
 
 export const MEASUREMENTS_KEY = 'kubiro_measurements';
 const MAX_FILES = 60;
-const MAX_PER_FILE = 500;
+const MAX_PER_FILE = 300;
+// localStorage holds about 5 MB for the whole origin, shared with the markup and the other settings
+const MAX_BYTES = 1_000_000;
 
 /** How a file is placed in the viewer: the translation applied to it and the drawing scale (1 for 3D files). */
 export interface Placement {
@@ -110,8 +112,15 @@ export function saveStoredMeasurements(
   const order = Object.keys(store);
   const others = order.filter((k) => k !== key).sort((a, b) => store[b].t - store[a].t || order.indexOf(b) - order.indexOf(a));
   for (const k of others.slice(MAX_FILES)) delete store[k];
+  let json = JSON.stringify(store);
+  // the files used longest ago make room, so the store never grows past what is left of the origin's room
+  for (const k of [...others].reverse()) {
+    if (json.length <= MAX_BYTES) break;
+    delete store[k];
+    json = JSON.stringify(store);
+  }
   try {
-    storage.setItem(MEASUREMENTS_KEY, JSON.stringify(store));
+    storage.setItem(MEASUREMENTS_KEY, json);
     return true;
   } catch {
     return false;

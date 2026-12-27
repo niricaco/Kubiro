@@ -1761,7 +1761,7 @@ export default function App() {
   const clashesRef = useRef<ClashRecord[]>([]);
   clashesRef.current = clashes;
   const clashTruncatedRef = useRef(false);
-  const clashRunRef = useRef<{ at: string; modelIds: string[]; toleranceMm: number; clearanceMm: number; tested: ReturnType<typeof makePairTester> } | null>(null);
+  const clashRunRef = useRef<{ at: string; modelIds: string[]; toleranceMm: number; clearanceMm: number; truncated: boolean; tested: ReturnType<typeof makePairTester> } | null>(null);
   const langRef = useRef<string>(lang);
   langRef.current = lang;
   const setWsViewRef = useRef<((v: { projection?: 'ortho' | 'perspective'; direction?: 'top' | 'free'; cutAbove?: number | null; split?: SplitMode }) => void) | null>(null);
@@ -2309,6 +2309,16 @@ export default function App() {
     });
   };
 
+  // A clash target that names a file that is no longer open (or a type no open file has) would match nothing, while the
+  // select shows "All models" for it: such a target goes back to all.
+  useEffect(() => {
+    const gone = (f: ClashTargetFilter) =>
+      (f.kind === 'model' && !models.some((m) => m.id === f.modelId)) ||
+      (f.kind === 'layer' && !models.some((m) => { for (const el of m.elements.values()) if (el.ifcType === f.ifcType) return true; return false; }));
+    if (gone(clashTargetA)) setClashTargetA({ kind: 'all' });
+    if (gone(clashTargetB)) setClashTargetB({ kind: 'all' });
+  }, [models, clashTargetA, clashTargetB]);
+
   const [clashProgress, setClashProgress] = useState<number | null>(null);
   const clashCancelRef = useRef<{ cancelled: boolean } | null>(null);
 
@@ -2333,7 +2343,7 @@ export default function App() {
       const tester = makePairTester(runOptions);
       const res = await runClashDetectionAsync(runOptions, { onProgress: (f) => setClashProgress(Math.round(f * 100)), signal });
       if (!res) return; // cancelled
-      clashRunRef.current = { at: startedAt, modelIds: models.map((m) => m.id), toleranceMm: clashToleranceMm, clearanceMm: clashClearanceMm, tested: tester };
+      clashRunRef.current = { at: startedAt, modelIds: models.map((m) => m.id), toleranceMm: clashToleranceMm, clearanceMm: clashClearanceMm, truncated: !!res.truncated, tested: tester };
       // a clash keeps the status the user gave it (Approved, Resolved ...) when the check runs again, also after a reload
       setClashes(res.clashes.map((c) => ({ ...c, status: recalledClashStatus(c) ?? c.status })));
       setClashHasRun(true);
@@ -2492,6 +2502,9 @@ export default function App() {
   const measureLoadedRef = useRef<Set<string>>(new Set());
   const measurePendingRef = useRef<Map<string, Set<string>>>(new Map());
   const measureSavedRef = useRef<Map<string, string>>(new Map());
+  /** The file key of every model seen, and the other files of each stored measurement, so a closed file does not drop them. */
+  const measureKeysRef = useRef<Map<string, string>>(new Map());
+  const measureOthersRef = useRef<Map<string, string[]>>(new Map());
   const measureLabel = useCallback(
     (m: Omit<MeasurementRecord, 'label'>) =>
       m.kind === 'angle' ? formatAngle(m.angleDeg ?? 0) : m.kind === 'area' ? formatArea(m.area ?? 0, unitSystem) : formatDistance(m.distance, unitSystem),
@@ -2500,6 +2513,7 @@ export default function App() {
   const placementOf = (m: LoadedIfcModel) => ({ origin: m.originOffset, ratio: m.drawingScale?.ratio ?? 1 });
   useEffect(() => {
     const back: MeasurementRecord[] = [];
+    for (const m of models) measureKeysRef.current.set(m.id, `${m.fileName}|${m.fileSize}`);
     for (const m of models) {
       if (measureLoadedRef.current.has(m.id)) continue;
       measureLoadedRef.current.add(m.id);
@@ -2507,6 +2521,7 @@ export default function App() {
       const stored = loadStoredMeasurements(key);
       if (stored.length === 0) continue;
       for (const s of stored) {
+        if (s.others?.length) measureOthersRef.current.set(s.id, s.others);
         const rec = fromStoredMeasurement(s, placementOf(m));
         const ids = [m.id, ...(s.others ?? []).map((k) => models.find((x) => `${x.fileName}|${x.fileSize}` === k)?.id).filter((x): x is string => !!x)];
         back.push({ ...rec, modelIds: ids, label: measureLabel(rec) });
@@ -2521,7 +2536,7 @@ export default function App() {
       const primary = models.find((x) => x.id === m.modelIds?.[0]);
       if (!primary) continue;
       const key = `${primary.fileName}|${primary.fileSize}`;
-      const others = (m.modelIds ?? []).slice(1).map((id) => models.find((x) => x.id === id)).filter((x): x is LoadedIfcModel => !!x).map((x) => `${x.fileName}|${x.fileSize}`);
+      const others = [...new Set([...(m.modelIds ?? []).slice(1).map((id) => measureKeysRef.current.get(id)).filter((x): x is string => !!x), ...(measureOthersRef.current.get(m.id) ?? [])])].filter((k) => k !== key);
       const list = groups.get(key) ?? [];
       list.push(toStoredMeasurement(m, placementOf(primary), others));
       groups.set(key, list);
@@ -2677,20 +2692,18 @@ export default function App() {
           mat?.dispose();
         }
       });
-      if (auto) {
-        // the detected scale arrives later: only this file's measurements are invalid, the camera stays where it is
-        // (a measurement on this file alone follows the new scale; one that also touches another file cannot)
-        const oldRatio = m.drawingScale.ratio;
-        setMeasurements((prev) =>
-          prev.flatMap((x) => {
-            if (!x.modelIds?.includes(modelId)) return [x];
-            if (x.modelIds.length !== 1 || !(oldRatio > 0)) return [];
-            const moved = fromStoredMeasurement(toStoredMeasurement(x, { origin: m.originOffset, ratio: oldRatio }), { origin: m.originOffset, ratio });
-            return [{ ...x, ...moved, label: measureLabel(moved) }];
-          }),
-        );
-      } else {
-        setMeasurements([]);
+      // only this file's measurements are affected: one on this file alone follows the new scale, one that also touches
+      // another file cannot; the measurements of the other open files stay
+      const oldRatio = m.drawingScale.ratio;
+      setMeasurements((prev) =>
+        prev.flatMap((x) => {
+          if (!x.modelIds?.includes(modelId)) return [x];
+          if (x.modelIds.length !== 1 || !(oldRatio > 0)) return [];
+          const moved = fromStoredMeasurement(toStoredMeasurement(x, { origin: m.originOffset, ratio: oldRatio }), { origin: m.originOffset, ratio });
+          return [{ ...x, ...moved, label: measureLabel(moved) }];
+        }),
+      );
+      if (!auto) {
         setSelectedElement(null);
         window.setTimeout(() => issueCameraCommand({ type: 'fit' }), 50);
       }

@@ -1260,6 +1260,38 @@ test("removing the model also removes its measurements", async ({ page }) => {
   await expect(page.getByText(/\d+\.\d{3} m|\d+ mm|\d+\.\d cm/)).toHaveCount(0);
 });
 
+test("setting the scale of a drawing by hand leaves the measurements of the other files alone", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(1500);
+  await main(page).getByRole("button", { name: "Measure", exact: true }).click();
+  const b = await canvasBox(page);
+  for (const [fx, fy] of [
+    [0.45, 0.5],
+    [0.55, 0.52],
+  ]) {
+    await page.mouse.move(b.x + b.width * fx, b.y + b.height * fy);
+    await page.waitForTimeout(250);
+    await page.mouse.click(b.x + b.width * fx, b.y + b.height * fy);
+    await page.waitForTimeout(250);
+  }
+  const tab = () => page.getByRole("complementary").getByRole("button", { name: /^Measure( \d+)?$/ });
+  const value = page.getByText(/\d+\.\d{3} m|\d+ mm|\d+\.\d cm/);
+  await tab().click();
+  await expect(value.first()).toBeVisible();
+  await page.setInputFiles("input[type=file]", "tests/fixtures/plan.pdf");
+  await expect(page.getByText("plan.pdf").first()).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("complementary").getByRole("button", { name: /^Files/ }).click();
+  await page.getByTestId("scale-control-toggle").click();
+  await page.getByLabel("Scale denominator").fill("100");
+  await page.getByRole("button", { name: "Set", exact: true }).click();
+  await expect(page.getByTestId("scale-control")).toContainText("1:100");
+  await tab().click();
+  await expect(value.first()).toBeVisible();
+  expect(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("kubiro_measurements") || "{}")).length)).toBe(1);
+});
+
 test("measurements come back when the same file is opened again", async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 800 });
   await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
@@ -2232,6 +2264,31 @@ test("dropping a folder of Windows shortcuts in the browser shows where they poi
   await page.getByTestId("shortcut-pick").click();
   await expect(dialog).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (window as unknown as { __picks: number }).__picks)).toBe(1);
+});
+
+test("closing a file that was a clash target does not hide the clashes of the others", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  const cube = (x: number) => {
+    const v = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]].map((p) => `v ${p[0] + x} ${p[1]} ${p[2]}`);
+    const f = ["f 1 2 3 4", "f 5 8 7 6", "f 1 5 6 2", "f 2 6 7 3", "f 3 7 8 4", "f 4 8 5 1"];
+    return Buffer.from([...v, ...f].join("\n"));
+  };
+  await page.setInputFiles("input[type=file]", [
+    { name: "wall.obj", mimeType: "text/plain", buffer: cube(0) },
+    { name: "column.obj", mimeType: "text/plain", buffer: cube(0.5) },
+    { name: "third.obj", mimeType: "text/plain", buffer: cube(40) },
+  ]);
+  await expect(page.getByText("third.obj").first()).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: /^Files/ }).first().click();
+  await page.getByTitle("Remove model").nth(2).click();
+  await expect(page.getByText("third.obj")).toHaveCount(0);
+  await page.getByRole("complementary").getByRole("button", { name: /^Clash/ }).click();
+  await page.getByRole("button", { name: /Run clash detection|Run/i }).first().click();
+  await expect(page.getByText("No clashes found with current settings!")).toHaveCount(0, { timeout: 30_000 });
+  await expect.poll(() => page.evaluate(async () => {
+    const k = (window as unknown as { kubiro: { run: (n: string) => Promise<{ clashes: unknown[] }> } }).kubiro;
+    return (await k.run("kubiro.clashes")).clashes.length;
+  })).toBeGreaterThan(0);
 });
 
 test("clash markers are merged into a few objects however many clashes there are", async ({ page }) => {

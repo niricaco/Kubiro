@@ -74,7 +74,7 @@ describe('clash results for modules', () => {
     const none = host({ list: [], truncated: false }).host;
     expect(none.clash!.lastRun).toBeUndefined();
     expect(none.clash!.tested).toBeUndefined();
-    let run: { at: string; modelIds: string[]; toleranceMm: number; clearanceMm: number; tested: () => boolean } | null = null;
+    let run: { at: string; modelIds: string[]; toleranceMm: number; clearanceMm: number; truncated: boolean; tested: () => boolean } | null = null;
     const els = new Map([[1, { id: 'mA:1', expressID: 1 }]]);
     const manager = new ExtensionManager({
       viewport: () => null, language: () => 'en', appVersion: 't', notify: () => undefined,
@@ -85,11 +85,29 @@ describe('clash results for modules', () => {
     const h = (manager as unknown as { hostFor(id: string, c: (() => void)[]): import('../../src/extensions/api').ExtensionHost }).hostFor('m', []);
     expect(h.clash!.lastRun!()).toBeNull();
     expect(h.clash!.tested!('mA:1', 'mA:1')).toBe(false);
-    run = { at: '2026-12-27T10:00:00Z', modelIds: ['mA'], toleranceMm: 5, clearanceMm: 0, tested: () => true };
-    expect(h.clash!.lastRun!()).toEqual({ at: '2026-12-27T10:00:00Z', modelIds: ['mA'], toleranceMm: 5, clearanceMm: 0 });
+    run = { at: '2026-12-27T10:00:00Z', modelIds: ['mA'], toleranceMm: 5, clearanceMm: 0, truncated: false, tested: () => true };
+    expect(h.clash!.lastRun!()).toEqual({ at: '2026-12-27T10:00:00Z', modelIds: ['mA'], toleranceMm: 5, clearanceMm: 0, truncated: false });
     expect(h.clash!.tested!('mA:1', 'mA:1')).toBe(true);
     expect(h.clash!.tested!('mA:1', 'mB:9')).toBe(false); // an element that is not known
     expect(h.clash!.tested!('nonsense', 'mA:1')).toBe(false);
+    // a run that stopped at the result limit checked only the pairs it reported
+    run = { ...run, truncated: true };
+    expect(h.clash!.tested!('mA:1', 'mA:1')).toBe(false);
+  });
+
+  it('count a pair of a cut-short run only when it is among the results', () => {
+    const els = new Map([[1, { id: 'mA:1', expressID: 1 }], [2, { id: 'mA:2', expressID: 2 }]]);
+    const list = [clash({ modelAId: 'mA', elementAExpressID: 1, modelBId: 'mA', elementBExpressID: 2 })];
+    const manager = new ExtensionManager({
+      viewport: () => null, language: () => 'en', appVersion: 't', notify: () => undefined,
+      models: () => [{ id: 'mA', elements: els }] as never,
+      clashes: () => ({ list, truncated: true }),
+      clashRun: () => ({ at: 'x', modelIds: ['mA'], toleranceMm: 0, clearanceMm: 0, truncated: true, tested: () => true }) as never,
+    });
+    const h = (manager as unknown as { hostFor(id: string, c: (() => void)[]): import('../../src/extensions/api').ExtensionHost }).hostFor('m', []);
+    expect(h.clash!.tested!('mA:1', 'mA:2')).toBe(true);
+    expect(h.clash!.tested!('mA:2', 'mA:1')).toBe(true);
+    expect(h.clash!.tested!('mA:1', 'mA:1')).toBe(false);
   });
 
   it('give the number of sides of a round part with its triangles, and nothing for other parts', () => {
