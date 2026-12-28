@@ -1010,6 +1010,7 @@ for (const fixture of [
   "room.pts",
   "room.ply",
   "room.pcd",
+  "room.e57",
 ]) {
   test(`mesh format works end to end (select, properties, layers, measure): ${fixture}`, async ({
     page,

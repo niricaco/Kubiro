@@ -22,7 +22,7 @@ Tip: make a short command, e.g. on Windows a `kubiro.cmd` in a folder on your PA
 ## Formats
 
 IFC (2x3, 4, 4x3), Revit RVT (beta), DWG, DXF, STEP / STP, IGES, BREP, SketchUp SKP, glTF / GLB, OBJ, STL, FBX, 3MF,
-DAE, PLY, 3DS, WRL / VRML, SVG, and point clouds (LAS, LAZ, XYZ, PTS, PCD, PLY). PDF drawings need the app (they are
+DAE, PLY, 3DS, WRL / VRML, SVG, and point clouds (LAS, LAZ, E57, XYZ, PTS, PCD, PLY). PDF drawings need the app (they are
 drawn on a browser canvas). `kubiro formats` prints the list.
 
 Every command works the same for every format: an element of a DWG is a layer / entity, of a mesh file an object,

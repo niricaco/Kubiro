@@ -473,6 +473,17 @@ export async function parsePcd(buffer: Uint8Array): Promise<RawCloud> {
   return fromAttributes(pos, pts.geometry.getAttribute('color'));
 }
 
+/** E57 laser scanner files: every scan, placed with its pose; colour and intensity when the scans have them. */
+export async function parseE57(buffer: Uint8Array): Promise<RawCloud> {
+  const { readE57 } = await import('./e57Parser');
+  const store = new PointStore(MAX_POINTS, true, true, false);
+  const info = await readE57(buffer, { add: (x, y, z, r, g, b, i) => store.add(x, y, z, r, g, b, i) });
+  const raw = store.finish();
+  if (raw.count === 0) throw new Error('No points');
+  // the file's own count is the total (points marked invalid are left out of what is kept)
+  return { ...raw, total: Math.max(raw.count, info.total), rgb: info.hasColor ? raw.rgb : undefined, intensity: info.hasIntensity ? raw.intensity : undefined };
+}
+
 // ---------------------------------------------------------------------------------------------
 // colouring
 // ---------------------------------------------------------------------------------------------
@@ -856,6 +867,7 @@ export async function parsePointCloudFile(
   if (ext === 'las' || ext === 'laz') raw = await parseLas(buffer);
   else if (ext === 'ply') raw = await parsePly(buffer);
   else if (ext === 'pcd') raw = await parsePcd(buffer);
+  else if (ext === 'e57') raw = await parseE57(buffer);
   else raw = parseXyzText(buffer);
   return buildPointCloudModel(
     raw,

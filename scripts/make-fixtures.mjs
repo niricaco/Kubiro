@@ -1,5 +1,6 @@
 // Generates tests/fixtures/red-box.glb: a 2 x 1 x 1 m box with a plain red material (own-generated, no third-party data).
 import fs from 'node:fs';
+import { buildE57 } from './e57Writer.mjs';
 const P = [[0,0,0],[2,0,0],[2,1,0],[0,1,0],[0,0,1],[2,0,1],[2,1,1],[0,1,1]];
 const I = [0,2,1,0,3,2, 4,5,6,4,6,7, 0,1,5,0,5,4, 2,3,7,2,7,6, 1,2,6,1,6,5, 3,0,4,3,4,7];
 const pos = Buffer.alloc(P.length * 12);
@@ -295,7 +296,12 @@ console.log('wrote mesh fixtures (obj, stl, dae, 3mf)');
   fs.writeFileSync('tests/fixtures/room.pts', `${n}\n` + pts.map(([x, y, z, , [r, g, b]], i) => `${x.toFixed(3)} ${y.toFixed(3)} ${z.toFixed(3)} ${100 + (i % 50)} ${r} ${g} ${b}`).join('\n') + '\n');
   fs.writeFileSync('tests/fixtures/room.ply', `ply\nformat ascii 1.0\nelement vertex ${n}\nproperty float x\nproperty float y\nproperty float z\nproperty uchar red\nproperty uchar green\nproperty uchar blue\nend_header\n` + pts.map(([x, y, z, , [r, g, b]]) => `${x.toFixed(3)} ${y.toFixed(3)} ${z.toFixed(3)} ${r} ${g} ${b}`).join('\n') + '\n');
   fs.writeFileSync('tests/fixtures/room.pcd', `# .PCD v0.7\nVERSION 0.7\nFIELDS x y z\nSIZE 4 4 4\nTYPE F F F\nCOUNT 1 1 1\nWIDTH ${n}\nHEIGHT 1\nVIEWPOINT 0 0 0 1 0 0 0\nPOINTS ${n}\nDATA ascii\n` + pts.map(([x, y, z]) => `${x.toFixed(3)} ${y.toFixed(3)} ${z.toFixed(3)}`).join('\n') + '\n');
-  console.log('wrote room.las/.xyz/.pts/.ply/.pcd', n, 'points');
+  // the same room as an E57 file: millimetre integers, colour and intensity, in 4 data packets
+  fs.writeFileSync('tests/fixtures/room.e57', buildE57([{
+    points: pts.map(([x, y, z, , [r, g, b]], i) => ({ x, y, z, r, g, b, intensity: (100 + (i % 50)) / 150 })),
+    coords: 'scaled', scale: 0.001, color: true, intensity: true, packets: 4,
+  }]));
+  console.log('wrote room.las/.xyz/.pts/.ply/.pcd/.e57', n, 'points');
 }
 
 // ---- STEP assembly fixture: "Fence" assembly -> "Post" (x2) and "Rail" parts, own-generated (AP214) ----

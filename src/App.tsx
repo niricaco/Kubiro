@@ -604,7 +604,7 @@ export default function App() {
             model.rawBuffer = buf.byteLength <= 64 * 1024 * 1024 ? buf : undefined;
             modelOffset = res.modelOffset;
           } else if (
-            /\.(las|laz|xyz|pts|pcd)$/.test(lowerName) ||
+            /\.(las|laz|xyz|pts|pcd|e57)$/.test(lowerName) ||
             (lowerName.endsWith('.ply') && !plyHasFaces(buf))
           ) {
             setLoadingState({ title, stage: t.loading.pointCloud, percent: 20 });

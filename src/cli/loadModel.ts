@@ -23,7 +23,7 @@ export const CLI_EXTENSIONS = [
   'gltf', 'glb', 'obj', 'stl', 'fbx', '3mf', 'dae', 'ply', '3ds', 'wrl', 'vrml', 'svg',
   'skp', 'stp', 'step', 'igs', 'iges', 'brep', 'brp', 'fcstd',
   'dwg', 'dxf',
-  'las', 'laz', 'xyz', 'pts', 'pcd',
+  'las', 'laz', 'xyz', 'pts', 'pcd', 'e57',
 ];
 
 const extOf = (file: string) => path.extname(file).slice(1).toLowerCase();
@@ -102,7 +102,7 @@ export async function loadModelFile(
     res = await parseIfcFile(r.ifc, fileName, i, ctx.sharedOffset, true, undefined, lang);
     res.model.schema = `${res.model.schema} · RVT beta`;
     res.model.fileSize = buf.byteLength;
-  } else if (/^(las|laz|xyz|pts|pcd)$/.test(ext) || (ext === 'ply' && !plyHasFaces(buf))) {
+  } else if (/^(las|laz|xyz|pts|pcd|e57)$/.test(ext) || (ext === 'ply' && !plyHasFaces(buf))) {
     res = await parsePointCloudFile(buf, fileName, i, ctx.sharedOffset, true, lang);
   } else if (ext === 'dwg' || ext === 'dxf') {
     const prebuilt = await cadPrebuilt(buf, ext === 'dxf');

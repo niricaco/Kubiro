@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
-import { parseLas, parseXyzText, plyHasFaces, parsePly, parsePcd } from '../../src/engine/pointCloudParser';
+import { parseLas, parseXyzText, plyHasFaces, parsePly, parsePcd, parseE57 } from '../../src/engine/pointCloudParser';
 
 const read = (f: string) => new Uint8Array(fs.readFileSync(`tests/fixtures/${f}`));
 
@@ -31,6 +31,15 @@ describe('point cloud parsers', () => {
     expect(plyHasFaces(read('box.ply'))).toBe(true);
     expect((await parsePly(ply)).count).toBe(12400);
     expect((await parsePcd(read('room.pcd'))).count).toBe(12400);
+  });
+  it('reads the same room from E57', async () => {
+    const raw = await parseE57(read('room.e57'));
+    expect(raw.count).toBe(12400);
+    expect(raw.rgb![0]).toBe(150);
+    expect(raw.intensity).toBeTruthy();
+    const las = await parseLas(read('room.las'));
+    // same points, same order, same colours
+    expect(Array.from(raw.rgb!.subarray(0, 3000))).toEqual(Array.from(las.rgb!.subarray(0, 3000)));
   });
   it('keeps every point below the cap and counts the total', () => {
     const lines: string[] = [];

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.98.0] - 2026-12-28
+
+### Added
+- E57 point clouds (the exchange format of laser scanners) open like the other point clouds, in the app, the desktop app and the command line: every scan is placed with its pose, cartesian and spherical coordinates are read, colour and intensity are used when the file has them, and points the scanner marked invalid are left out. Long files are thinned out evenly like the others. Only the standard bit-packing of E57 exists in files from scanners, so that is what is read.
+
 ## [1.97.1] - 2026-12-27
 
 ### Fixed

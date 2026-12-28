@@ -90,10 +90,10 @@ Minden **helyben, a böngészőben** fut (semmi sem töltődik fel). A nehéz é
 | CAD testek | `.step`/`.stp`, `.iges`/`.igs`, `.brep`/`.brp`, `.FCStd` (FreeCAD) | Open CASCADE (occt-import-js). FreeCAD: a megjelenített objektumok, címkéjükkel, egy elem objektumonként. |
 | Hálók | `.gltf`/`.glb`, `.obj`, `.stl`, `.fbx`, `.3mf`, `.dae`, `.ply`, `.3ds`, `.wrl`/`.vrml`, `.skp` | SketchUp: OpenSKP. |
 | 2D | `.pdf` (vektoros rajz, szken, szöveges dokumentum), `.svg` | PDF méretarány-kalibráció; a szöveges PDF jobb oldali dokumentum-panelben nyílik. |
-| Pontfelhők | `.las`, `.laz`, `.xyz`, `.pts`, `.pcd`, `.ply` (csak pontok) | Pontméret, színezés RGB / intenzitás / magasság / osztályozás szerint; a LAS osztályok rétegek; a nagy fájlok egyenletesen ritkítva (max. 6 millió pont); a láb méterre átváltva. |
+| Pontfelhők | `.las`, `.laz`, `.e57`, `.xyz`, `.pts`, `.pcd`, `.ply` (csak pontok) | Pontméret, színezés RGB / intenzitás / magasság / osztályozás szerint; a LAS osztályok rétegek; a nagy fájlok egyenletesen ritkítva (max. 6 millió pont); a láb méterre átváltva. |
 | Észrevételek | `.bcfzip` (BCF 2.1 / 3.0) | Import és export minden fenti formátumhoz. |
 
-Egyelőre nem támogatott: `.nwd`/`.nwc` és E57 pontfelhő. Képek referencialapként: tervezett.
+Egyelőre nem támogatott: `.nwd`/`.nwc`. Képek referencialapként: tervezett.
 
 Minden nézegető-funkció (kijelölés, tulajdonságok, rétegek, mérés snappel, metszősíkok, zoom extents, BCF) minden formátumnál ugyanúgy működik.
 
@@ -113,7 +113,7 @@ Minden nézegető-funkció (kijelölés, tulajdonságok, rétegek, mérés snapp
 - **BIM tulajdonságvizsgáló & metszősík**: Kattintással megtekinthető IFC PropertySet-ek, CAD kontúrélek, Röntgen (átlátszó) mód és valós idejű vízszintes metszősík.
 - **Jegyzetelés (ingyenes)**: toll, szöveges jegyzet, téglalap, felhő és nyíl bármely rajzon vagy modellen, tabletre szabva (az Apple Pencil rajzol, az ujj mozgatja a nézetet); fájlonként az eszközön tárolva; a nézet exportálható jegyzetekkel PNG-ként, egyoldalas PDF-ként vagy BCF észrevételként.
 - **BCF észrevételek (ingyenes)**: észrevétel létrehozása az aktuális nézetből (kamera, metszősíkok, kijelölt objektum, pillanatkép), megjegyzések, státusz és prioritás, visszaugrás a nézetre, `.bcfzip` export/import (BCF 2.1 / 3.0). A Ütközés fülön minden ütközés külön BCF észrevételként exportálható (nézettel az ütközésre, mindkét elem kijelölve).
-- **Pontfelhők**: LAS/LAZ/XYZ/PTS/PCD színmódokkal, pontméret-szabályzóval és pontra snappeléssel.
+- **Pontfelhők**: LAS/LAZ/E57/XYZ/PTS/PCD színmódokkal, pontméret-szabályzóval és pontra snappeléssel.
 - **PDF és dokumentumok**: vektoros PDF mérhető rajzként (méretarány-kalibráció), szöveges PDF oldalpanelben, kereséssel.
 - **Két rajzváltozat összevetése (ingyenes)**: nyiss meg egy régebbi és egy újabb rajzot (bármely rajzformátum, a PDF-oldalak is), és megmutatja, mi tűnt el (piros), mi új (kék) és mi maradt (szürke), a megváltozott szövegek listájával. Az eltolódást kiegyenlíti; az elforgatást és a más méretarányt nem, ilyenkor hamis változások helyett ezt közli. Semmi nem hagyja el a böngészőt.
 - **Nézet-iránytű és nézetkocka**, forgatászár, merőleges „Felülnézet" igazítás, böngészőfülenként mentett nézetek.
