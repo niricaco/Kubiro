@@ -167,8 +167,8 @@ export function buildE57(scans) {
   hd.setUint32(8, 1, true);
   hd.setUint32(12, 0, true);
   hd.setBigUint64(16, BigInt(out.length), true);
-  hd.setBigUint64(24, BigInt(xmlBytes.length), true);
-  hd.setBigUint64(32, BigInt(phys(xmlLogical)), true);
+  hd.setBigUint64(24, BigInt(phys(xmlLogical)), true); // XML physical offset
+  hd.setBigUint64(32, BigInt(xmlBytes.length), true); // XML logical length
   hd.setBigUint64(40, BigInt(PAGE), true);
   return out;
 }

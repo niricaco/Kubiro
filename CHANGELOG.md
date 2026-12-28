@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.98.1] - 2026-12-28
+
+### Fixed
+- E57 files from real scanners did not open: the header's two fields for where the XML description starts and how long it is were read in swapped order (the test files were written the same way, so the tests did not show it). Also, points an E57 scanner marked invalid are no longer reported as "thinned out".
+
 ## [1.98.0] - 2026-12-28
 
 ### Added

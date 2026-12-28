@@ -147,8 +147,9 @@ export async function readE57(file: Uint8Array, sink: E57Sink): Promise<E57Summa
   const hv = new DataView(file.buffer, file.byteOffset, file.byteLength);
   const major = hv.getUint32(8, true);
   if (major !== 1) throw new Error(`E57: unsupported version ${major}`);
-  const xmlLength = Number(hv.getBigUint64(24, true));
-  const xmlOffset = Number(hv.getBigUint64(32, true));
+  // after the file length come the physical offset of the XML section and then its logical length
+  const xmlOffset = Number(hv.getBigUint64(24, true));
+  const xmlLength = Number(hv.getBigUint64(32, true));
   const pageSize = Number(hv.getBigUint64(40, true)) || PAGE;
   if (pageSize <= 4 || pageSize > 1 << 20) throw new Error('E57: bad page size');
   const payload = pageSize - 4;

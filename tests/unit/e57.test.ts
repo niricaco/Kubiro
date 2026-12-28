@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildE57 } from '../../scripts/e57Writer.mjs';
 import { parseE57 } from '../../src/engine/pointCloudParser';
@@ -52,7 +53,7 @@ describe('E57 point clouds', () => {
     const points = ring(100).map((p, i) => ({ ...p, invalid: i % 10 === 0 }));
     const { raw } = await read(buildE57([{ points, coords: 'float64', invalid: true }]));
     expect(raw.count).toBe(90);
-    expect(raw.total).toBe(100);
+    expect(raw.total).toBe(90); // the invalid ones are not "thinned out"
   });
 
   it('places every scan with its own pose (rotation about Z, then translation)', async () => {
@@ -92,7 +93,29 @@ describe('E57 point clouds', () => {
     await expect(parseE57(ok.slice(0, 100))).rejects.toThrow(/E57/);
     // a section pointing outside the file
     const broken = ok.slice();
-    new DataView(broken.buffer).setBigUint64(32, 9_000_000n, true);
+    new DataView(broken.buffer).setBigUint64(24, 9_000_000n, true);
     await expect(parseE57(broken)).rejects.toThrow(/cut short/);
+  });
+
+  it('writes the header fields where ASTM E2807 puts them', () => {
+    const b = fs.readFileSync('tests/fixtures/room.e57');
+    const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    const u = (o: number) => Number(v.getBigUint64(o, true));
+    const page = u(40);
+    expect(page).toBe(1024);
+    expect(u(16)).toBe(b.length); // filePhysicalLength
+    const xmlPhys = u(24); // xmlPhysicalOffset
+    const xmlLen = u(32); // xmlLogicalLength
+    const logical = Buffer.concat(Array.from({ length: b.length / page }, (_, i) => b.subarray(i * page, i * page + page - 4)));
+    const at = Math.floor(xmlPhys / page) * (page - 4) + (xmlPhys % page);
+    const xml = logical.subarray(at, at + xmlLen).toString('utf8');
+    expect(xml.trimStart().startsWith('<?xml')).toBe(true);
+    expect(xml.trimEnd().endsWith('</e57Root>')).toBe(true);
+  });
+
+  it('does not report points the scanner marked invalid as thinned out', async () => {
+    const points = ring(100).map((p, i) => ({ ...p, invalid: i % 4 === 0 }));
+    const { raw } = await read(buildE57([{ points, coords: 'float64', invalid: true }]));
+    expect(raw.total).toBe(raw.count);
   });
 });

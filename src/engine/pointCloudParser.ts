@@ -480,8 +480,8 @@ export async function parseE57(buffer: Uint8Array): Promise<RawCloud> {
   const info = await readE57(buffer, { add: (x, y, z, r, g, b, i) => store.add(x, y, z, r, g, b, i) });
   const raw = store.finish();
   if (raw.count === 0) throw new Error('No points');
-  // the file's own count is the total (points marked invalid are left out of what is kept)
-  return { ...raw, total: Math.max(raw.count, info.total), rgb: info.hasColor ? raw.rgb : undefined, intensity: info.hasIntensity ? raw.intensity : undefined };
+  // `total` is what was read: points the scanner marked invalid are not counted, so they are not reported as thinned out
+  return { ...raw, rgb: info.hasColor ? raw.rgb : undefined, intensity: info.hasIntensity ? raw.intensity : undefined };
 }
 
 // ---------------------------------------------------------------------------------------------
