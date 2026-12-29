@@ -1,5 +1,7 @@
 // Embedded mode: Kubiro shown inside a page of another site (`?embed=1` in the address). Such a Kubiro belongs to the
 // page that shows it, not to the visitor: it reads and writes nothing of what the visitor keeps for Kubiro itself.
+// Only a Kubiro that really is in a frame is embedded: `?embed=1` in a tab of its own is the visitor's normal Kubiro,
+// with all its questions.
 
 export const isEmbedSearch = (search: string): boolean => {
   try {
@@ -10,7 +12,10 @@ export const isEmbedSearch = (search: string): boolean => {
   }
 };
 
-export const embedded: boolean = typeof window !== 'undefined' && isEmbedSearch(window.location.search);
+export const isEmbedded = (win: Pick<Window, 'parent' | 'location'>): boolean =>
+  (win.parent as unknown) !== win && isEmbedSearch(win.location.search);
+
+export const embedded: boolean = typeof window !== 'undefined' && isEmbedded(window);
 
 /** A Storage that lives in memory only, for as long as the page is open. */
 export function createMemoryStorage(): Storage {

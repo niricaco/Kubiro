@@ -6,6 +6,8 @@
 //   page -> Kubiro   { kubiro: 1, id, command: 'kubiro.open', args: { urls } }   Kubiro answers { kubiro: 1, id, ok, result | error }
 //   Kubiro -> page   { kubiro: 1, event: 'ready' | 'select' | 'models', ... }
 
+import { embedMayOpen, isOrigin } from './openPolicy';
+
 /** The commands a page may run: what shows and looks at a model, nothing that reads the visitor's data or changes settings. */
 export const EMBED_COMMANDS = [
   'kubiro.open',
@@ -35,23 +37,25 @@ export interface BridgeDeps {
   /** The origin given with `?parent=`, if any (events can then go out before the page has said anything). */
   parentParam?: string | null;
   version: string;
+  /** Where Kubiro is served from: its own files may be opened. */
+  ownOrigin: string;
+  basePath: string;
 }
 
-const isOrigin = (s: unknown): s is string => {
-  if (typeof s !== 'string') return false;
-  try {
-    const u = new URL(s);
-    return (u.protocol === 'https:' || u.protocol === 'http:') && u.origin === s;
-  } catch {
-    return false;
+/** Lets a request through only when every address in it may be opened for this page (see openPolicy.ts). */
+const checkedOpen = (args: Record<string, unknown>, deps: BridgeDeps, parentOrigin: string | null): Record<string, unknown> => {
+  const urls: unknown[] = Array.isArray(args.urls) ? args.urls : [];
+  if (urls.length === 0) throw new Error('urls must hold at least one https address');
+  if (urls.length > 8) throw new Error('urls may hold at most 8 addresses');
+  const ctx = { parentOrigin, ownOrigin: deps.ownOrigin, basePath: deps.basePath };
+  const refused = urls.filter((u) => !embedMayOpen(u, ctx));
+  if (refused.length > 0) {
+    throw new Error(
+      `Not opened: ${refused.map((u) => String(u).slice(0, 200)).join(', ')}. An embedded Kubiro opens https addresses of the page's own origin and public ` +
+        'Google Drive, Dropbox or OneDrive share links; fetch any other file in the page and hand it over with kubiro.openFile',
+    );
   }
-};
-
-const httpsOnly = (args: Record<string, unknown>): Record<string, unknown> => {
-  const urls = Array.isArray(args.urls) ? args.urls : [];
-  const ok = urls.filter((u): u is string => typeof u === 'string' && /^https:\/\//i.test(u)).slice(0, 8);
-  if (ok.length === 0) throw new Error('urls must hold at least one https address');
-  return { ...args, urls: ok };
+  return { urls };
 };
 
 export function createEmbedBridge(deps: BridgeDeps) {
@@ -85,7 +89,7 @@ export function createEmbedBridge(deps: BridgeDeps) {
       }
       try {
         let args = d.args && typeof d.args === 'object' && !Array.isArray(d.args) ? (d.args as Record<string, unknown>) : {};
-        if (command === 'kubiro.open') args = httpsOnly(args);
+        if (command === 'kubiro.open') args = checkedOpen(args, deps, parentOrigin);
         const result = await deps.run(command, args);
         send({ id, ok: true, result });
       } catch (e) {

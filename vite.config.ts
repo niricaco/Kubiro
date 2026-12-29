@@ -62,6 +62,7 @@ export default defineConfig(() => {
       __APP_VERSION__: JSON.stringify(pkg.version),
       __BUILD_COMMIT__: JSON.stringify(commit || 'dev'),
       __BUILD_DATE__: JSON.stringify(buildDate),
+      __HAS_SERVICE_WORKER__: JSON.stringify(!isElectron),
     },
     worker: { format: 'es' as const },
     plugins: [
@@ -71,6 +72,8 @@ export default defineConfig(() => {
       VitePWA({
         disable: isElectron,
         registerType: 'autoUpdate',
+        // src/main.tsx registers the service worker: not in a Kubiro shown inside another site
+        injectRegister: false as const,
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'wasm/web-ifc.wasm'],
         manifest: {
           id: basePath,

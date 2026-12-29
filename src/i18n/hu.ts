@@ -75,6 +75,7 @@ export const hu = {
     tooBig: 'A fájl nagyobb a linkről megnyitható 1,5 GB-os határnál.',
     cancelled: 'Letöltés megszakítva.',
     confirmOpen: 'Ez a link egy fájlt töltene le ebbe a böngészőbe innen: {hosts}, és megnyitná. Csak akkor folytasd, ha megbízol a küldőben. Megnyitod?',
+    embedRefused: 'Nem nyílt meg: {hosts}. Az oldal, amely ezt a nézegetőt mutatja, csak a saját fájljait és nyilvános Google Drive-, Dropbox- vagy OneDrive-linket nyithat meg.',
     confirmBig: 'A(z) {name} {size} MB. Letöltöd és 7 napig megtartod ebben a böngészőben? Korábban is törölheted: Fájlok → Tárhely.',
     downloading: 'Letöltés: {name}',
     folderHint: 'Google Drive mappa is megy: a benne közvetlenül lévő támogatott fájlokat egyenként megnyitja (az almappákat nem).',

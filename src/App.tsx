@@ -109,6 +109,7 @@ import { ExtensionManager, type HostViewport } from './extensions/host';
 import { embedded } from './embed/mode';
 import { parseBuiltinModules } from './utils/builtinModules';
 import { createEmbedBridge } from './embed/bridge';
+import { embedMayOpen, parentOriginAtLoad } from './embed/openPolicy';
 import { AccountChip } from './components/AccountChip';
 import { RecorderBar } from './components/RecorderBar';
 import { ExtraView, SplitCanvas, SplitProvider, type SplitMode, type SplitSceneApi } from './components/SplitViews';
@@ -1128,7 +1129,7 @@ export default function App() {
   // Open files from public cloud links (?open=<link> or the Cloud link dialog). The file is downloaded into this
   // browser and goes through the same loading as a local file; nothing is uploaded anywhere.
   const cloudCache = { get: getCloudCached, put: putCloudCached };
-  const openCloudLinks = async (links: string[]) => {
+  const openCloudLinks = async (links: string[], noRedirect = false) => {
     setCloudProgress({ name: '', loaded: 0, total: null });
     const files: File[] = [];
     const folderNotes: string[] = [];
@@ -1202,7 +1203,7 @@ export default function App() {
         const file = await fetchCloudFile(src, {
           googleApiKey,
           cache: cloudCache,
-          noRedirect: isOwnSiteLink(link, window.location.origin, import.meta.env.BASE_URL),
+          noRedirect: (noRedirect && src.provider === 'direct') || isOwnSiteLink(link, window.location.origin, import.meta.env.BASE_URL),
           onProgress: (name, loaded, total) => setCloudProgress({ name, loaded, total }),
           confirmLarge: async (name, bytes) => window.confirm(t.cloud.confirmBig.replace('{name}', name).replace('{size}', String(Math.round(bytes / 1048576)))),
         });
@@ -1237,13 +1238,29 @@ export default function App() {
   const openCloudLinksRef = useRef(openCloudLinks);
   openCloudLinksRef.current = openCloudLinks;
   useEffect(() => {
-    // (an embedded Kubiro opens https addresses only, and the page that shows it has chosen them: no question)
-    const links = readOpenParams(window.location.search).filter((l) => !embedded || /^https:\/\//i.test(l));
+    const links = readOpenParams(window.location.search);
     if (links.length === 0) return;
     // drop ?open from the address so a reload restores the workspace instead of downloading again
     const url = new URL(window.location.href);
     url.searchParams.delete('open');
     history.replaceState(null, '', url.pathname + url.search + url.hash);
+    if (embedded) {
+      // The page that shows Kubiro wrote the address, and a question cannot protect the visitor (browsers block dialogs in
+      // a frame of another site): only what that page may have opened is opened, the rest is refused (embed/openPolicy.ts).
+      const ctx = {
+        parentOrigin: parentOriginAtLoad(window.location.search, window.location.ancestorOrigins),
+        ownOrigin: window.location.origin,
+        basePath: import.meta.env.BASE_URL,
+      };
+      const ok = links.filter((l) => embedMayOpen(l, ctx));
+      const refused = links.filter((l) => !embedMayOpen(l, ctx));
+      const tell = () => {
+        if (refused.length > 0) setCloudError(t.cloud.embedRefused.replace('{hosts}', [...new Set(refused.map((l) => new URL(l).host))].join(', ')));
+      };
+      if (ok.length > 0) void openCloudLinksRef.current(ok, true).then(tell);
+      else tell();
+      return;
+    }
     // Drive, Dropbox and OneDrive links open at once. Any other address comes from whoever wrote the link, so the
     // user sees the host first (a crafted link must not make this browser fetch from arbitrary or internal servers).
     // an address on the same site as Kubiro is a file the site itself serves: no question
@@ -1251,7 +1268,7 @@ export default function App() {
     const others = links.filter((l) => parseCloudLink(l)?.provider === 'direct' && !sameSite(l));
     const hosts = [...new Set(others.map((l) => new URL(l).host))];
     const allowed =
-      others.length === 0 || embedded || window.confirm(t.cloud.confirmOpen.replace('{hosts}', hosts.join(', ')))
+      others.length === 0 || window.confirm(t.cloud.confirmOpen.replace('{hosts}', hosts.join(', ')))
         ? links
         : links.filter((l) => parseCloudLink(l)?.provider !== 'direct' || sameSite(l));
     if (allowed.length > 0) void openCloudLinksRef.current(allowed);
@@ -1783,7 +1800,8 @@ export default function App() {
         clashRun: () => clashRunRef.current,
         clashSnapshot: (id, opts) => clashSnapshotRef.current?.(id, opts) ?? Promise.resolve(null),
         language: () => langRef.current,
-        openUrls: (urls) => openCloudLinksRef.current(urls),
+        // (what a page of another site may ask for was checked by the bridge; its server may not send the request elsewhere)
+        openUrls: (urls) => openCloudLinksRef.current(urls, embedded),
         openFile: (file) => handleFilesSelectedRef.current([file]),
         setVisibility: ({ modelId, type, visible }) => {
           if (modelId) {
@@ -1823,7 +1841,7 @@ export default function App() {
   }, [extensions]);
   useEffect(() => {
     // a Kubiro shown in a page of another site talks to that page by messages (docs/embedding.md)
-    if (!embedded || window.parent === window) return;
+    if (!embedded) return;
     const k = extensions.scripting();
     const bridge = createEmbedBridge({
       run: (name, args) => k.run(name, args),
@@ -1831,6 +1849,8 @@ export default function App() {
       post: (m, origin) => window.parent.postMessage(m, origin),
       parentParam: new URLSearchParams(window.location.search).get('parent'),
       version: appVersion,
+      ownOrigin: window.location.origin,
+      basePath: import.meta.env.BASE_URL,
     });
     const onMessage = (e: MessageEvent) => void bridge.onMessage(e);
     window.addEventListener('message', onMessage);

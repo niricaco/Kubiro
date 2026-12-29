@@ -7,7 +7,7 @@ video is embedded. Nothing is installed on the visitor's side, and the page keep
 
 ```html
 <iframe
-  src="https://kubiro.app/?embed=1&open=https%3A%2F%2Fexample.com%2Fmodels%2Fpart.glb"
+  src="https://kubiro.app/?embed=1&parent=https%3A%2F%2Fexample.com&open=https%3A%2F%2Fexample.com%2Fmodels%2Fpart.glb"
   style="width:100%;height:600px;border:0"
   allow="fullscreen"
   title="3D model"></iframe>
@@ -15,8 +15,18 @@ video is embedded. Nothing is installed on the visitor's side, and the page keep
 
 - `embed=1` switches Kubiro to **embedded mode** (see below).
 - `open=` is the address of the file, URL-encoded. Any format Kubiro opens works (IFC, GLB, STEP, STL, DXF, PDF,
-  point clouds ...). Up to 8 `open=` parameters open several files. In embedded mode only `https://` addresses are
-  opened, and the file's server must allow it (CORS: `Access-Control-Allow-Origin`), as for any browser download.
+  point clouds ...). Up to 8 `open=` parameters open several files.
+- `parent=` is the origin of your page (`https://example.com`, no path), URL-encoded. It is needed to open your own files
+  with `open=`; without it only share links open.
+
+**Which addresses open.** Only `https://`, and only
+- files on the **same origin as your page**. Kubiro is another site, so your server must allow the download (CORS:
+  `Access-Control-Allow-Origin`), and the address must not redirect;
+- public **share links** of Google Drive, Dropbox and OneDrive;
+- files served next to Kubiro itself.
+
+Any other address is refused, so that a page cannot use a visitor's browser to read files it has no access to. To show a file
+from somewhere else, fetch it in your page and hand it over with `kubiro.openFile` (below).
 
 ## Embedded mode
 
@@ -25,6 +35,11 @@ A Kubiro in your page belongs to your page, not to the visitor. In embedded mode
   everything lasts for this visit only;
 - has **no sign-in and no Google Drive**, and starts **no installed module**;
 - answers only the page that embeds it, and only the commands listed below.
+
+The page can read everything that is open in the viewer, **including a file the visitor drops into it or opens there**. Tell
+your visitors if you use that.
+
+Embedded mode applies only inside a frame: the same address opened in a tab of its own is the normal Kubiro.
 
 ## Controlling it from your page
 
@@ -65,7 +80,7 @@ A reply is `{ kubiro: 1, id, ok: true, result }` or `{ kubiro: 1, id, ok: false,
 
 | Command | What it does |
 |---|---|
-| `kubiro.open` `{ urls }` | Opens files by `https://` address (at most 8). |
+| `kubiro.open` `{ urls }` | Opens files by address (at most 8): `https://` addresses on your page's own origin, or public Google Drive, Dropbox and OneDrive share links. If any address is not allowed, nothing is opened and the answer is `ok: false` with the reason; use `kubiro.openFile` for such files. |
 | `kubiro.openFile` `{ name, data }` | Opens a file whose bytes your page already has (`data` is an `ArrayBuffer` or `Uint8Array`, `name` ends in the file type). Use it for files behind your own sign-in: your page fetches them and hands them over. |
 | `kubiro.setVisible` `{ modelId \| type, visible }` | Shows or hides a model, or every element of one type or layer. |
 | `kubiro.models` | The open models (id, file name, visibility, box ...). |
@@ -101,9 +116,19 @@ térképet vagy videót. A látogatónál semmit nem kell telepíteni, és az ol
 
 ## A rövid út
 
-Tegyél az oldalra egy `iframe`-et, amelynek címe `https://kubiro.app/?embed=1&open=<a fájl címe, URL-kódolva>` (a fenti
-példa szerint). Az `open=` bármely, a Kubiro által megnyitott formátumot elfogad, legfeljebb 8-at. Beágyazva csak `https://`
-címet nyit meg, és a fájl kiszolgálójának engednie kell a letöltést (CORS).
+Tegyél az oldalra egy `iframe`-et, amelynek címe
+`https://kubiro.app/?embed=1&parent=<az oldalad származása>&open=<a fájl címe>`, mindkettő URL-kódolva (a fenti példa szerint).
+Az `open=` bármely, a Kubiro által megnyitott formátumot elfogad, legfeljebb 8-at. A `parent=` az oldalad származása
+(`https://pelda.hu`, útvonal nélkül); a saját fájljaid megnyitásához kell, nélküle csak megosztási link nyílik meg.
+
+**Milyen címek nyílnak meg.** Csak `https://`, és csak
+- az **oldaladdal azonos származású** (origin) fájlok. A Kubiro másik webhely, ezért a kiszolgálódnak engednie kell a letöltést
+  (CORS), és a cím nem irányíthat át máshová;
+- a Google Drive, a Dropbox és a OneDrive nyilvános **megosztási linkjei**;
+- a Kubiro mellett, a saját helyén kiszolgált fájlok.
+
+Minden más címet elutasít, hogy egy oldal ne olvashasson a látogató böngészőjén át olyan fájlt, amelyhez nincs hozzáférése.
+Máshol lévő fájlt az oldalad töltsön le, és a `kubiro.openFile` paranccsal adja át.
 
 ## Beágyazott mód
 
@@ -111,9 +136,16 @@ A beágyazott Kubiro az oldaladé, nem a látogatóé: **nem olvas és nem ment 
 modell, korábbi munkamenet, beállítás, jelölés), nincs benne **belépés és Google Drive**, nem indít **telepített modult**,
 és csak a beágyazó oldalnak válaszol, csak a fenti parancsokra.
 
+Az oldal mindent olvashat, ami a nézegetőben nyitva van, **azt a fájlt is, amelyet a látogató húz bele vagy nyit meg benne**. Ha
+ezt használod, szólj róla a látogatóidnak.
+
+A beágyazott mód csak keretben (iframe) érvényes: ugyanaz a cím külön lapon a szokásos Kubiro.
+
 ## Vezérlés az oldalból
 
-Az oldal és a Kubiro `postMessage`-szel beszél (a fenti kód mutatja). A parancsok: `kubiro.open`, `kubiro.openFile`
+Az oldal és a Kubiro `postMessage`-szel beszél (a fenti kód mutatja). A parancsok: `kubiro.open`
+(az oldaladdal azonos származású `https://` cím vagy nyilvános megosztási link; ha bármelyik cím nem megengedett, semmi nem nyílik
+meg, és a válasz `ok: false` az okkal), `kubiro.openFile`
 (a saját belépés mögötti fájlt az oldalad tölti le és adja át), `kubiro.setVisible`, `kubiro.models`, `kubiro.elements`,
 `kubiro.element`, `kubiro.selection`, `kubiro.camera`, `kubiro.setCamera`, `kubiro.focus`. Események: `ready`, `select`
 (törléskor `null`), `models`. A Kubiro csak ahhoz a származáshoz (origin) válaszol, ahonnan az oldal üzenetei jöttek;

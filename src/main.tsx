@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { LanguageProvider, getInitialLanguage } from './i18n/LanguageContext';
 import { migrateLocalStorage } from './utils/legacyMigration';
+import { embedded } from './embed/mode';
 import { flushSessionMeta, prepareSession } from './utils/modelStorage';
 
 // Settings saved under the old app name (BIMScope Viewer) move to the new keys before anything reads them.
@@ -46,6 +47,15 @@ if (import.meta.env.DEV && typeof navigator !== 'undefined' && 'serviceWorker' i
     .catch(() => {
       // ignore SW cleanup errors
     });
+}
+
+// The web app works offline through its service worker. An embedded Kubiro leaves nothing in the visitor's browser, so it
+// registers none (the desktop build has none either).
+declare const __HAS_SERVICE_WORKER__: boolean;
+if (import.meta.env.PROD && __HAS_SERVICE_WORKER__ && !embedded && 'serviceWorker' in navigator) {
+  const register = () => void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL }).catch(() => undefined);
+  if (document.readyState === 'complete') register();
+  else window.addEventListener('load', register);
 }
 
 class AppErrorBoundary extends React.Component<

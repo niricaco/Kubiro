@@ -11,6 +11,7 @@
 
 ### Changed
 - A file opened from a link is downloaded without the visitor's cookies; a link on Kubiro's own site is opened without a question only inside the folder Kubiro is served from, and follows no redirect. Links elsewhere ask first, as before.
+- An embedded Kubiro opens files by address only from the origin of the page that shows it, from public Google Drive, Dropbox or OneDrive share links and from its own site; other files are handed over by the page with `kubiro.openFile`. `?embed=1` applies only inside a frame, and an embedded Kubiro registers no service worker.
 
 ## [1.99.0] - 2026-12-29
 
