@@ -5,6 +5,7 @@ import type { AuthUser, WorkspaceView, WorkspaceSpec, WorkspaceHandle, CommandIn
 import { KUBIRO_EXTENSION_API_VERSION } from './api';
 import { kvStore } from '../utils/kvStore';
 import { deliverFile } from '../utils/exportFile';
+import { SUPPORTED_NAME_RE } from '../utils/cloudLink';
 import type { ClashRecord, IfcElementRecord, LoadedIfcModel } from '../types/bim';
 
 /** What the viewport fills in: the public viewport API, with one shared list of pointer interceptors. */
@@ -64,6 +65,8 @@ export interface HostDeps {
   language: () => string;
   /** Opens files by address, as `?open=` does (the app decides what may be fetched); resolves when they are loaded. */
   openUrls?: (urls: string[]) => Promise<void>;
+  /** Opens one file whose bytes the caller already has. */
+  openFile?: (file: File) => Promise<void>;
   /** Shows or hides a model, or every element of one type / layer; false when nothing matches. */
   setVisibility?: (target: { modelId?: string; type?: string; visible: boolean }) => boolean;
   /** Applies a module's view request (projection, top view, cut-above plane); filled by the app. */
@@ -332,6 +335,21 @@ export class ExtensionManager {
       },
     });
     add({
+      name: 'kubiro.openFile',
+      description: 'Open a file whose bytes the caller already has: { name: "part.glb", data: ArrayBuffer | Uint8Array }. For a page that fetches the file itself (with its own sign-in) and hands it over.',
+      params: { type: 'object', properties: { name: { type: 'string' }, data: { type: 'object' } }, required: ['name', 'data'] },
+      run: async (a) => {
+        if (!this.deps.openFile) throw new Error('Not available here');
+        const name = typeof a.name === 'string' ? a.name.replace(/^.*[\\/]/, '') : '';
+        if (!SUPPORTED_NAME_RE.test(name)) throw new Error('name must end in a file type Kubiro opens');
+        const d = a.data;
+        const bytes = d instanceof ArrayBuffer ? new Uint8Array(d) : ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength) : null;
+        if (!bytes || bytes.byteLength === 0) throw new Error('data must be an ArrayBuffer or Uint8Array with the file\'s bytes');
+        await this.deps.openFile(new File([bytes as BlobPart], name));
+        return { opened: name, bytes: bytes.byteLength };
+      },
+    });
+    add({
       name: 'kubiro.setVisible',
       description: 'Show or hide a model ({ modelId, visible }) or every element of one type / layer ({ type, visible }).',
       params: { type: 'object', properties: { modelId: { type: 'string' }, type: { type: 'string' }, visible: { type: 'boolean' } }, required: ['visible'] },
@@ -479,6 +497,18 @@ export class ExtensionManager {
   clashesChanged() {
     for (const cb of this.clashListeners) cb();
   }
+  /** For the page's own code (not a module): called when the selection changes. Returns an unsubscribe function. */
+  onSelectionChanged(cb: (s: SelectionInfo | null) => void): () => void {
+    this.selectListeners.add(cb);
+    return () => this.selectListeners.delete(cb);
+  }
+
+  /** For the page's own code (not a module): called when models are opened, closed or shown or hidden. */
+  onModelsChanged(cb: () => void): () => void {
+    this.modelListeners.add(cb);
+    return () => this.modelListeners.delete(cb);
+  }
+
   /** Call when the selected element changes (null: nothing selected). Modules and the page next to Kubiro hear it. */
   selectionChanged(sel: SelectionInfo | null) {
     const same = (a: SelectionInfo | null, b: SelectionInfo | null) => (a === null || b === null ? a === b : a.elementId === b.elementId);
@@ -519,6 +549,27 @@ export class ExtensionManager {
     this.stop(m.id);
     await this.start(rec, mod);
     return rec;
+  }
+
+  /**
+   * Starts modules that the site serving Kubiro lists at build time (same site only). They are not stored and cannot be
+   * removed here; a module that fails is reported like any other.
+   */
+  async startBuiltin(urls: string[]) {
+    for (const url of urls) {
+      try {
+        const res = await fetch(url, { credentials: 'same-origin' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const code = await res.text();
+        const mod = await importModule(code);
+        const m = mod.manifest;
+        if ((m.apiVersion ?? 1) > KUBIRO_EXTENSION_API_VERSION) throw new Error(`${m.name} needs a newer Kubiro`);
+        this.stop(m.id);
+        await this.start({ id: m.id, name: m.name, version: m.version, enabled: true, code, installedAt: 0 }, mod);
+      } catch (e) {
+        console.warn('[modules] built-in module failed', url, e);
+      }
+    }
   }
 
   async remove(id: string) {

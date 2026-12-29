@@ -1,3 +1,4 @@
+import { embedded } from './embed/mode';
 /**
  * Optional build-time settings. Nothing here is required; every value is off when unset.
  *
@@ -47,4 +48,5 @@ export function parseClientId(raw: unknown): string | null {
   return /^[0-9]+-[A-Za-z0-9_]+\.apps\.googleusercontent\.com$/.test(v) ? v : null;
 }
 
-export const googleClientId: string | null = parseClientId(import.meta.env.VITE_GOOGLE_CLIENT_ID);
+// (a Kubiro shown inside another site has no sign-in and no Drive: it must not act in the visitor's name)
+export const googleClientId: string | null = embedded ? null : parseClientId(import.meta.env.VITE_GOOGLE_CLIENT_ID);

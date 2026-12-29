@@ -93,6 +93,11 @@ export interface CloudFetchOptions {
   /** Cache of downloaded files (Drive only: it is the one provider with a cheap version marker). */
   cache?: CloudCacheApi;
   fetchImpl?: typeof fetch;
+  /**
+   * The address was not put to the user (it is on Kubiro's own site): the request is allowed to go nowhere else, so it
+   * follows no redirect, whatever the site answers.
+   */
+  noRedirect?: boolean;
 }
 
 interface Resolved {
@@ -176,7 +181,8 @@ export async function fetchCloudFile(src: CloudSource, o: CloudFetchOptions = {}
 
   let res: Response;
   try {
-    res = await f(r.url, { signal: o.signal });
+    // a shared file is public: the request carries no cookies or sign-in of the visitor to whichever site it goes to
+    res = await f(r.url, { signal: o.signal, credentials: 'omit', ...(o.noRedirect ? { redirect: 'error' as const } : {}) });
   } catch (e) {
     if ((e as Error)?.name === 'AbortError') throw new CloudError('cancelled');
     // a browser reports CORS blocks and dead links the same way

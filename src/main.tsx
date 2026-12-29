@@ -1,3 +1,4 @@
+import './embed/enter';
 import { initDrive } from './utils/driveRuntime';
 import './index.css';
 import React from 'react';

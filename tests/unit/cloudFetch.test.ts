@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CloudError, fetchCloudFile, googleApiError, listDriveFolder } from '../../src/engine/cloudFetch';
 import { cloudCacheKeyOf } from '../../src/utils/cloudOrigin';
-import { parseCloudLink } from '../../src/utils/cloudLink';
+import { isOwnSiteLink, parseCloudLink } from '../../src/utils/cloudLink';
 
 const ID = '1AbCdEfGhIjKlMnOpQrStUvWxYz_-0123';
 const drive = parseCloudLink(`https://drive.google.com/file/d/${ID}/view`)!;
@@ -171,5 +171,39 @@ describe('fetchCloudFile', () => {
       }),
     });
     expect(cloudCacheKeyOf(f.name)).toBeUndefined();
+  });
+});
+
+describe('what a download sends and follows', () => {
+  const direct = parseCloudLink('https://site.example/kubiro/models/part.glb')!;
+  it('sends no cookies or sign-in to the address, and follows no redirect when the address was not put to the user', async () => {
+    const seen: RequestInit[] = [];
+    const spy = (async (_u: RequestInfo | URL, init?: RequestInit) => (seen.push(init ?? {}), new Response('x'))) as typeof fetch;
+    await fetchCloudFile(direct, { fetchImpl: spy });
+    expect(seen[0].credentials).toBe('omit');
+    expect(seen[0].redirect).toBeUndefined();
+    await fetchCloudFile(direct, { fetchImpl: spy, noRedirect: true });
+    expect(seen[1]).toMatchObject({ credentials: 'omit', redirect: 'error' });
+  });
+  it('treats a redirect that is refused like any blocked address', async () => {
+    const refuse = (async () => { throw new TypeError('redirect mode is set to error'); }) as typeof fetch;
+    await expect(fetchCloudFile(direct, { fetchImpl: refuse, noRedirect: true })).rejects.toMatchObject({ code: 'blocked' });
+  });
+});
+
+describe('an address that is Kubiro\'s own', () => {
+  it('is one inside the folder Kubiro is served from, on the same site, and nothing else', () => {
+    const own = (l: string, base = '/kubiro/') => isOwnSiteLink(l, 'https://site.example', base);
+    expect(own('https://site.example/kubiro/models/a.glb')).toBe(true);
+    expect(own('https://site.example/kubiro/models/a.glb', 'kubiro')).toBe(true);
+    expect(own('https://site.example/account/export?f=1')).toBe(false); // elsewhere on the site
+    expect(own('https://site.example/kubiro-evil/a.glb')).toBe(false);
+    expect(own('https://other.example/kubiro/a.glb')).toBe(false);
+    expect(own('https://site.example/kubiro/../account/a.glb')).toBe(false);
+    expect(own('https://site.example/kubiro/%2e%2e/account/a.glb')).toBe(false);
+    expect(own('https://user:pw@site.example/kubiro/a.glb')).toBe(false);
+    expect(own('not a link')).toBe(false);
+    expect(isOwnSiteLink('https://site.example/x.glb', 'https://site.example', '/')).toBe(true);
+    expect(isOwnSiteLink('https://site.example/x.glb', 'null', './')).toBe(false);
   });
 });

@@ -87,7 +87,9 @@ Everything is read **locally in your browser** (nothing is uploaded). Heavy pars
 | Point clouds | `.las`, `.laz`, `.e57`, `.xyz`, `.pts`, `.pcd`, `.ply` (points only) | Point size, colour by RGB / intensity / elevation / classification; LAS classes become layers; long files are thinned out evenly (up to 6 million points); feet are converted to metres. |
 | Issues | `.bcfzip` (BCF 2.1 / 3.0) | Import and export for every format above. |
 
-Not supported (yet): `.nwd`/`.nwc`. Images as reference sheets are planned.
+Not supported (yet): `.nwd`/`.nwc`.
+
+To show a model on your own web page, see [Embedding Kubiro](docs/embedding.md). Images as reference sheets are planned.
 
 All viewer features (selection, properties, layers, measuring with snapping, section planes, zoom extents, BCF) work the same for every format.
 

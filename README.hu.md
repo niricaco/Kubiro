@@ -93,7 +93,9 @@ Minden **helyben, a böngészőben** fut (semmi sem töltődik fel). A nehéz é
 | Pontfelhők | `.las`, `.laz`, `.e57`, `.xyz`, `.pts`, `.pcd`, `.ply` (csak pontok) | Pontméret, színezés RGB / intenzitás / magasság / osztályozás szerint; a LAS osztályok rétegek; a nagy fájlok egyenletesen ritkítva (max. 6 millió pont); a láb méterre átváltva. |
 | Észrevételek | `.bcfzip` (BCF 2.1 / 3.0) | Import és export minden fenti formátumhoz. |
 
-Egyelőre nem támogatott: `.nwd`/`.nwc`. Képek referencialapként: tervezett.
+Egyelőre nem támogatott: `.nwd`/`.nwc`.
+
+Modell megmutatása a saját weboldaladon: [Kubiro beágyazása](docs/embedding.md). Képek referencialapként: tervezett.
 
 Minden nézegető-funkció (kijelölés, tulajdonságok, rétegek, mérés snappel, metszősíkok, zoom extents, BCF) minden formátumnál ugyanúgy működik.
 

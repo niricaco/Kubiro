@@ -51,4 +51,16 @@ describe('selection for modules and the page', () => {
     await expect(k.run('kubiro.setVisible', { modelId: 'm1', visible: 'no' })).rejects.toThrow(/true or false/);
     expect(await k.run('kubiro.selection')).toBeNull();
   });
+
+  it('opens a file the page already has, from its bytes, and checks name and data first', async () => {
+    const got: { name: string; size: number }[] = [];
+    const { manager } = make({ openFile: async (f: File) => void got.push({ name: f.name, size: f.size }) });
+    const k = manager.scripting() as { run(n: string, a?: object): Promise<unknown> };
+    expect(await k.run('kubiro.openFile', { name: 'C:\\scans\\part.glb', data: new Uint8Array([1, 2, 3]) })).toEqual({ opened: 'part.glb', bytes: 3 });
+    expect(await k.run('kubiro.openFile', { name: 'a.stl', data: new Uint8Array([1, 2]).buffer })).toEqual({ opened: 'a.stl', bytes: 2 });
+    expect(got).toEqual([{ name: 'part.glb', size: 3 }, { name: 'a.stl', size: 2 }]);
+    await expect(k.run('kubiro.openFile', { name: 'run.exe', data: new Uint8Array([1]) })).rejects.toThrow(/file type/);
+    await expect(k.run('kubiro.openFile', { name: 'a.glb', data: 'text' })).rejects.toThrow(/ArrayBuffer/);
+    await expect(k.run('kubiro.openFile', { name: 'a.glb', data: new Uint8Array(0) })).rejects.toThrow(/ArrayBuffer/);
+  });
 });

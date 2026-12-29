@@ -30,7 +30,7 @@ import { CompareDrawingsDialog } from './components/CompareDrawingsDialog';
 import { compareDrawings } from './utils/drawingCompareRun';
 import { useScrollFade } from './utils/useScrollFade';
 import { fetchCloudFile, listDriveFolder, CloudError, CONFIRM_BYTES, MAX_FOLDER_BYTES } from './engine/cloudFetch';
-import { parseCloudLink, readOpenParams } from './utils/cloudLink';
+import { isOwnSiteLink, parseCloudLink, readOpenParams } from './utils/cloudLink';
 import { type DroppedFiles, canPickFiles, keepModelsInBrowser, canSaveToDisk, collectDropped, MAX_FOLDER_FILES, fileHandleOf, pickFilesWithHandles, registerFileHandle, saveBytesWithPicker } from './utils/fileHandles';
 import { clearCloudOrigin } from './utils/cloudOrigin';
 import { appVersion, buildLabel } from './buildInfo';
@@ -106,6 +106,9 @@ import { deleteViewpoint, loadViewpoints, parseViewpointsJson, putViewpoints } f
 import { useTranslation, type Language } from './i18n/useTranslation';
 import { yieldForPaint } from './utils/yieldNow';
 import { ExtensionManager, type HostViewport } from './extensions/host';
+import { embedded } from './embed/mode';
+import { parseBuiltinModules } from './utils/builtinModules';
+import { createEmbedBridge } from './embed/bridge';
 import { AccountChip } from './components/AccountChip';
 import { RecorderBar } from './components/RecorderBar';
 import { ExtraView, SplitCanvas, SplitProvider, type SplitMode, type SplitSceneApi } from './components/SplitViews';
@@ -1199,6 +1202,7 @@ export default function App() {
         const file = await fetchCloudFile(src, {
           googleApiKey,
           cache: cloudCache,
+          noRedirect: isOwnSiteLink(link, window.location.origin, import.meta.env.BASE_URL),
           onProgress: (name, loaded, total) => setCloudProgress({ name, loaded, total }),
           confirmLarge: async (name, bytes) => window.confirm(t.cloud.confirmBig.replace('{name}', name).replace('{size}', String(Math.round(bytes / 1048576)))),
         });
@@ -1233,7 +1237,8 @@ export default function App() {
   const openCloudLinksRef = useRef(openCloudLinks);
   openCloudLinksRef.current = openCloudLinks;
   useEffect(() => {
-    const links = readOpenParams(window.location.search);
+    // (an embedded Kubiro opens https addresses only, and the page that shows it has chosen them: no question)
+    const links = readOpenParams(window.location.search).filter((l) => !embedded || /^https:\/\//i.test(l));
     if (links.length === 0) return;
     // drop ?open from the address so a reload restores the workspace instead of downloading again
     const url = new URL(window.location.href);
@@ -1242,11 +1247,11 @@ export default function App() {
     // Drive, Dropbox and OneDrive links open at once. Any other address comes from whoever wrote the link, so the
     // user sees the host first (a crafted link must not make this browser fetch from arbitrary or internal servers).
     // an address on the same site as Kubiro is a file the site itself serves: no question
-    const sameSite = (l: string) => { try { return new URL(l).origin === window.location.origin; } catch { return false; } };
+    const sameSite = (l: string) => isOwnSiteLink(l, window.location.origin, import.meta.env.BASE_URL);
     const others = links.filter((l) => parseCloudLink(l)?.provider === 'direct' && !sameSite(l));
     const hosts = [...new Set(others.map((l) => new URL(l).host))];
     const allowed =
-      others.length === 0 || window.confirm(t.cloud.confirmOpen.replace('{hosts}', hosts.join(', ')))
+      others.length === 0 || embedded || window.confirm(t.cloud.confirmOpen.replace('{hosts}', hosts.join(', ')))
         ? links
         : links.filter((l) => parseCloudLink(l)?.provider !== 'direct' || sameSite(l));
     if (allowed.length > 0) void openCloudLinksRef.current(allowed);
@@ -1779,6 +1784,7 @@ export default function App() {
         clashSnapshot: (id, opts) => clashSnapshotRef.current?.(id, opts) ?? Promise.resolve(null),
         language: () => langRef.current,
         openUrls: (urls) => openCloudLinksRef.current(urls),
+        openFile: (file) => handleFilesSelectedRef.current([file]),
         setVisibility: ({ modelId, type, visible }) => {
           if (modelId) {
             if (!modelsRef.current.some((m) => m.id === modelId)) return false;
@@ -1816,10 +1822,33 @@ export default function App() {
     (window as unknown as { kubiro?: unknown }).kubiro = extensions.scripting();
   }, [extensions]);
   useEffect(() => {
+    // a Kubiro shown in a page of another site talks to that page by messages (docs/embedding.md)
+    if (!embedded || window.parent === window) return;
+    const k = extensions.scripting();
+    const bridge = createEmbedBridge({
+      run: (name, args) => k.run(name, args),
+      isParent: (source) => source === window.parent,
+      post: (m, origin) => window.parent.postMessage(m, origin),
+      parentParam: new URLSearchParams(window.location.search).get('parent'),
+      version: appVersion,
+    });
+    const onMessage = (e: MessageEvent) => void bridge.onMessage(e);
+    window.addEventListener('message', onMessage);
+    const offSel = extensions.onSelectionChanged((s) => bridge.emit('select', { selection: s }));
+    const offModels = extensions.onModelsChanged(() => void k.run('kubiro.models', {}).then((models) => bridge.emit('models', { models })).catch(() => undefined));
+    bridge.emit('ready', { version: appVersion });
+    return () => {
+      window.removeEventListener('message', onMessage);
+      offSel();
+      offModels();
+    };
+  }, [extensions]);
+  useEffect(() => {
     // the viewport fills its hooks in its first effect; start the modules right after
     // ?safe in the address starts Kubiro without any installed module (a module that breaks the app can then be removed)
-    if (new URLSearchParams(window.location.search).has('safe')) return;
-    const id = window.setTimeout(() => void extensions.startAll(), 0);
+    if (embedded || new URLSearchParams(window.location.search).has('safe')) return; // an embedded Kubiro starts no installed module
+    const builtin = parseBuiltinModules(import.meta.env.VITE_BUILTIN_MODULES, window.location.origin, import.meta.env.BASE_URL);
+    const id = window.setTimeout(() => void extensions.startAll().then(() => extensions.startBuiltin(builtin)), 0);
     return () => window.clearTimeout(id);
   }, [extensions]);
   useEffect(() => {
@@ -3000,6 +3029,7 @@ export default function App() {
           >
             <Keyboard className="w-3.5 h-3.5" />
           </button>
+          {!embedded && (
           <button
             onClick={() => setModulesOpen(true)}
             className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-xs font-semibold text-slate-200 transition-colors shrink-0 flex items-center gap-1.5"
@@ -3009,6 +3039,7 @@ export default function App() {
           >
             <Blocks className="w-3.5 h-3.5" />
           </button>
+          )}
         </div>
         {/* never scrolled away: the main action, and the account menu (its drop-down would be clipped inside a scrolling row) */}
         <div className="flex items-center gap-2 shrink-0 -ml-2 lg:-ml-6 max-sm:ml-0">

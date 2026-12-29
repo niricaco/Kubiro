@@ -90,6 +90,23 @@ export function parseCloudLink(input: string): CloudSource | null {
 }
 
 /** All `open` values of a query string (?open=a&open=b), each a valid http(s) URL. */
+/**
+ * Is this address a file that Kubiro's own site serves, in the folder Kubiro itself is in? Only then is it opened
+ * without asking: an address elsewhere on the same site (an account page, a redirect) is not Kubiro's to open.
+ */
+export function isOwnSiteLink(link: string, pageOrigin: string, basePath: string): boolean {
+  try {
+    const u = new URL(link);
+    if (u.origin !== pageOrigin || u.username || u.password) return false;
+    const base = basePath.startsWith('/') ? basePath : `/${basePath}`;
+    const dir = base.endsWith('/') ? base : `${base}/`;
+    // no "..", and no encoded way to climb out of the folder
+    return u.pathname.startsWith(dir) && !/(^|\/)\.\.?(\/|$)/.test(u.pathname) && !/%2e|%2f|%5c/i.test(u.pathname);
+  } catch {
+    return false;
+  }
+}
+
 export function readOpenParams(search: string): string[] {
   try {
     return new URLSearchParams(search)

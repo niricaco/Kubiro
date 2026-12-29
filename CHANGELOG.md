@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## [1.100.0] - 2026-12-29
+
+### Added
+- Kubiro can be shown in a page of another site (`?embed=1`, see docs/embedding.md): in this embedded mode it keeps and reads nothing in the visitor's browser, has no sign-in or Google Drive and starts no installed module. The page opens files, shows or hides models and hears the selection through `postMessage`, with a short list of commands (`open`, `openFile`, `setVisible`, `models`, `elements`, `element`, `selection`, `camera`, `setCamera`, `focus`).
+- `kubiro.openFile`: open a file the calling page already has, from its bytes (for files behind the page's own sign-in).
+- `VITE_BUILTIN_MODULES`: a site that serves its own Kubiro can list modules of its own site that start with the app.
+
+### Changed
+- A file opened from a link is downloaded without the visitor's cookies; a link on Kubiro's own site is opened without a question only inside the folder Kubiro is served from, and follows no redirect. Links elsewhere ask first, as before.
+
 ## [1.99.0] - 2026-12-29
 
 ### Added
