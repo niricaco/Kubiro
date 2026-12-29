@@ -66,10 +66,14 @@ module and no message passing:
 const k = iframe.contentWindow.kubiro;                    // same site, so the page may reach it
 await k.run('kubiro.open', { urls: ['https://my.site/models/part.glb'] });   // https or the same site; no question is asked for the same site
 await k.run('kubiro.setVisible', { modelId: 'model-1', visible: false });   // or { type: 'IFCWALL', visible: false }
+await k.run('kubiro.setVisible', { names: ['Pump 1'], visible: false });     // by name, or by place: { path: 'Machine/Pump 1' } (1.101+)
 iframe.contentWindow.addEventListener('kubiro:select', (e) => {
   console.log(e.detail);                                  // { elementId, modelId, modelName, type, name, guid? } or null when cleared
 });
 ```
+
+`kubiro.setVisible` answers `{ ok, matched }`; its conditions (`modelId`, `type` or `layer`, `names`, `path`) can be combined, see
+[embedding.md](embedding.md). Elements carry their `path` in `kubiro.elements` and in `host.models.elements()`.
 
 `?open=<address>` in the address of Kubiro does the same at start. Build the app under a sub-path with
 `VITE_BASE_PATH=/some/path/ npm run build`.

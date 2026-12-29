@@ -38,6 +38,11 @@ export interface ElementInfo {
   /** Category / layer key (IFC class, DWG layer, mesh group, ...). */
   type: string;
   name: string;
+  /**
+   * Where the element is in its file, "node/node/name": the file's own named nodes or assemblies (glTF, STEP ...), or level,
+   * type and name for files without such a tree. Added in Kubiro 1.101: check that it is there before use.
+   */
+  path?: string;
   storey: string;
   box: { min: Vec3; max: Vec3 };
   /**

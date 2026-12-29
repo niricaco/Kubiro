@@ -5,7 +5,7 @@ import type { IfcElementRecord, LoadedIfcModel } from '../../src/types/bim';
 
 // models.elements / kubiro.elements: what a module sees of the building (type + box, no properties)
 const el = (modelId: string, n: number, ifcType: string, min: number[], max: number[]): IfcElementRecord =>
-  ({ id: `${modelId}:${n}`, modelId, expressID: n, ifcType, name: `${ifcType} ${n}`, storeyName: 'L0', worldBox: new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max)) }) as unknown as IfcElementRecord;
+  ({ id: `${modelId}:${n}`, modelId, expressID: n, ifcType, name: `${ifcType} ${n}`, storeyId: 1, storeyName: 'L0', worldBox: new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max)) }) as unknown as IfcElementRecord;
 const model = (id: string, visible: boolean, els: IfcElementRecord[]) =>
   ({ id, visible, elements: new Map(els.map((e) => [e.expressID, e])) }) as unknown as LoadedIfcModel;
 
@@ -20,7 +20,7 @@ describe('listElements', () => {
   it('lists every element of the visible models with type and box', () => {
     const all = listElements([hall, hidden]);
     expect(all.map((e) => e.id)).toEqual(['m1:1', 'm1:2', 'm1:3']);
-    expect(all[2]).toEqual({ id: 'm1:3', modelId: 'm1', type: 'IfcBeam', name: 'IfcBeam 3', storey: 'L0', box: { min: [0, 8, 0], max: [12.4, 8.6, 0.4] } });
+    expect(all[2]).toEqual({ id: 'm1:3', modelId: 'm1', type: 'IfcBeam', name: 'IfcBeam 3', path: 'L0/IfcBeam/IfcBeam 3', storey: 'L0', box: { min: [0, 8, 0], max: [12.4, 8.6, 0.4] } });
     expect(listElements([hall, hidden], { visibleOnly: false })).toHaveLength(4);
   });
   it('filters by type (any case), box overlap, model and limit', () => {

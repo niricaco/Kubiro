@@ -1,7 +1,7 @@
 {
   "name": "kubiro",
   "private": false,
-  "version": "1.100.0",
+  "version": "1.101.0",
   "description": "Cross-platform 3D IFC BIM viewer, inspector, section cutter, and clash detection workspace.",
   "author": {
     "name": "Peter Kubis",
@@ -30,6 +30,8 @@
     "test:cli": "node scripts/build-cli.mjs && node tests/cli/smoke.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "^6.0.1",
+    "@fontsource-variable/plus-jakarta-sans": "^6.0.1",
     "@google/genai": "^2.4.0",
     "@mlightcad/libredwg-web": "0.9.11",
     "@tailwindcss/vite": "^4.3.3",

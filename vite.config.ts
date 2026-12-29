@@ -65,6 +65,8 @@ export default defineConfig(() => {
       __HAS_SERVICE_WORKER__: JSON.stringify(!isElectron),
     },
     worker: { format: 'es' as const },
+    // fonts stay files: a font inside the style sheet (data:) is refused by a strict Content-Security-Policy
+    build: { assetsInlineLimit: (file: string) => (/\.woff2?$/.test(file) ? false : undefined) },
     plugins: [
       react(),
       ocrAssets(basePath),
@@ -152,34 +154,6 @@ export default defineConfig(() => {
               urlPattern: /libredwg-web-.*\.wasm$/i,
               handler: 'CacheFirst',
               options: { cacheName: 'libredwg-wasm', expiration: { maxEntries: 2 } },
-            },
-            {
-              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'google-fonts-cache',
-                expiration: {
-                  maxEntries: 10,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-            {
-              urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'gstatic-fonts-cache',
-                expiration: {
-                  maxEntries: 10,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
             },
           ],
         },

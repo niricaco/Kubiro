@@ -2298,7 +2298,7 @@ test("a page next to Kubiro can open a file from its own site, hear the selectio
   expect(seen[seen.length - 1]).toBeNull();
   // hide and show the model from the page
   const [m] = (await run("kubiro.models")) as { id: string }[];
-  expect(await run("kubiro.setVisible", { modelId: m.id, visible: false })).toEqual({ ok: true });
+  expect(await run("kubiro.setVisible", { modelId: m.id, visible: false })).toEqual({ ok: true, matched: 1 });
   await expect.poll(async () => ((await run("kubiro.models")) as { visible: boolean }[])[0].visible).toBe(false);
   await run("kubiro.setVisible", { modelId: m.id, visible: true });
   await expect.poll(async () => ((await run("kubiro.models")) as { visible: boolean }[])[0].visible).toBe(true);

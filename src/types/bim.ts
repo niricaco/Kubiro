@@ -70,6 +70,10 @@ export interface IfcElementRecord {
   expressID: number;
   ifcType: string;
   name: string;
+  /** Names of the nodes or assemblies above the element, outermost first, when the file has such a tree. */
+  parents?: readonly string[];
+  /** The element's name exactly as the file has it, when `name` differs (loaders replace spaces and dots). */
+  sourceName?: string;
   globalId: string;
   storeyId: number | null;
   storeyName: string;

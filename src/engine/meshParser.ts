@@ -456,6 +456,22 @@ export async function parseMeshFile(
   const typeSet = new Set<string>();
   const storeyCounts = new Map<string, number>();
 
+  // the name the file gives a node (GLTFLoader keeps it in userData and changes the node's own: "Pump 1" -> "Pump_1")
+  const nodeName = (o: THREE.Object3D): string => (typeof o.userData?.name === 'string' && o.userData.name ? o.userData.name : o.name);
+  // named nodes above a node, outermost first, without the file's root; shared by all children of one node
+  const namesAbove = new Map<THREE.Object3D, readonly string[]>();
+  const parentsOf = (o: THREE.Object3D): readonly string[] => {
+    const p = o.parent;
+    if (!p || o === loadedObject || p === loadedObject) return [];
+    let names = namesAbove.get(p);
+    if (!names) {
+      const own = nodeName(p);
+      names = own ? [...parentsOf(p), own] : parentsOf(p);
+      namesAbove.set(p, names);
+    }
+    return names;
+  };
+
   for (const m of rawMeshes) {
     const cleanGeom = sanitizeGeometry(m.geometry);
     if (!cleanGeom) continue;
@@ -536,6 +552,8 @@ export async function parseMeshFile(
     // numbered in the order of the file, so the same file gives the same ids every time it is opened (BCF and modules name elements by it)
     const globalId = `mesh_${expressID}`;
 
+    const sourceName = nodeName(m);
+
     const clashMesh: ElementMesh = { geometry: cleanGeom, matrixWorld: finalMatrix };
 
     const props: IfcPropertyItem[] = [
@@ -559,6 +577,8 @@ export async function parseMeshFile(
       expressID,
       ifcType: typeName,
       name: elemName,
+      parents: asmPath.length ? asmPath : parentsOf(m),
+      ...(sourceName && sourceName !== elemName ? { sourceName } : {}),
       globalId,
       storeyId: null,
       storeyName,

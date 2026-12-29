@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Frame, type Page, test } from "@playwright/test";
+import { namedGlb } from "../helpers/namedGlb";
 
 // Kubiro inside a page of another site (docs/embedding.md). Both are https sites, as in real use (an embedded Kubiro opens
 // https addresses only): the build is served under KUBIRO, the page that shows it under SITE.
@@ -16,6 +17,11 @@ window.__send = (m) => document.getElementById('k').contentWindow.postMessage({ 
 </script></body></html>`;
 const glb = fs.readFileSync("tests/fixtures/red-box.glb");
 const model = { body: glb, contentType: "model/gltf-binary", headers: { "access-control-allow-origin": "*" } };
+
+// a file Kubiro still asks for when a test is over must not fail the next one
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
 
 async function serveKubiro(page: Page) {
   await page.route(`${KUBIRO}/**`, async (r) => {
@@ -190,7 +196,133 @@ test("a message from a page that Kubiro is not embedded in is ignored, and a Kub
   expect((got as { ok?: boolean; event?: string }[]).filter((m) => m.ok !== undefined || m.event !== undefined)).toEqual([]);
 });
 
-async function cameraAtRestIn(frame: import("@playwright/test").Frame) {
+const runIn = (frame: Frame, name: string, args: object = {}) =>
+  frame.evaluate(([n, a]) => (window as unknown as { kubiro: { run: (n: string, a: object) => Promise<unknown> } }).kubiro.run(n as string, a as object), [name, args] as const);
+type Box = { min: number[]; max: number[] };
+
+test("on a phone-sized page an opened or focused model fills the view, whatever its shape", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await serveKubiro(page);
+  for (const [name, size] of [["tall", [0.5, 3, 0.5]], ["long", [4, 0.5, 0.5]], ["cube", [1, 1, 1]]] as const) {
+    await page.unroute(HOST);
+    const { frame, send, reply } = await openHost(page);
+    await page.addStyleTag({ content: "#k { width: 100vw !important; height: 100vh !important; display: block }" });
+    await page.evaluate(
+      ([bytes, file]) => (window as unknown as { __send: (m: object) => void }).__send({ id: 1, command: "kubiro.openFile", args: { name: file, data: new Uint8Array(bytes as number[]).buffer } }),
+      [Array.from(namedGlb([{ name: "Part", size: [...size] }])), `${name}.glb`] as const,
+    );
+    expect((await reply(1)).ok).toBe(true);
+    /** The larger share of the canvas the model's box covers, in width or height. */
+    const fill = async () => {
+      await cameraAtRestIn(frame);
+      const [m] = (await runIn(frame, "kubiro.models")) as { box: Box }[];
+      const points = await Promise.all([...Array(8).keys()].map((i) => runIn(frame, "kubiro.project", { point: [0, 1, 2].map((k) => ((i >> k) & 1 ? m.box.max[k] : m.box.min[k])) })));
+      const xs = (points as { x: number }[]).map((p) => p.x);
+      const ys = (points as { y: number }[]).map((p) => p.y);
+      const c = (await frame.locator("main canvas").first().boundingBox())!;
+      expect(Math.min(...xs), name).toBeGreaterThanOrEqual(0);
+      expect(Math.min(...ys), name).toBeGreaterThanOrEqual(0);
+      expect(Math.max(...xs), name).toBeLessThanOrEqual(c.width);
+      expect(Math.max(...ys), name).toBeLessThanOrEqual(c.height);
+      return { share: Math.max((Math.max(...xs) - Math.min(...xs)) / c.width, (Math.max(...ys) - Math.min(...ys)) / c.height), box: m.box };
+    };
+    await expect.poll(async () => (await fill()).share, { message: `${name}, opened`, timeout: 15_000 }).toBeGreaterThan(0.75);
+    const { box } = await fill();
+    await send({ id: 2, command: "kubiro.setCamera", args: { position: [40, 40, 40], target: [0, 0, 0] } });
+    await reply(2);
+    await expect.poll(async () => (await fill()).share, { timeout: 15_000 }).toBeLessThan(0.3);
+    await send({ id: 3, command: "kubiro.focus", args: box });
+    await reply(3);
+    await expect.poll(async () => (await fill()).share, { message: `${name}, focused`, timeout: 15_000 }).toBeGreaterThan(0.75);
+  }
+});
+
+test("the page shows and hides parts by name, by place in the tree and by layer, and hears how many matched", async ({ page }) => {
+  await serveKubiro(page);
+  const { frame, send, reply } = await openHost(page);
+  // two pumps with parts of the same name, side by side
+  const pump = (name: string, x: number) => ({ name, at: [x, 0, 0] as [number, number, number], children: [{ name: "Wheel", size: [1, 1, 1] as [number, number, number], category: "Rotor" }, { name: "Case", at: [0, 2, 0] as [number, number, number], size: [1, 1, 1] as [number, number, number], category: "Static" }] });
+  const file = namedGlb([{ name: "Machine", children: [pump("Pump 1", 0), pump("Pump 2", 3)] }]);
+  await page.evaluate(
+    (bytes) => (window as unknown as { __send: (m: object) => void }).__send({ id: 1, command: "kubiro.openFile", args: { name: "machine.glb", data: new Uint8Array(bytes).buffer } }),
+    Array.from(file),
+  );
+  expect((await reply(1)).ok).toBe(true);
+  type El = { id: string; modelId: string; path: string; box: Box };
+  const els = (await runIn(frame, "kubiro.elements")) as El[];
+  expect(els.map((e) => e.path).sort()).toEqual(["Machine/Pump 1/Case", "Machine/Pump 1/Wheel", "Machine/Pump 2/Case", "Machine/Pump 2/Wheel"]);
+  const { modelId } = els[0];
+  await cameraAtRestIn(frame);
+  await send({ id: 2, command: "kubiro.setCamera", args: { position: [0, 1.5, 12], target: [0, 1.5, 0] } });
+  await reply(2);
+  await cameraAtRestIn(frame);
+  /** The parts that are drawn: what is under the middle of each part, seen from the front. */
+  const shown = async () => {
+    const c = await frame.locator("main canvas").first().evaluate((el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y }; });
+    const seen: string[] = [];
+    for (const e of els) {
+      const at = (await runIn(frame, "kubiro.project", { point: [0, 1, 2].map((k) => (e.box.min[k] + e.box.max[k]) / 2) })) as { x: number; y: number };
+      const hit = (await runIn(frame, "kubiro.pick", { x: c.x + at.x, y: c.y + at.y, snap: false })) as { elementId: string | null } | null;
+      if (hit?.elementId === e.id) seen.push(e.path.replace("Machine/", ""));
+    }
+    return seen.sort().join(", ");
+  };
+  let id = 10;
+  const set = async (args: object) => {
+    await send({ id: ++id, command: "kubiro.setVisible", args });
+    return await reply(id);
+  };
+  const all = "Pump 1/Case, Pump 1/Wheel, Pump 2/Case, Pump 2/Wheel";
+  await expect.poll(shown, { timeout: 15_000 }).toBe(all);
+
+  expect((await set({ names: ["Pump 1"], visible: false })).result).toEqual({ ok: true, matched: 2 });
+  await expect.poll(shown).toBe("Pump 2/Case, Pump 2/Wheel");
+  expect((await set({ names: ["Pump 1"], visible: true })).result).toEqual({ ok: true, matched: 2 });
+  await expect.poll(shown).toBe(all);
+
+  expect((await set({ path: "Machine/Pump 2/Wheel", visible: false })).result).toEqual({ ok: true, matched: 1 });
+  await expect.poll(shown).toBe("Pump 1/Case, Pump 1/Wheel, Pump 2/Case");
+  expect((await set({ path: "Machine", visible: true })).result).toEqual({ ok: true, matched: 4 });
+
+  expect((await set({ modelId, layer: "Rotor", visible: false })).result).toEqual({ ok: true, matched: 2 });
+  await expect.poll(shown).toBe("Pump 1/Case, Pump 2/Case");
+  // a layer switched off as a whole: showing one of its parts shows that one only
+  await set({ modelId, layer: "Rotor", visible: true });
+  await set({ type: "Rotor", visible: false });
+  await expect.poll(shown).toBe("Pump 1/Case, Pump 2/Case");
+  await set({ path: "Machine/Pump 1/Wheel", visible: true });
+  await expect.poll(shown).toBe("Pump 1/Case, Pump 1/Wheel, Pump 2/Case");
+
+  expect((await set({ names: ["No such part"], visible: false })).result).toEqual({ ok: false, matched: 0 });
+  expect((await set({ names: [], visible: false })).ok).toBe(false);
+});
+
+test("Kubiro starts without asking any other server, and its fonts work under a strict Content-Security-Policy", async ({ page }) => {
+  const elsewhere: string[] = [];
+  page.on("request", (r) => {
+    if (/^https?:/.test(r.url()) && !r.url().startsWith("http://localhost:4173/")) elsewhere.push(r.url());
+  });
+  await page.addInitScript(() => {
+    const w = window as unknown as { __refused: string[] };
+    w.__refused = [];
+    document.addEventListener("securitypolicyviolation", (e) => w.__refused.push(`${e.effectiveDirective} ${e.blockedURI}`));
+  });
+  await page.route("http://localhost:4173/", async (r) => {
+    const response = await r.fetch();
+    await r.fulfill({ response, headers: { ...response.headers(), "content-security-policy": "font-src 'self'; style-src 'self' 'unsafe-inline'" } });
+  });
+  await page.goto("/");
+  await expect(page.locator("header")).toBeVisible({ timeout: 40_000 });
+  for (const family of ["Plus Jakarta Sans Variable", "JetBrains Mono Variable"]) {
+    // the letters of Hungarian names too
+    expect(await page.evaluate(async (f) => (await document.fonts.load(`600 14px "${f}"`, "Aő")).length, family), family).toBeGreaterThan(0);
+  }
+  expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toContain("Plus Jakarta Sans Variable");
+  expect(await page.evaluate(() => (window as unknown as { __refused: string[] }).__refused)).toEqual([]);
+  expect(elsewhere).toEqual([]);
+});
+
+async function cameraAtRestIn(frame: Frame) {
   const read = () => frame.locator("main canvas").first().evaluate((c) => [c.dataset.camPos, c.dataset.camTarget].join("|"));
   await expect
     .poll(async () => {

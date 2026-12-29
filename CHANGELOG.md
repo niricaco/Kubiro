@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## [1.101.0] - 2026-12-29
+
+### Added
+- `kubiro.setVisible` also shows or hides elements by name (`names`), by place in the file's tree (`path`) and by `layer` (the same as `type`), alone or together with `modelId`, and answers how many elements matched. `kubiro.elements` and `kubiro.element` give each element's `path`: the named nodes or assemblies of the file (glTF, STEP, FBX ...), or level, type and name for files without such a tree.
+
+### Changed
+- In a portrait view (a phone, a narrow embedded frame) opening a file and focusing on a box frame the model by its real outline, so it fills the view instead of standing small in the middle.
+- `kubiro.setVisible` with both `modelId` and `type` applies to that type in that model; before, the type was ignored and the whole model was switched. Showing a type also shows its elements that were hidden one by one.
+- The fonts are part of the app. Kubiro no longer asks Google Fonts for them, works offline with its own look from the first visit, and can be served under a strict Content-Security-Policy for fonts and styles.
+
 ## [1.100.0] - 2026-12-29
 
 ### Added

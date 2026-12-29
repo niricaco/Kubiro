@@ -7,6 +7,7 @@ import { CategoryColorMap, loadCategoryColors, saveCategoryColors } from './util
 import { SearchPanel } from './components/SearchPanel';
 import { TreePanel } from './components/TreePanel';
 import { hiddenKeys, resolveHiddenKeys } from './utils/hiddenElements';
+import { type HiddenState, matchElements, withElementsVisible } from './utils/elementVisibility';
 import { TourControls, type TourSource } from './components/TourControls';
 import { searchElementsAsync, type SearchOutcome } from './utils/elementSearch';
 import { viewerToFile } from './utils/coords';
@@ -1782,6 +1783,8 @@ export default function App() {
   const extensionViewportRef = useRef<HostViewport | null>(null);
   const modelsRef = useRef<LoadedIfcModel[]>([]);
   modelsRef.current = models;
+  const hiddenRef = useRef<HiddenState>({ types: hiddenTypes, ids: hiddenElementIds });
+  hiddenRef.current = { types: hiddenTypes, ids: hiddenElementIds };
   const clashesRef = useRef<ClashRecord[]>([]);
   clashesRef.current = clashes;
   const clashTruncatedRef = useRef(false);
@@ -1803,23 +1806,26 @@ export default function App() {
         // (what a page of another site may ask for was checked by the bridge; its server may not send the request elsewhere)
         openUrls: (urls) => openCloudLinksRef.current(urls, embedded),
         openFile: (file) => handleFilesSelectedRef.current([file]),
-        setVisibility: ({ modelId, type, visible }) => {
-          if (modelId) {
-            if (!modelsRef.current.some((m) => m.id === modelId)) return false;
+        setVisibility: (target, visible) => {
+          const matched = matchElements(modelsRef.current, target);
+          const { modelId, type, names, path } = target;
+          const part = type !== undefined || names !== undefined || path !== undefined;
+          if (modelId !== undefined && !part) {
+            // a whole model: its switch in the file list
             setModels((prev) => prev.map((m) => (m.id === modelId ? { ...m, visible } : m)));
-            return true;
+            return matched.length;
           }
-          if (type) {
-            if (!modelsRef.current.some((m) => m.types.includes(type))) return false;
-            setHiddenTypes((prev) => {
-              const next = new Set(prev);
-              if (visible) next.delete(type);
-              else next.add(type);
-              return next;
-            });
-            return true;
+          if (matched.length === 0) return 0;
+          let next = hiddenRef.current;
+          if (!visible && type !== undefined && modelId === undefined && names === undefined && path === undefined) {
+            next = { types: new Set(next.types).add(type), ids: next.ids }; // a whole type: its switch in the layer list
+          } else {
+            next = withElementsVisible(next, modelsRef.current, matched, visible);
           }
-          return false;
+          hiddenRef.current = next; // the next command may come before the app is drawn again
+          setHiddenTypes(next.types);
+          setHiddenElementIds(next.ids);
+          return matched.length;
         },
         auth: { user: authUser, onChange: onAuthChange },
         setView: (v) => setWsViewRef.current?.(v),

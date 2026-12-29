@@ -40,13 +40,19 @@ describe('selection for modules and the page', () => {
   it('has script commands to open by address and to show or hide, with their arguments checked', async () => {
     const opened: string[][] = [];
     const vis: unknown[] = [];
-    const { manager } = make({ openUrls: async (u: string[]) => void opened.push(u), setVisibility: (t: unknown) => (vis.push(t), true) });
+    const { manager } = make({ openUrls: async (u: string[]) => void opened.push(u), setVisibility: (t: unknown, visible: boolean) => (vis.push([t, visible]), 3) });
     const k = manager.scripting() as { run(n: string, a?: object): Promise<unknown> };
     expect(await k.run('kubiro.open', { urls: ['https://a.test/x.glb', 'javascript:alert(1)', 'file:///etc/passwd'] })).toEqual({ opened: 1 });
     expect(opened).toEqual([['https://a.test/x.glb']]);
     await expect(k.run('kubiro.open', { urls: ['javascript:alert(1)'] })).rejects.toThrow(/http/);
-    expect(await k.run('kubiro.setVisible', { modelId: 'm1', visible: false })).toEqual({ ok: true });
-    expect(vis).toEqual([{ modelId: 'm1', type: undefined, visible: false }]);
+    expect(await k.run('kubiro.setVisible', { modelId: 'm1', visible: false })).toEqual({ ok: true, matched: 3 });
+    await k.run('kubiro.setVisible', { modelId: 'm1', layer: 'Pipes', names: ['Pump 1'], path: 'Machine/Pump 1', visible: true });
+    expect(vis).toEqual([[{ modelId: 'm1' }, false], [{ modelId: 'm1', type: 'Pipes', names: ['Pump 1'], path: 'Machine/Pump 1' }, true]]);
+    // a condition that cannot be used is refused, never left out: that would hide more than was asked for
+    for (const bad of [{ names: [] }, { names: 'Pump' }, { names: [1] }, { path: '' }, { path: '/' }, { path: 5 }, { modelId: 7 }, { type: 'a', layer: 'b' }]) {
+      await expect(k.run('kubiro.setVisible', { modelId: 'm1', ...bad, visible: false }), JSON.stringify(bad)).rejects.toThrow();
+    }
+    expect(vis).toHaveLength(2);
     await expect(k.run('kubiro.setVisible', { visible: true })).rejects.toThrow(/modelId or a type/);
     await expect(k.run('kubiro.setVisible', { modelId: 'm1', visible: 'no' })).rejects.toThrow(/true or false/);
     expect(await k.run('kubiro.selection')).toBeNull();

@@ -82,11 +82,24 @@ A reply is `{ kubiro: 1, id, ok: true, result }` or `{ kubiro: 1, id, ok: false,
 |---|---|
 | `kubiro.open` `{ urls }` | Opens files by address (at most 8): `https://` addresses on your page's own origin, or public Google Drive, Dropbox and OneDrive share links. If any address is not allowed, nothing is opened and the answer is `ok: false` with the reason; use `kubiro.openFile` for such files. |
 | `kubiro.openFile` `{ name, data }` | Opens a file whose bytes your page already has (`data` is an `ArrayBuffer` or `Uint8Array`, `name` ends in the file type). Use it for files behind your own sign-in: your page fetches them and hands them over. |
-| `kubiro.setVisible` `{ modelId \| type, visible }` | Shows or hides a model, or every element of one type or layer. |
+| `kubiro.setVisible` `{ modelId, type \| layer, names, path, visible }` | Shows or hides what matches; give at least one condition, those given together must all hold (see below). The result is `{ ok, matched }`: how many elements matched. |
 | `kubiro.models` | The open models (id, file name, visibility, box ...). |
-| `kubiro.elements`, `kubiro.element` `{ id }` | The elements of the models, and one element with its properties. |
+| `kubiro.elements`, `kubiro.element` `{ id }` | The elements of the models with type, name and `path`, and one element with its properties. |
 | `kubiro.selection` | The selected element, or `null`. |
 | `kubiro.camera`, `kubiro.setCamera` `{ position, target }`, `kubiro.focus` | Reads or moves the camera. |
+
+Showing and hiding parts:
+
+```js
+await ask('kubiro.setVisible', { modelId, visible: false });                          // a whole model
+await ask('kubiro.setVisible', { modelId, layer: 'Pipes', visible: false });          // one layer or type of one model
+await ask('kubiro.setVisible', { names: ['Pump 1', 'Valve'], visible: false });       // by name: these parts, and all below nodes of this name
+await ask('kubiro.setVisible', { path: 'Machine/Pump 1/Wheel', visible: true });      // one place in the tree, and all below it
+```
+
+Names and paths are matched exactly, as the file has them. `path` is the file's own tree of named nodes or assemblies (glTF,
+STEP, FBX ...); for files without one it is level, type and name (`Ground floor/IFCWALL/Wall 12`). `kubiro.elements` lists the
+paths. A model that is switched off as a whole stays hidden until it is shown by `modelId` alone.
 
 Events Kubiro sends to your page: `ready` (after `hello`), `select` (`selection` is `null` when cleared), `models`
 (the list of models changed).
@@ -148,7 +161,10 @@ Az oldal és a Kubiro `postMessage`-szel beszél (a fenti kód mutatja). A paran
 meg, és a válasz `ok: false` az okkal), `kubiro.openFile`
 (a saját belépés mögötti fájlt az oldalad tölti le és adja át), `kubiro.setVisible`, `kubiro.models`, `kubiro.elements`,
 `kubiro.element`, `kubiro.selection`, `kubiro.camera`, `kubiro.setCamera`, `kubiro.focus`. Események: `ready`, `select`
-(törléskor `null`), `models`. A Kubiro csak ahhoz a származáshoz (origin) válaszol, ahonnan az oldal üzenetei jöttek;
+(törléskor `null`), `models`. A `kubiro.setVisible` modellt (`modelId`), réteget vagy típust (`layer`, `type`), nevet (`names`,
+a megadott nevű részek és minden, ami ilyen nevű csomópont alatt van) vagy a fájl fájában egy helyet (`path`, például
+`Machine/Pump 1/Wheel`) mutat vagy rejt el; több feltétel együtt szűkít, a válasz `matched` mezője az érintett elemek száma. Az
+elemek útvonalát a `kubiro.elements` adja meg. A Kubiro csak ahhoz a származáshoz (origin) válaszol, ahonnan az oldal üzenetei jöttek;
 `&parent=<az oldalad címe>` megadásával az események az első üzenet előtt is odaérnek.
 
 ## Saját példány

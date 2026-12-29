@@ -67,5 +67,10 @@ The command line tools (kubiro-cli) parse XML formats with linkedom
 (https://github.com/WebReflection/linkedom), Copyright (c) Andrea Giammarchi,
 licensed under the ISC License, bundled into kubiro.mjs.
 
+The user interface uses the fonts Plus Jakarta Sans (Copyright The Plus Jakarta Sans Project Authors) and
+JetBrains Mono (Copyright The JetBrains Mono Project Authors), both licensed under the SIL Open Font
+License, Version 1.1 (LICENSES/OFL-1.1-Plus-Jakarta-Sans.txt, LICENSES/OFL-1.1-JetBrains-Mono.txt) and
+shipped unmodified from the @fontsource-variable npm packages.
+
 "DWG" is a trademark of Autodesk, Inc. It is used here only to describe file
 compatibility; Kubiro is not affiliated with or endorsed by Autodesk.

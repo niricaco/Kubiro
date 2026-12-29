@@ -1,5 +1,8 @@
 import './embed/enter';
 import { initDrive } from './utils/driveRuntime';
+// the fonts come with the app: nothing is asked from another server
+import '@fontsource-variable/plus-jakarta-sans';
+import '@fontsource-variable/jetbrains-mono';
 import './index.css';
 import React from 'react';
 import { createRoot } from 'react-dom/client';

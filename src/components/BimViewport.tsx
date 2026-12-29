@@ -1,3 +1,4 @@
+import { boxFitDistance } from '../utils/cameraFit';
 import { detectSoftwareGl } from '../utils/softwareGl';
 import { makeGridMaterial } from '../utils/gridMaterial';
 import React, { useEffect, useRef, useState } from 'react';
@@ -1435,6 +1436,10 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       }
     };
 
+    // In a portrait view (a phone) a model is framed by its real outline: the sphere used in wide views leaves most of it empty.
+    const portraitDistance = (size: THREE.Vector3, back: THREE.Vector3) =>
+      Math.max(boxFitDistance(size, back, camera.fov, camera.aspect) * 1.08, MIN_FIT_DISTANCE);
+
     const applyCameraCommand = (cmd: Omit<CameraCommand, 'seq'>) => {
       if (cmd.autoSince !== undefined) {
         if (!autoFrameAllowed(cmd.autoSince)) return;
@@ -1468,14 +1473,15 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         const fitH = fitV / Math.max(camera.aspect, 0.5);
         const dist = Math.max(fitV, fitH) * 1.15;
         transition.targetLook.copy(center);
-        if (cmd.keepView) {
-          // keep the viewing direction (e.g. stay in top view), only move over to the box
-          const dir = camera.position.clone().sub(controls.target);
-          if (dir.lengthSq() < 1e-12) dir.set(0.68, 0.52, 0.68);
+        // keepView keeps the viewing direction (e.g. stay in top view), only moves over to the box
+        const dir = cmd.keepView ? camera.position.clone().sub(controls.target) : new THREE.Vector3(0.68, 0.52, 0.68);
+        if (dir.lengthSq() < 1e-12) dir.set(0.68, 0.52, 0.68);
+        if (cmd.keepView) dir.normalize();
+        if (camera.aspect < 1 && radius <= size.length() * 0.5) {
           dir.normalize();
-          transition.targetPos.copy(center).addScaledVector(dir, dist);
+          transition.targetPos.copy(center).addScaledVector(dir, portraitDistance(size, dir));
         } else {
-          transition.targetPos.copy(center).add(new THREE.Vector3(dist * 0.68, dist * 0.52, dist * 0.68));
+          transition.targetPos.copy(center).addScaledVector(dir, dist);
         }
         transition.keepOrientation = false;
         transition.active = true;
@@ -1616,6 +1622,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         const fitV = radius / Math.sin(fovRad / 2);
         const fitH = fitV / Math.max(camera.aspect, 0.5);
         const dist = Math.max(fitV, fitH) * 1.06;
+        const portrait = camera.aspect < 1 && size.length() * 0.5 >= MIN_FIT_RADIUS;
 
         transition.targetLook.copy(center);
         transition.keepOrientation = false;
@@ -1654,6 +1661,10 @@ export const BimViewport: React.FC<BimViewportProps> = ({
               transition.targetPos.set(controls.target.x - hx * cur * 1e-4, controls.target.y + cur, controls.target.z - hz * cur * 1e-4);
             } else {
               transition.targetPos.set(center.x, center.y + dist * 1.08, center.z + dist * 1.08 * 1e-4);
+              if (portrait) {
+                const d = portraitDistance(size, new THREE.Vector3(0, 1, 0));
+                transition.targetPos.set(center.x, center.y + d, center.z + d * 1e-4);
+              }
             }
             break;
           }
@@ -1678,7 +1689,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             break;
           case 'iso':
           default: {
-            const k = dist / Math.sqrt(0.75 * 0.75 + 0.52 * 0.52 + 0.75 * 0.75);
+            const len = Math.sqrt(0.75 * 0.75 + 0.52 * 0.52 + 0.75 * 0.75);
+            const k = (portrait ? portraitDistance(size, new THREE.Vector3(0.75, 0.52, 0.75)) : dist) / len;
             transition.targetPos.set(
               center.x + 0.75 * k,
               center.y + 0.52 * k,

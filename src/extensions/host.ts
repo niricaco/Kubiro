@@ -1,5 +1,6 @@
 // Run-time modules: builds the ExtensionHost each module gets, keeps the installed module files and loads them.
 // Generic on purpose: nothing here knows what a module does (see ARCHITECTURE.md, "Modules").
+import { elementPath, type VisibilityTarget } from '../utils/elementVisibility';
 import * as THREE from 'three';
 import type { AuthUser, WorkspaceView, WorkspaceSpec, WorkspaceHandle, CommandInfo, CommandSpec, KubiroScripting, ClashApi, ClashInfo, ElementGeometry, ElementInfo, ElementQuery, ElementSummary, ExtensionHost, ExtensionModule, ModelInfo, PanelSpec, SelectionInfo, Vec3, ViewportApi } from './api';
 import { KUBIRO_EXTENSION_API_VERSION } from './api';
@@ -67,8 +68,8 @@ export interface HostDeps {
   openUrls?: (urls: string[]) => Promise<void>;
   /** Opens one file whose bytes the caller already has. */
   openFile?: (file: File) => Promise<void>;
-  /** Shows or hides a model, or every element of one type / layer; false when nothing matches. */
-  setVisibility?: (target: { modelId?: string; type?: string; visible: boolean }) => boolean;
+  /** Shows or hides a model, a type / layer, or elements by name or place in the tree; returns how many elements matched. */
+  setVisibility?: (target: VisibilityTarget, visible: boolean) => number;
   /** Applies a module's view request (projection, top view, cut-above plane); filled by the app. */
   setView?: (view: WorkspaceView) => void;
   auth?: { user(): AuthUser | null; onChange(cb: () => void): () => void };
@@ -85,6 +86,7 @@ export function elementInfo(el: IfcElementRecord): ElementInfo {
     modelId: el.modelId,
     type: el.ifcType,
     name: el.name,
+    path: elementPath(el),
     storey: el.storeyName,
     box: box(el.worldBox) ?? { min: [0, 0, 0], max: [0, 0, 0] },
     ...(el.globalId ? { guid: el.globalId } : {}),
@@ -177,7 +179,7 @@ export function listElements(models: LoadedIfcModel[], q: ElementQuery = {}): El
       if (types && !types.has(el.ifcType.toLowerCase())) continue;
       const b = box(el.worldBox);
       if (qb && (!b || b.max[0] < qb.min[0] || b.min[0] > qb.max[0] || b.max[1] < qb.min[1] || b.min[1] > qb.max[1] || b.max[2] < qb.min[2] || b.min[2] > qb.max[2])) continue;
-      out.push({ id: el.id, modelId: el.modelId, type: el.ifcType, name: el.name, storey: el.storeyName, box: b ?? { min: [0, 0, 0], max: [0, 0, 0] }, ...(el.globalId ? { guid: el.globalId } : {}) });
+      out.push({ id: el.id, modelId: el.modelId, type: el.ifcType, name: el.name, path: elementPath(el), storey: el.storeyName, box: b ?? { min: [0, 0, 0], max: [0, 0, 0] }, ...(el.globalId ? { guid: el.globalId } : {}) });
       if (out.length >= limit) return out;
     }
   }
@@ -237,7 +239,7 @@ export class ExtensionManager {
     add({ name: 'kubiro.models', description: 'List the open models (id, file name, visibility, element count, box, levels, originOffset: viewer = file + originOffset).', run: () => core.models.list() });
     add({
       name: 'kubiro.elements',
-      description: 'Elements of the open models without properties: id, modelId, type (IFC class, layer...), name, storey, box. Filter by modelId, types, box {min,max}; limit (default 20000).',
+      description: 'Elements of the open models without properties: id, modelId, type (IFC class, layer...), name, path (its place in the tree of the file), storey, box. Filter by modelId, types, box {min,max}; limit (default 20000).',
       params: {
         type: 'object',
         properties: {
@@ -351,15 +353,47 @@ export class ExtensionManager {
     });
     add({
       name: 'kubiro.setVisible',
-      description: 'Show or hide a model ({ modelId, visible }) or every element of one type / layer ({ type, visible }).',
-      params: { type: 'object', properties: { modelId: { type: 'string' }, type: { type: 'string' }, visible: { type: 'boolean' } }, required: ['visible'] },
+      description:
+        'Show or hide a model ({ modelId, visible }), every element of one type / layer ({ type } or { layer }), elements by name ({ names: [...] }: these elements and everything below nodes with these names) or by place in the tree ({ path: "Pump/Impeller" }, see path in kubiro.elements). Conditions given together must all hold. Returns { ok, matched }: how many elements matched.',
+      params: {
+        type: 'object',
+        properties: {
+          modelId: { type: 'string' },
+          type: { type: 'string' },
+          layer: { type: 'string' },
+          names: { type: 'array', items: { type: 'string' } },
+          path: { type: 'string' },
+          visible: { type: 'boolean' },
+        },
+        required: ['visible'],
+      },
       run: (a) => {
         if (!this.deps.setVisibility) throw new Error('Not available here');
         if (typeof a.visible !== 'boolean') throw new Error('visible must be true or false');
-        const modelId = typeof a.modelId === 'string' ? a.modelId : undefined;
-        const type = typeof a.type === 'string' ? a.type : undefined;
-        if (!modelId && !type) throw new Error('give a modelId or a type');
-        return { ok: this.deps.setVisibility({ modelId, type, visible: a.visible }) };
+        // a condition that is given but cannot be used is an error: leaving it out would show or hide more than was asked for
+        const text = (key: string): string | undefined => {
+          const v = a[key];
+          if (v === undefined || v === null) return undefined;
+          if (typeof v !== 'string' || v === '') throw new Error(`${key} must be a text`);
+          return v;
+        };
+        const target: VisibilityTarget = {};
+        const modelId = text('modelId');
+        const type = text('type');
+        const layer = text('layer');
+        const path = text('path');
+        if (type !== undefined && layer !== undefined && type !== layer) throw new Error('type and layer mean the same: give one of them');
+        if (path !== undefined && /^\/*$/.test(path)) throw new Error('path must name a node');
+        if (a.names !== undefined && a.names !== null) {
+          if (!Array.isArray(a.names) || a.names.length === 0 || !a.names.every((n) => typeof n === 'string' && n !== '')) throw new Error('names must be a list of texts');
+          target.names = a.names as string[];
+        }
+        if (modelId !== undefined) target.modelId = modelId;
+        if ((type ?? layer) !== undefined) target.type = type ?? layer;
+        if (path !== undefined) target.path = path;
+        if (Object.keys(target).length === 0) throw new Error('give a modelId or a type, layer, names or path');
+        const matched = this.deps.setVisibility(target, a.visible);
+        return { ok: matched > 0, matched };
       },
     });
     add({
