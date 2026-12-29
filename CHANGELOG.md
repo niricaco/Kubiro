@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [1.99.0] - 2026-12-29
+
+### Added
+- A page that serves its own copy of Kubiro on the same address can drive it: `kubiro.open` (open files by address), `kubiro.setVisible` (show or hide a model, or every element of one type or layer) and `kubiro.selection`, and a `kubiro:select` window event with the selected element, or null when the selection is cleared. Modules get the same through `host.models.selection()` and `host.models.onSelect(cb)`.
+
+### Changed
+- `?open=<address>` for an address on the same site as Kubiro no longer asks which host it comes from.
+
 ## [1.98.1] - 2026-12-28
 
 ### Fixed

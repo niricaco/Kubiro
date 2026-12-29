@@ -259,7 +259,31 @@ export interface ElementGeometry {
   roundSides?: number;
 }
 
+/** The element the user has selected (null when nothing is). */
+export interface SelectionInfo {
+  /** As in `models.element(id)`. */
+  elementId: string;
+  modelId: string;
+  /** File name of the model. */
+  modelName: string;
+  type: string;
+  name: string;
+  /** The element's own id in its file (see `ElementInfo.guid`). */
+  guid?: string;
+}
+
 export interface ModelsApi {
+  /**
+   * The element the user has selected now, or null. Added in Kubiro 1.99: optional, check that it exists.
+   */
+  selection?(): SelectionInfo | null;
+  /**
+   * Called when the user selects an element, picks another one, or clears the selection (then with null).
+   * Returns an unsubscribe function. Also sent to the page as a `kubiro:select` window event whose `detail` is the
+   * same value, for code that runs next to Kubiro (the page that embeds it on the same address) and is no module.
+   * Added in Kubiro 1.99: optional, check that it exists.
+   */
+  onSelect?(cb: (selection: SelectionInfo | null) => void): () => void;
   list(): ModelInfo[];
   element(id: string): ElementInfo | null;
   /**

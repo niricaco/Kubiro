@@ -1241,12 +1241,14 @@ export default function App() {
     history.replaceState(null, '', url.pathname + url.search + url.hash);
     // Drive, Dropbox and OneDrive links open at once. Any other address comes from whoever wrote the link, so the
     // user sees the host first (a crafted link must not make this browser fetch from arbitrary or internal servers).
-    const others = links.filter((l) => parseCloudLink(l)?.provider === 'direct');
+    // an address on the same site as Kubiro is a file the site itself serves: no question
+    const sameSite = (l: string) => { try { return new URL(l).origin === window.location.origin; } catch { return false; } };
+    const others = links.filter((l) => parseCloudLink(l)?.provider === 'direct' && !sameSite(l));
     const hosts = [...new Set(others.map((l) => new URL(l).host))];
     const allowed =
       others.length === 0 || window.confirm(t.cloud.confirmOpen.replace('{hosts}', hosts.join(', ')))
         ? links
-        : links.filter((l) => parseCloudLink(l)?.provider !== 'direct');
+        : links.filter((l) => parseCloudLink(l)?.provider !== 'direct' || sameSite(l));
     if (allowed.length > 0) void openCloudLinksRef.current(allowed);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1776,6 +1778,25 @@ export default function App() {
         clashRun: () => clashRunRef.current,
         clashSnapshot: (id, opts) => clashSnapshotRef.current?.(id, opts) ?? Promise.resolve(null),
         language: () => langRef.current,
+        openUrls: (urls) => openCloudLinksRef.current(urls),
+        setVisibility: ({ modelId, type, visible }) => {
+          if (modelId) {
+            if (!modelsRef.current.some((m) => m.id === modelId)) return false;
+            setModels((prev) => prev.map((m) => (m.id === modelId ? { ...m, visible } : m)));
+            return true;
+          }
+          if (type) {
+            if (!modelsRef.current.some((m) => m.types.includes(type))) return false;
+            setHiddenTypes((prev) => {
+              const next = new Set(prev);
+              if (visible) next.delete(type);
+              else next.add(type);
+              return next;
+            });
+            return true;
+          }
+          return false;
+        },
         auth: { user: authUser, onChange: onAuthChange },
         setView: (v) => setWsViewRef.current?.(v),
         appVersion,
@@ -1805,6 +1826,14 @@ export default function App() {
     extensions.modelsChanged();
     if (debugRecorder.active) debugRecorder.setModels(models);
   }, [models, extensions]);
+  useEffect(() => {
+    // modules and the page that embeds Kubiro (window event "kubiro:select") hear which element is selected
+    const el = selectedElement;
+    const model = el ? models.find((m) => m.id === el.modelId) : undefined;
+    extensions.selectionChanged(
+      el ? { elementId: el.id, modelId: el.modelId, modelName: model?.fileName ?? '', type: el.ifcType, name: el.name, ...(el.globalId ? { guid: el.globalId } : {}) } : null,
+    );
+  }, [selectedElement, models, extensions]);
   useEffect(() => {
     extensions.clashesChanged(); // a finished run, a changed status, a cleared list
   }, [clashes, extensions]);

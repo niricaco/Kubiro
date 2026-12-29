@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { lnk } from "../helpers/lnk";
 import { afterFraming, cameraAtRest, openApp, reloadApp } from "./camera";
@@ -2265,6 +2266,42 @@ test("dropping a folder of Windows shortcuts in the browser shows where they poi
   await page.getByTestId("shortcut-pick").click();
   await expect(dialog).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (window as unknown as { __picks: number }).__picks)).toBe(1);
+});
+
+test("a page next to Kubiro can open a file from its own site, hear the selection and show or hide a model", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  const glb = fs.readFileSync("tests/fixtures/red-box.glb");
+  await page.route("**/served/red-box.glb", (r) => r.fulfill({ body: glb, contentType: "model/gltf-binary" }));
+  let dialogs = 0;
+  page.on("dialog", (d) => { dialogs++; void d.dismiss(); });
+  await page.evaluate(() => {
+    (window as unknown as { __sel: unknown[] }).__sel = [];
+    window.addEventListener("kubiro:select", (e) => (window as unknown as { __sel: unknown[] }).__sel.push((e as CustomEvent).detail));
+  });
+  const run = (name: string, args?: object) =>
+    page.evaluate(([n, a]) => (window as unknown as { kubiro: { run: (n: string, a?: object) => Promise<unknown> } }).kubiro.run(n as string, a as object), [name, args]);
+  // the start-up (restoring the last session, the sample offer) is over when the empty screen shows
+  await expect(page.getByText(/Drag & drop IFC/).first()).toBeVisible({ timeout: 40_000 });
+  await run("kubiro.open", { urls: [new URL("/served/red-box.glb", page.url()).href] });
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 30_000 });
+  expect(dialogs).toBe(0); // an address on Kubiro's own site needs no question
+  await page.waitForTimeout(1500);
+  // select the box, then clear the selection
+  const b = await canvasBox(page);
+  await page.mouse.click(b.x + b.width * 0.5, b.y + b.height * 0.5);
+  await expect.poll(() => run("kubiro.selection")).not.toBeNull();
+  await page.keyboard.press("Escape");
+  await expect.poll(() => run("kubiro.selection")).toBeNull();
+  const seen = await page.evaluate(() => (window as unknown as { __sel: ({ name: string; modelName: string } | null)[] }).__sel);
+  expect(seen.length).toBeGreaterThanOrEqual(2);
+  expect(seen[0]?.modelName).toBe("red-box.glb");
+  expect(seen[seen.length - 1]).toBeNull();
+  // hide and show the model from the page
+  const [m] = (await run("kubiro.models")) as { id: string }[];
+  expect(await run("kubiro.setVisible", { modelId: m.id, visible: false })).toEqual({ ok: true });
+  await expect.poll(async () => ((await run("kubiro.models")) as { visible: boolean }[])[0].visible).toBe(false);
+  await run("kubiro.setVisible", { modelId: m.id, visible: true });
+  await expect.poll(async () => ((await run("kubiro.models")) as { visible: boolean }[])[0].visible).toBe(true);
 });
 
 test("closing a file that was a clash target does not hide the clashes of the others", async ({ page }) => {

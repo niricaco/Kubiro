@@ -1,7 +1,7 @@
 // Run-time modules: builds the ExtensionHost each module gets, keeps the installed module files and loads them.
 // Generic on purpose: nothing here knows what a module does (see ARCHITECTURE.md, "Modules").
 import * as THREE from 'three';
-import type { AuthUser, WorkspaceView, WorkspaceSpec, WorkspaceHandle, CommandInfo, CommandSpec, KubiroScripting, ClashApi, ClashInfo, ElementGeometry, ElementInfo, ElementQuery, ElementSummary, ExtensionHost, ExtensionModule, ModelInfo, PanelSpec, Vec3, ViewportApi } from './api';
+import type { AuthUser, WorkspaceView, WorkspaceSpec, WorkspaceHandle, CommandInfo, CommandSpec, KubiroScripting, ClashApi, ClashInfo, ElementGeometry, ElementInfo, ElementQuery, ElementSummary, ExtensionHost, ExtensionModule, ModelInfo, PanelSpec, SelectionInfo, Vec3, ViewportApi } from './api';
 import { KUBIRO_EXTENSION_API_VERSION } from './api';
 import { kvStore } from '../utils/kvStore';
 import { deliverFile } from '../utils/exportFile';
@@ -62,6 +62,10 @@ export interface HostDeps {
   /** A picture of one clash (the app moves the camera for it and puts everything back). */
   clashSnapshot?: (id: string, opts?: { width?: number; height?: number }) => Promise<Blob | null>;
   language: () => string;
+  /** Opens files by address, as `?open=` does (the app decides what may be fetched); resolves when they are loaded. */
+  openUrls?: (urls: string[]) => Promise<void>;
+  /** Shows or hides a model, or every element of one type / layer; false when nothing matches. */
+  setVisibility?: (target: { modelId?: string; type?: string; visible: boolean }) => boolean;
   /** Applies a module's view request (projection, top view, cut-above plane); filled by the app. */
   setView?: (view: WorkspaceView) => void;
   auth?: { user(): AuthUser | null; onChange(cb: () => void): () => void };
@@ -201,6 +205,8 @@ export class ExtensionManager {
   private running = new Map<string, () => void>();
   private listeners = new Set<() => void>();
   private modelListeners = new Set<() => void>();
+  private selectListeners = new Set<(s: SelectionInfo | null) => void>();
+  private lastSelection: SelectionInfo | null = null;
   private clashListeners = new Set<() => void>();
   private panelSeq = 0;
   private commands = new Map<string, CommandSpec>();
@@ -310,6 +316,32 @@ export class ExtensionManager {
           r.readAsDataURL(blob);
         });
         return { id: String(a.id), width: bmp.width, height: bmp.height, dataUrl };
+      },
+    });
+    add({ name: 'kubiro.selection', description: 'The element the user has selected: { elementId, modelId, modelName, type, name, guid? } or null. The page also gets a "kubiro:select" window event with the same value (null when the selection is cleared).', run: () => core.models.selection?.() ?? null });
+    add({
+      name: 'kubiro.open',
+      description: 'Open files by address (https, or an address on the same site as Kubiro): { urls: ["https://..."] }. Resolves when they are loaded.',
+      params: { type: 'object', properties: { urls: { type: 'array', items: { type: 'string' } } }, required: ['urls'] },
+      run: async (a) => {
+        if (!this.deps.openUrls) throw new Error('Opening by address is not available here');
+        const urls = (Array.isArray(a.urls) ? a.urls : []).map(String).filter((u) => /^https?:\/\//i.test(u)).slice(0, 8);
+        if (urls.length === 0) throw new Error('urls must hold at least one http(s) address');
+        await this.deps.openUrls(urls);
+        return { opened: urls.length };
+      },
+    });
+    add({
+      name: 'kubiro.setVisible',
+      description: 'Show or hide a model ({ modelId, visible }) or every element of one type / layer ({ type, visible }).',
+      params: { type: 'object', properties: { modelId: { type: 'string' }, type: { type: 'string' }, visible: { type: 'boolean' } }, required: ['visible'] },
+      run: (a) => {
+        if (!this.deps.setVisibility) throw new Error('Not available here');
+        if (typeof a.visible !== 'boolean') throw new Error('visible must be true or false');
+        const modelId = typeof a.modelId === 'string' ? a.modelId : undefined;
+        const type = typeof a.type === 'string' ? a.type : undefined;
+        if (!modelId && !type) throw new Error('give a modelId or a type');
+        return { ok: this.deps.setVisibility({ modelId, type, visible: a.visible }) };
       },
     });
     add({
@@ -447,6 +479,21 @@ export class ExtensionManager {
   clashesChanged() {
     for (const cb of this.clashListeners) cb();
   }
+  /** Call when the selected element changes (null: nothing selected). Modules and the page next to Kubiro hear it. */
+  selectionChanged(sel: SelectionInfo | null) {
+    const same = (a: SelectionInfo | null, b: SelectionInfo | null) => (a === null || b === null ? a === b : a.elementId === b.elementId);
+    if (same(this.lastSelection, sel)) return;
+    this.lastSelection = sel;
+    for (const cb of [...this.selectListeners]) {
+      try {
+        cb(sel);
+      } catch {
+        // a module's mistake must not stop the others
+      }
+    }
+    if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') window.dispatchEvent(new CustomEvent('kubiro:select', { detail: sel }));
+  }
+
   /** Call when models are opened, closed or shown/hidden. */
   modelsChanged() {
     for (const cb of this.modelListeners) cb();
@@ -626,6 +673,11 @@ export class ExtensionManager {
           const el = m?.elements.get(Number(id.slice(id.lastIndexOf(':') + 1)));
           const max = opts?.maxTriangles;
           return el ? elementGeometry(el, typeof max === 'number' && max >= 0 ? max : Infinity) : null;
+        },
+        selection: () => this.lastSelection,
+        onSelect: (cb) => {
+          this.selectListeners.add(cb);
+          return track(() => this.selectListeners.delete(cb));
         },
         onChange: (cb) => {
           this.modelListeners.add(cb);

@@ -30,7 +30,7 @@ What the host offers (see `api.ts` for the exact types):
 | Area | Calls |
 |---|---|
 | `viewport` | `pick` (point, face normal, element, with snapping), `project`, `ray`, `addObject`, `requestRender`, `canvas`, `setPointerInterceptor` / `release`, `onFrame`, `camera`, `focus`, `setCamera` (camera at a position looking at a target) |
-| `models` | `list`, `element(id)` (type, name, level, box, properties, and `guid`: the element's own id in its file, stable for the same file; across edits only for IFC and drawings), `elements`, `geometry(id)` (the element's triangles in viewer space, a copy; `roundSides` for a round IFC part, 1.97+), `onChange`; `list` entries carry `lengthUnit` (metres per unit of the file) when the format states one |
+| `models` | `list`, `element(id)` (type, name, level, box, properties, and `guid`: the element's own id in its file, stable for the same file; across edits only for IFC and drawings), `elements`, `geometry(id)` (the element's triangles in viewer space, a copy; `roundSides` for a round IFC part, 1.97+), `selection()` and `onSelect(cb)` (the selected element; null when cleared; 1.99+), `onChange`, `list` entries carry `lengthUnit` (metres per unit of the file) when the format states one |
 | `clash` | `results()` (the viewer's last clash run, elements as `modelId:id`), `truncated()`, `onChange`, `snapshot(id, { width?, height? })` (a PNG of one clash: both elements highlighted, camera on the overlap, walls in front cut away; optional, check it exists), `lastRun()` (when and with which files and tolerances the last run was started; null before the first run; optional, 1.97+), `tested(idA, idB)` (were these two elements checked against each other in that run, after its targets, groups, hidden types and storeys and visible-only; false for unknown elements and ones opened after the run; optional, 1.97+) |
 | `ui` | `addPanel`, `addKeyHandler` (runs before Kubiro's own shortcuts), `notify`, `saveFile` |
 | `storage` | `get` / `set` / `del`, private to the module, kept in the browser |
@@ -56,6 +56,23 @@ await kubiro.run('kubiro.element', { id: 'model-1:42' });
 await kubiro.run('kubiro.camera');
 await kubiro.run('kubiro.pick', { x: 640, y: 400 });
 ```
+
+### A page that serves Kubiro itself (1.99+)
+
+A site that hosts its own copy of Kubiro and shows it in an `<iframe>` on the same address can drive it directly, with no
+module and no message passing:
+
+```js
+const k = iframe.contentWindow.kubiro;                    // same site, so the page may reach it
+await k.run('kubiro.open', { urls: ['https://my.site/models/part.glb'] });   // https or the same site; no question is asked for the same site
+await k.run('kubiro.setVisible', { modelId: 'model-1', visible: false });   // or { type: 'IFCWALL', visible: false }
+iframe.contentWindow.addEventListener('kubiro:select', (e) => {
+  console.log(e.detail);                                  // { elementId, modelId, modelName, type, name, guid? } or null when cleared
+});
+```
+
+`?open=<address>` in the address of Kubiro does the same at start. Build the app under a sub-path with
+`VITE_BASE_PATH=/some/path/ npm run build`.
 
 Module commands are named `<module id>.<verb>`. Module authors: whatever a panel button does, register it as a
 command too, and keep the panel a thin layer over the commands.
