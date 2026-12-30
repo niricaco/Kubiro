@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.101.3] - 2026-12-30
+
+### Fixed
+- Zooming with a touchpad swipe or a wheel with fine steps: the speed grows evenly with the size of the movement. Before, it jumped at a certain size. A notch of an ordinary mouse wheel zooms as before.
+
 ## [1.101.2] - 2026-12-30
 
 ### Fixed
