@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { runClashDetection } from '../../src/engine/clashDetection';
+import { clashJob, runClashDetection } from '../../src/engine/clashDetection';
 import type { IfcElementRecord, LoadedIfcModel } from '../../src/types/bim';
 
 /** One element per matrix, all with the same shape. */
@@ -43,10 +43,10 @@ describe('clash narrow phase', () => {
     `);
     expect(summary(tori('a', 0), tori('b', 0.45), 50)).toMatchInlineSnapshot(`
       [
-        "a:3__b:1 hard 994 @ 0.163 -0.132 0.160",
-        "a:2__b:1 hard 812 @ 0.036 0.390 0.291",
-        "a:3__b:2 hard 795 @ 0.278 0.347 0.837",
-        "a:3__b:3 hard 323 @ 1.114 0.649 1.023",
+        "a:3__b:1 hard 849 @ 0.173 -0.204 0.034",
+        "a:2__b:1 hard 778 @ -0.084 0.380 0.274",
+        "a:3__b:2 hard 313 @ 0.120 0.506 0.837",
+        "a:3__b:3 hard 148 @ 0.993 0.703 1.106",
         "a:2__b:2 clearance -11 @ 0.372 0.788 0.612",
         "a:1__b:3 clearance -41 @ 0.853 -0.231 -0.138",
       ]
@@ -197,5 +197,103 @@ describe('clash narrow phase', () => {
     const beam = solid('a', [0.744562, 0.065185, 0.073584], [-0.622494, 0.634572, -0.458061, 0, -0.780185, -0.549334, 0.299237, 0, 0.061741, -0.543645, -0.837041, 0, 0, 0, 0, 1]);
     const mirrored = solid('b', [0.307536, 0.235107, 0.066475], [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.28, 0.225, 0.115, 1]);
     expect(run(beam, mirrored).map((c) => c.severity)).toEqual(['hard']);
+  });
+});
+
+describe('detailed meshes', () => {
+  /** The same places in every run (a small linear generator). */
+  const places = (n: number, half: number) => {
+    let seed = 12345;
+    const next = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648) * 2 - 1;
+    return Array.from({ length: n }, () => moved(next() * half, 0, next() * half));
+  };
+  const pipes = () => model('b', new THREE.CylinderGeometry(0.03, 0.03, 1, 16), places(30, 4.8));
+  const triangles = (g: THREE.BufferGeometry) => g.getIndex()!.count / 3;
+
+  it('finds every pipe that goes through a slab, however finely the slab is divided', () => {
+    for (const n of [1, 6, 60, 120]) {
+      const slab = new THREE.BoxGeometry(10, 0.2, 10, n, 1, n);
+      const found = run(model('a', slab, [moved(0, 0, 0)]), pipes());
+      expect([triangles(slab), found.length]).toEqual([triangles(slab), 30]);
+      for (const c of found) expect(c.penetrationMm).toBeGreaterThanOrEqual(60); // the pipe is 60 mm thick
+    }
+  });
+
+  it('finds every pipe that goes through an open surface, however finely it is divided', () => {
+    for (const n of [10, 60, 120, 300]) {
+      const plane = new THREE.PlaneGeometry(10, 10, n, n).rotateX(-Math.PI / 2);
+      expect([n, run(model('a', plane, [moved(0, 0, 0)]), pipes()).length]).toEqual([n, 30]);
+    }
+  });
+  // a slab of 10 x 0.2 x 10 m with its top at 0.1, so finely divided that it was thinned or not looked into before
+  const slab = (n = 200) => model('a', new THREE.BoxGeometry(10, 0.2, 10, n, 1, n), [moved(0, 0, 0)]);
+
+  it('tells what goes into a finely divided slab, what lies in it and what only touches it', () => {
+    const boxes = model('b', new THREE.BoxGeometry(0.06, 0.06, 0.06), [
+      moved(1.013, 0.13, 1.017), // stands on it
+      moved(-1.013, 0.1, 1.017), // half in: 30 mm
+      moved(1.013, 0, -1.017), // wholly inside
+      moved(-3.013, 0.2, 2.017), // 70 mm above
+    ]);
+    expect(run(slab(), boxes).map((c) => [c.elementBExpressID, c.severity, c.penetrationMm]).sort()).toEqual([[2, 'hard', 30], [3, 'hard', 60]]);
+    expect(run(slab(), boxes, 80).map((c) => [c.elementBExpressID, c.severity]).sort()).toEqual([[2, 'hard'], [3, 'hard'], [4, 'clearance']]);
+    // the same slab in one piece
+    expect(run(slab(1), boxes, 80).map((c) => [c.elementBExpressID, c.severity, c.penetrationMm]).sort()).toEqual([[2, 'hard', 30], [3, 'hard', 60], [4, 'clearance', -70]]);
+  });
+
+  it('finds the same clashes with a fine and a coarse division of the same shape', () => {
+    const at = [turned(0.3, 0.1, 0.2), turned(-1.2, 0.05, 0.9), turned(2.1, 0.3, -1.4), turned(1.1, 0.75, 0.4), turned(-2, -0.4, 0.6)];
+    const beams = () => model('b', new THREE.BoxGeometry(1, 0.1, 0.1), at);
+    const ids = (n: number) => run(slab(n), beams()).map((c) => c.elementBExpressID).sort();
+    expect(ids(150)).toEqual(ids(1));
+    expect(ids(1).length).toBeGreaterThan(0);
+  });
+
+  it('is not held up by long slivers side by side', () => {
+    /** n slivers along x (or y), side by side in the other direction, on the slope z = y / 2 + lift. */
+    const slivers = (n: number, alongX: boolean, lift: number) => {
+      const P = new Float32Array(n * 9);
+      for (let i = 0; i < n; i++) {
+        const s = i / n, e = (i + 0.9) / n;
+        const corners = alongX ? [[0, s], [1, s], [1, e]] : [[s, 0], [s, 1], [e, 1]];
+        corners.forEach(([x, y], c) => P.set([x, y, y / 2 + lift], i * 9 + c * 3));
+      }
+      return new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(P, 3));
+    };
+    const check = (a: THREE.BufferGeometry, b: THREE.BufferGeometry) => {
+      const job = clashJob({
+        models: [model('a', a, [moved(0, 0, 0)]), model('b', b, [moved(0, 0, 0)])], targetA: { kind: 'model', modelId: 'a' }, targetB: { kind: 'model', modelId: 'b' },
+        toleranceMm: 0, clearanceMm: 0, hiddenTypes: new Set(), hiddenStoreys: new Set(), visibleOnly: false,
+      });
+      const start = performance.now();
+      for (;;) {
+        const r = job.next();
+        if (r.done) return { ...r.value, ms: performance.now() - start };
+      }
+    };
+    // small triangles against slivers: everything is compared
+    const fine = check(new THREE.PlaneGeometry(1, 1, 200, 200).applyMatrix4(new THREE.Matrix4().makeShear(0, 0, 0, 0.5, 0, 0)).translate(0.5, 0.5, 0.27), slivers(200_000, true, 0));
+    expect([fine.clashes.length, fine.partialPairs]).toEqual([0, 0]);
+    // slivers across slivers: every box meets every other one, 40,000 million pairs
+    const crossed = check(slivers(200_000, false, 0.01), slivers(200_000, true, 0));
+    expect([crossed.clashes.length, crossed.partialPairs]).toEqual([0, 1]);
+    expect([fine.ms < 6000, crossed.ms < 6000]).toEqual([true, true]);
+  }, 60_000);
+
+  it('says so when a pair is too detailed to be compared fully', () => {
+    const sheet = (y: number) => [new THREE.PlaneGeometry(1, 1, 400, 400).rotateX(-Math.PI / 2 + (y === 0 ? 0 : 0.02)), moved(0, y, 0)] as const;
+    const job = (gap: number) => {
+      const [g, m] = sheet(0), [h, k] = sheet(gap);
+      const run = clashJob({
+        models: [model('a', g, [m]), model('b', h, [k])], targetA: { kind: 'model', modelId: 'a' }, targetB: { kind: 'model', modelId: 'b' },
+        toleranceMm: 0, clearanceMm: 0, hiddenTypes: new Set(), hiddenStoreys: new Set(), visibleOnly: false,
+      });
+      for (;;) {
+        const r = run.next();
+        if (r.done) return r.value;
+      }
+    };
+    expect(job(0.001).partialPairs).toBe(1); // 320,000 triangles each, all in the contact region
+    expect(job(1).partialPairs).toBe(0); // far apart: nothing to compare
   });
 });

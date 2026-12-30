@@ -295,6 +295,7 @@ const ClashRows = React.memo(
                           {c.severity === 'hard'
                             ? `${t.clashSeverity.hard} ${c.penetrationMm} mm`
                             : `${t.clashSeverity.clearance} ${Math.abs(c.penetrationMm)} mm`}
+                          {c.partial && <span className="font-normal text-amber-300"> · {t.clashCsv.partial}</span>}
                         </span>
                         <button
                           type="button"

@@ -28,7 +28,8 @@ describe('clash report CSV', () => {
 
   it('the rows the app exports hold the same guarded text as the command line export', () => {
     const app = clashCsvRows([clash], en).map((r) => csvLine(r));
-    expect(app[1]).toBe(`"1","${en.clashSeverity.hard}","12.345","open","'=A.ifc","'@name","IfcWall","B.ifc","'+HYPERLINK(""x"")","-2","'=g","","'\tLevel"`);
+    expect(app[1]).toBe(`"1","${en.clashSeverity.hard}","12.345","open","'=A.ifc","'@name","IfcWall","B.ifc","'+HYPERLINK(""x"")","-2","'=g","","'\tLevel",""`);
+    expect(csvLine(clashCsvRows([{ ...clash, partial: true }], en)[1])).toMatch(/,"not fully checked"$/);
     const cli = clashCsv([clash], 'en').replace('\ufeff', '').split('\r\n');
     expect(cli[0]).toBe(app[0]);
     expect(cli[1]).toBe(app[1].replace('"12.345"', '"12.3"'));
@@ -36,7 +37,7 @@ describe('clash report CSV', () => {
 
   it('in Hungarian it opens in Hungarian Excel: semicolons, decimal commas, every header translated', () => {
     const [head, row] = clashCsvText([clash], hu, CSV_FORMAT_HU).replace('\ufeff', '').split('\r\n');
-    expect(head.split(';')).toHaveLength(13);
+    expect(head.split(';')).toHaveLength(14); // the note is the last one: the others keep their place
     expect(head.startsWith('"Sorszám";"Típus"')).toBe(true);
     expect(row).toContain(';"12,345";');
     expect(clashCsv([clash], 'hu')).toContain(';"12,3";');

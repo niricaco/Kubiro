@@ -251,12 +251,13 @@ async function cmdClash(inputs: string[]) {
     withinModel: opt.within,
   });
   log(`${r.clashes.length} clash(es) in ${((Date.now() - t0) / 1000).toFixed(1)} s${r.truncated ? ` (stopped at ${r.limit})` : ''}`);
+  if (r.partialPairs) log(`${r.partialPairs} pair(s) of elements are too detailed to be checked fully`);
   if (opt.bcf) {
     const v = opt['bcf-version'] === '3.0' ? '3.0' : '2.1';
     await write(clashBcf(models, r.clashes, v, opt.author, lang), opt.bcf);
   }
   const asJson = opt.json || opt.out?.toLowerCase().endsWith('.json');
-  if (asJson) return write(json({ count: r.clashes.length, truncated: r.truncated, clashes: r.clashes.map((c) => clashJson(models, c)) }), opt.out);
+  if (asJson) return write(json({ count: r.clashes.length, truncated: r.truncated, partialPairs: r.partialPairs, clashes: r.clashes.map((c) => clashJson(models, c)) }), opt.out);
   if (opt.out) return write(clashCsv(r.clashes, lang), opt.out);
   const limit = num(opt.limit, 'limit', 50);
   return write(
@@ -309,7 +310,7 @@ async function cmdReport(inputs: string[]) {
     withinModel: opt.within,
   });
   fs.writeFileSync(path.join(dir, 'clashes.csv'), clashCsv(r.clashes, lang));
-  fs.writeFileSync(path.join(dir, 'clashes.json'), json({ count: r.clashes.length, truncated: r.truncated, clashes: r.clashes.map((c) => clashJson(models, c)) }));
+  fs.writeFileSync(path.join(dir, 'clashes.json'), json({ count: r.clashes.length, truncated: r.truncated, partialPairs: r.partialPairs, clashes: r.clashes.map((c) => clashJson(models, c)) }));
   fs.writeFileSync(path.join(dir, 'clashes.bcfzip'), clashBcf(models, r.clashes, opt['bcf-version'] === '3.0' ? '3.0' : '2.1', opt.author, lang));
   const md = [
     `# Kubiro report`,
@@ -320,7 +321,7 @@ async function cmdReport(inputs: string[]) {
     '| --- | --- | ---: | ---: |',
     ...summary.map((m) => `| ${m.file} | ${m.format} | ${m.elements} | ${m.levels.length} |`),
     '',
-    `Clashes: **${r.clashes.length}**${r.truncated ? ` (stopped at ${r.limit})` : ''} (clashes.csv, clashes.json, clashes.bcfzip)`,
+    `Clashes: **${r.clashes.length}**${r.truncated ? ` (stopped at ${r.limit})` : ''}${r.partialPairs ? `, ${r.partialPairs} pair(s) not fully checked` : ''} (clashes.csv, clashes.json, clashes.bcfzip)`,
     '',
     `Quantity rows: ${rows.length} (quantities.csv)`,
     '',
