@@ -3033,7 +3033,9 @@ export default function App() {
           <span className="max-sm:hidden flex flex-col items-start leading-tight text-base font-bold tracking-tight text-white">
             {t.appName}
             <span className="text-[10px] font-normal tracking-normal text-slate-500" title={buildLabel}>
-              {buildLabel}
+              {/* the commit and the date only where there is room for them: their width changes with every build */}
+              <span className="min-[1600px]:hidden">v{appVersion}</span>
+              <span className="max-[1599px]:hidden">{buildLabel}</span>
             </span>
           </span>
         </a>
