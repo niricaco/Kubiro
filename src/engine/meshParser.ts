@@ -10,7 +10,7 @@ import { unzipSync as unzip3mf } from 'three/addons/libs/fflate.module.js';
 import {
   ElementMesh,
   IfcElementRecord,
-  IfcPropertyItem,
+  IfcPropertyItem, IfcPropertySetInfo, LinkedDataStatus,
   LoadedIfcModel,
   ModelBatchEntry,
 } from '../types/bim';
@@ -583,6 +583,10 @@ export async function parseMeshFile(
       });
     }
 
+    // a reader that hands over a ready object may give its parts property sets and materials; what a mesh file itself
+    // writes into userData (glTF extras) is not taken for that
+    const own = options?.object ? (m.userData as { propertySets?: IfcPropertySetInfo[]; materials?: string[] }) : undefined;
+
     elements.set(expressID, {
       id: `${modelId}:${expressID}`,
       modelId,
@@ -602,7 +606,9 @@ export async function parseMeshFile(
           name: lang === 'hu' ? 'Mesh tulajdonságok' : 'Mesh Properties',
           properties: props,
         },
+        ...(own?.propertySets ?? []),
       ],
+      ...(own?.materials?.length ? { materials: own.materials } : {}),
     });
 
     const placement: PendingPlacement = {
@@ -674,6 +680,7 @@ export async function parseMeshFile(
     types: [...typeSet],
     storeys: [...storeyCounts].map(([name, count]) => ({ name, elevation: 0, count })),
     rawBuffer: buffer.byteLength <= 64 * 1024 * 1024 ? buffer : undefined,
+    ...(options?.object?.userData?.materialStatus ? { materialStatus: options.object.userData.materialStatus as LinkedDataStatus } : {}),
     ...(sourceExt === 'glb' || sourceExt === 'gltf' ? { lengthUnit: 1 } : {}), // the glTF specification says metres
   };
 

@@ -269,7 +269,7 @@ describe('FreeCAD documents', () => {
 
   it('does not follow copies in a circle, copies of another file or more copies than the limit', async () => {
     const { fcstdPlacer } = await import('../../src/engine/fcstdParser');
-    const base = { label: '', ifcType: '', visible: true, parents: [], groupPath: [], parentNames: [] };
+    const base = { label: '', ifcType: '', visible: true, parents: [], groupPath: [], parentNames: [], propertySets: [] };
     const link = (name: string, target: string, elements: string[] = []) => ({ ...base, name, type: 'App::Link', shapeFile: null, link: { target, transform: true, scale: [1, 1, 1] as [number, number, number], elements, count: elements.length } });
     const box = { ...base, name: 'Box', type: 'Part::Box', shapeFile: 'b.brp' };
     // a row whose every element is the row itself: the work has an end
@@ -308,5 +308,52 @@ describe('FreeCAD documents', () => {
   it('cuts a label of any length to one that can be shown', () => {
     const long = 'x'.repeat(5000);
     expect(readFcstdObjects(documentOf([['Part::Box', 'Box', long, true, 'b.brp']]))[0].label.length).toBe(200);
+  });
+  it('gives the elements the properties, the material and the IFC type FreeCAD has for them', async () => {
+    // tests/fixtures/properties.FCStd is written by FreeCAD (scripts/make-fcstd-properties.py)
+    const { parseMeshFile } = await import('../../src/engine/meshParser');
+    const object = await fcstdToObject(new Uint8Array(readFileSync('tests/fixtures/properties.FCStd')));
+    const { model } = await parseMeshFile(new Uint8Array(0), 'properties.FCStd', 0, null, false, 'en', { object });
+    const element = (name: string) => [...model.elements.values()].find((e) => e.name === name)!;
+    const values = (name: string) =>
+      Object.fromEntries(element(name).propertySets.slice(1).map((s) => [s.name, Object.fromEntries(s.properties.map((p) => [p.name, p.value]))]));
+
+    expect(values('Plate')).toEqual({
+      FreeCAD: { Height: '5 mm', Length: '40 mm', Width: '20 mm' },
+      'FreeCAD – Order': {
+        Article: 'LP-40 <M8> & more',
+        Coat: '2500000 mm²',
+        Finish: 'Zinc',
+        Mass: '3 kg',
+        Notes: 'one; two',
+        Painted: 'true',
+        Pieces: '4',
+        Slope: '30°',
+        Weight: '12.5',
+      },
+    });
+    expect(element('Plate').materials).toBeUndefined();
+
+    const wall = values('Outer wall');
+    expect(wall['Pset_WallCommon']).toEqual({ FireRating: 'REI 60' });
+    expect(wall['FreeCAD – Component']!.HorizontalArea).toBe('200000 mm²'); // written as 199999.9999999999417923
+    expect(element('Outer wall').ifcType).toBe('Wall');
+    expect(element('Outer wall').materials).toEqual(['Brick']);
+    expect(model.materialStatus).toBe('read');
+  }, 30_000);
+
+  it('a linked copy has the properties of what it copies', async () => {
+    const group = await fcstdToObject(new Uint8Array(readFileSync('tests/fixtures/links.FCStd')));
+    const of = (name: string) => group.children.find((c) => c.name === name)!.userData.propertySets;
+    expect(of('Plain copy')[0].properties).toContainEqual({ name: 'Length', value: '40 mm' });
+    expect(of('Copy of copy')).toBe(of('Plate'));
+  }, 30_000);
+
+  it('keeps the properties of one object to a size that can be shown', () => {
+    const many = Array.from({ length: 5000 }, (_, i) => `<Property name="P${i}" type="App::PropertyString" group="G"><String value="${'v'.repeat(2000)}"/></Property>`).join('');
+    const xml = `<Document><Objects><Object type="Part::Box" name="B" id="1"/></Objects><ObjectData><Object name="B"><Properties>${many}</Properties></Object></ObjectData></Document>`;
+    const [set] = readFcstdObjects(xml)[0].propertySets;
+    expect(set.properties.length).toBe(200);
+    expect(set.properties[0].value.length).toBe(501);
   });
 });
