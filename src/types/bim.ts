@@ -64,6 +64,15 @@ export interface ElementMesh {
   matrixWorld: THREE.Matrix4;
 }
 
+/** A type object of the file (IfcWallType, IfcDoorStyle ...). */
+export interface IfcTypeInfo {
+  name: string;
+  propertySets: IfcPropertySetInfo[];
+}
+
+/** 'read': the file links such data to elements; 'none': it was looked for and there is none; 'unsupported': not looked for. */
+export type LinkedDataStatus = 'read' | 'none' | 'unsupported';
+
 export interface IfcElementRecord {
   id: string; // `${modelId}:${expressID}`
   modelId: string;
@@ -81,6 +90,10 @@ export interface IfcElementRecord {
   renderInstances: ElementRenderInstance[];
   worldBox: THREE.Box3;
   propertySets: IfcPropertySetInfo[];
+  /** The type object the element is linked to (IfcRelDefinesByType), shared by all elements of that type. */
+  typeInfo?: IfcTypeInfo;
+  /** Names of the materials assigned to the element or to its type, in the order of the file. */
+  materials?: readonly string[];
   /**
    * Set when every solid of the element is a circle swept along a line (round column, pipe, tube, bar) that the
    * loader had to draw as a regular polygon of this many sides. The mesh is then smaller than the part by a known
@@ -195,6 +208,9 @@ export interface LoadedIfcModel {
   drawingScale?: { ratio: number; userSet?: boolean; /** The ratio was taken from the sheet (text or recognition) automatically, not set or calibrated by the user. */ autoApplied?: boolean; /** Scales read from the sheet's own text (PDF), best first: the first one is applied when the user has set nothing, the others are quick buttons. */ detected?: { ratio: number; labelled: boolean; count: number }[]; /** PDF without scale text: reads the bottom strip of the page picture (text recognition, loaded on first use). */ ocr?: (shouldStop: () => boolean) => Promise<{ ratio: number; labelled: boolean; count: number }[]>; rescale: (ratio: number, remember?: boolean) => Promise<{ model: LoadedIfcModel }> };
   storeys: { name: string; elevation: number; count: number }[];
   rawBuffer?: Uint8Array;
+  /** Were type objects / materials found? Left out by loaders that do not look for them (see LinkedDataStatus). */
+  typeStatus?: LinkedDataStatus;
+  materialStatus?: LinkedDataStatus;
   storageId?: string;
 }
 

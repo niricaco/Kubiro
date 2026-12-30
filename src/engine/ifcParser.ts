@@ -15,7 +15,7 @@ import { yieldNow } from '../utils/yieldNow';
 import { BatchGeometryView } from './batchGeometry';
 import { installBatchCulling, spatialOrder } from '../utils/batchCulling';
 import { createStepIndexer, type StepIndex } from './stepText';
-import { createRoundBodyTest, readElementHeader, readPropertySetsFromText } from './ifcText';
+import { createRoundBodyTest, readElementHeader, readPropertySetsFromText, type TextPropertySets } from './ifcText';
 import {
   createIfcApi,
   extractIfc,
@@ -579,6 +579,7 @@ async function parseIfcThrough(
 
   let stepIndex: StepIndex | null = null;
   let psetLookup: Map<number, IfcPropertySetInfo[]> | null = null;
+  let linked: TextPropertySets | null = null; // types and materials: from the file text only
   let known: IfcMeta;
   try {
     onProgress?.({
@@ -613,17 +614,17 @@ async function parseIfcThrough(
 
     if (stepIndex) {
       try {
-        psetLookup = (
-          await readPropertySetsFromText(stepIndex, lang, async (fraction) => {
-            if (failure) throw failure;
-            onProgress?.({ percent: 28 + Math.round(fraction * 16), stage: t.loading.readingProps, detail: `${Math.round(fraction * 100).toLocaleString(locale)} %` });
-            await yieldToMain();
-          })
-        ).byElement;
+        linked = await readPropertySetsFromText(stepIndex, lang, async (fraction) => {
+          if (failure) throw failure;
+          onProgress?.({ percent: 28 + Math.round(fraction * 16), stage: t.loading.readingProps, detail: `${Math.round(fraction * 100).toLocaleString(locale)} %` });
+          await yieldToMain();
+        });
+        psetLookup = linked.byElement;
       } catch {
         // whatever the text reader tripped over must not stop the file from opening: the engine reads it instead
         stepIndex = null;
         psetLookup = null;
+        linked = null;
       }
     }
 
@@ -756,6 +757,8 @@ async function parseIfcThrough(
       elementMeshes.push(mesh);
     }
 
+    const typeInfo = linked?.typeOf.get(expressID);
+    const materials = linked?.materialsOf.get(expressID);
     const record: IfcElementRecord = {
       id: `${modelId}:${expressID}`,
       modelId,
@@ -769,6 +772,8 @@ async function parseIfcThrough(
       renderInstances: [],
       worldBox: new THREE.Box3(),
       propertySets: psetLookup.get(expressID) ?? [],
+      ...(typeInfo ? { typeInfo } : {}),
+      ...(materials ? { materials } : {}),
     };
     try {
       if (isRoundBody?.(expressID)) record.roundSides = roundSides;
@@ -923,6 +928,8 @@ async function parseIfcThrough(
     types: Array.from(typeSet).sort(),
     storeys: Array.from(storeyCounts.values()).filter((s) => s.count > 0),
     rawBuffer: buffer.byteLength <= 64 * 1024 * 1024 ? buffer : undefined,
+    typeStatus: linked ? (linked.typeOf.size > 0 ? 'read' : 'none') : 'unsupported',
+    materialStatus: linked ? (linked.materialsOf.size > 0 ? 'read' : 'none') : 'unsupported',
     georef,
     north,
     spatial,

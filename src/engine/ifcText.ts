@@ -1,12 +1,14 @@
 // What the IFC loader reads straight from the file text (see stepText.ts): the property sets of every element and
 // the name / GlobalId / object type of an element. The results are the same as reading the lines through web-ifc,
 // at a fraction of the time, and identical properties and property sets are stored once.
-import type { IfcPropertyItem, IfcPropertySetInfo } from '../types/bim';
+import type { IfcPropertyItem, IfcPropertySetInfo, IfcTypeInfo } from '../types/bim';
 import type { Language } from '../i18n/LanguageContext';
 import { argAt, rawLineAt, refAt, refListAt, stringAt, typeAt, valueAt, type StepIndex, type StepValue } from './stepText';
 
 const bytesOf = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));
 const REL_DEFINES = bytesOf('IFCRELDEFINESBYPROPERTIES');
+const REL_TYPE = bytesOf('IFCRELDEFINESBYTYPE');
+const REL_MATERIAL = bytesOf('IFCRELASSOCIATESMATERIAL');
 
 /** Is the keyword at `off` exactly `name` (upper case in the file, as the standard requires)? */
 function isKeyword(b: Uint8Array, off: number, name: Uint8Array): boolean {
@@ -66,6 +68,62 @@ export interface TextPropertySets {
   byElement: Map<number, IfcPropertySetInfo[]>;
   /** Relations read. */
   relations: number;
+  /** The type object of every element that is linked to one. */
+  typeOf: Map<number, IfcTypeInfo>;
+  /** Material names of every element that has some, its own or those of its type. */
+  materialsOf: Map<number, readonly string[]>;
+}
+
+/** Per kind of material line: the argument that leads on to other lines, or -1 for a material itself (its name is argument 0). */
+const MATERIAL_ARG: Record<string, number> = {
+  IFCMATERIAL: -1,
+  IFCMATERIALLIST: 0,
+  IFCMATERIALLAYERSETUSAGE: 0,
+  IFCMATERIALLAYERSET: 0,
+  IFCMATERIALLAYER: 0,
+  IFCMATERIALLAYERWITHOFFSETS: 0,
+  IFCMATERIALPROFILESETUSAGE: 0,
+  IFCMATERIALPROFILESETUSAGETAPERING: 0,
+  IFCMATERIALPROFILESET: 2,
+  IFCMATERIALPROFILE: 2,
+  IFCMATERIALPROFILEWITHOFFSETS: 2,
+  IFCMATERIALCONSTITUENTSET: 2,
+  IFCMATERIALCONSTITUENT: 2,
+};
+
+/** The names of the materials a material line stands for (layers, profiles, constituents), each once, in file order. */
+function createMaterialReader(index: StepIndex): (id: number) => readonly string[] {
+  const b = index.buffer;
+  const memo = new Map<number, readonly string[]>();
+  const collect = (id: number, into: Set<string>, depth: number): void => {
+    const off = index.offsetOf(id);
+    if (off < 0 || depth > 5) return;
+    const arg = MATERIAL_ARG[typeAt(b, off)];
+    if (arg === undefined) return;
+    if (arg < 0) {
+      const name = stringAt(b, argAt(b, off, 0));
+      if (name) into.add(name);
+      return;
+    }
+    const at = argAt(b, off, arg);
+    const one = refAt(b, at);
+    if (one >= 0) {
+      collect(one, into, depth + 1);
+      return;
+    }
+    const list: number[] = [];
+    if (refListAt(b, at, list)) for (const ref of list) collect(ref, into, depth + 1);
+  };
+  return (id) => {
+    let names = memo.get(id);
+    if (!names) {
+      const set = new Set<string>();
+      collect(id, set, 0);
+      names = [...set];
+      memo.set(id, names);
+    }
+    return names;
+  };
 }
 
 /**
@@ -142,6 +200,27 @@ export async function readPropertySetsFromText(
     return result;
   };
 
+  const typeOf = new Map<number, IfcTypeInfo>();
+  const typeIdOf = new Map<number, number>();
+  const types = new Map<number, IfcTypeInfo | null>();
+  const typeInfo = (id: number): IfcTypeInfo | null => {
+    let info = types.get(id);
+    if (info === undefined) {
+      const off = index.offsetOf(id);
+      info = null;
+      if (off >= 0) {
+        // IfcTypeObject: GlobalId, OwnerHistory, Name, Description, ApplicableOccurrence, HasPropertySets
+        const own: number[] = [];
+        refListAt(b, argAt(b, off, 5), own);
+        info = { name: stringAt(b, argAt(b, off, 2)) ?? '', propertySets: own.map(setOf).filter((s) => s !== null) };
+      }
+      types.set(id, info);
+    }
+    return info;
+  };
+  const materialNames = createMaterialReader(index);
+  const materialsOf = new Map<number, readonly string[]>();
+
   const { count, offsets } = index;
   const members: number[] = [];
   for (let k = 0; k < count; k++) {
@@ -150,7 +229,29 @@ export async function readPropertySetsFromText(
       last = performance.now();
     }
     const off = offsets[k];
-    if (b[off + 3] !== 82 /* R */ || !isKeyword(b, off, REL_DEFINES)) continue;
+    if (b[off + 3] !== 82 /* R */) continue;
+    if (isKeyword(b, off, REL_TYPE)) {
+      const typeId = refAt(b, argAt(b, off, 5));
+      const info = typeId < 0 ? null : typeInfo(typeId);
+      members.length = 0;
+      if (!info || !refListAt(b, argAt(b, off, 4), members)) continue;
+      for (const eid of members) {
+        typeOf.set(eid, info);
+        typeIdOf.set(eid, typeId);
+      }
+      continue;
+    }
+    if (isKeyword(b, off, REL_MATERIAL)) {
+      const names = materialNames(refAt(b, argAt(b, off, 5)));
+      members.length = 0;
+      if (names.length === 0 || !refListAt(b, argAt(b, off, 4), members)) continue;
+      for (const eid of members) {
+        const before = materialsOf.get(eid);
+        materialsOf.set(eid, before ? [...new Set([...before, ...names])] : names);
+      }
+      continue;
+    }
+    if (!isKeyword(b, off, REL_DEFINES)) continue;
     relations++;
     const setId = refAt(b, argAt(b, off, 5));
     if (setId < 0) continue;
@@ -164,7 +265,12 @@ export async function readPropertySetsFromText(
       else byElement.set(eid, [set]);
     }
   }
-  return { byElement, relations };
+  // an element without materials of its own has those of its type
+  for (const [eid, typeId] of typeIdOf) {
+    const names = materialsOf.has(eid) ? undefined : materialsOf.get(typeId);
+    if (names) materialsOf.set(eid, names);
+  }
+  return { byElement, relations, typeOf, materialsOf };
 }
 
 export interface TextElementHeader {

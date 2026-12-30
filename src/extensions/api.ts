@@ -55,7 +55,26 @@ export interface ElementInfo {
    */
   guid?: string;
   properties: PropertyInfo[];
+  /** The type object the element is linked to. Left out when it has none; `ModelInfo.typeStatus` tells why. Added in 1.104. */
+  typeInfo?: TypeInfo;
+  /** Names of the assigned materials. Left out when it has none; `ModelInfo.materialStatus` tells why. Added in 1.104. */
+  materials?: string[];
 }
+
+/** The type an element is an occurrence of (IFC: IfcWallType, IfcDoorStyle ... through IfcRelDefinesByType). */
+export interface TypeInfo {
+  /** Name of the type; empty when the file gives it none. */
+  name: string;
+  /** The property sets of the type itself. They are not repeated in the `properties` of its elements. */
+  properties: PropertyInfo[];
+}
+
+/**
+ * What Kubiro knows of the types or materials in a file: 'read' = the file links some to its elements (one element may still
+ * have none), 'none' = the file was searched and has none, 'unsupported' = not searched (a format without such data, or a
+ * file whose text could not be read reliably), so nothing can be said about it.
+ */
+export type LinkedDataStatus = 'read' | 'none' | 'unsupported';
 
 /** One element without its properties (fast to list thousands); `element(id)` gives the properties. */
 export type ElementSummary = Omit<ElementInfo, 'properties'>;
@@ -82,6 +101,11 @@ export interface ElementQuery {
    * The order stays the same while the same files are open. A part shorter than `limit` is the last one.
    */
   offset?: number;
+  /**
+   * Adds these to every element that has them (1.104+; older versions ignore it). Not given: the list stays as small as before.
+   * Elements of the same type share one `typeInfo` object: treat it as read-only.
+   */
+  include?: ('typeInfo' | 'materials')[];
 }
 
 export interface ModelInfo {
@@ -103,6 +127,10 @@ export interface ModelInfo {
    * Added in Kubiro 1.89: check that it is there before use.
    */
   lengthUnit?: number;
+  /** Do the file's elements have type objects (see `ElementInfo.typeInfo`)? Added in Kubiro 1.104: check that it is there. */
+  typeStatus?: LinkedDataStatus;
+  /** Do the file's elements have materials (see `ElementInfo.materials`)? Added in Kubiro 1.104: check that it is there. */
+  materialStatus?: LinkedDataStatus;
 }
 
 export interface CameraInfo {

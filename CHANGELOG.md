@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.104.0] - 2026-12-30
+
+### Added
+- Modules: elements tell their type object and their materials (IFC): `typeInfo` (name and the type's own properties) and `materials` (names, also from layer, profile and constituent sets) with `models.element`, and in `models.elements` / `kubiro.elements` when asked for with `include`. `typeStatus` and `materialStatus` of a model tell a file without such data from one where it was not looked for.
+
 ## [1.103.0] - 2026-12-30
 
 ### Fixed

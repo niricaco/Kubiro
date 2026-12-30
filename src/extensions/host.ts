@@ -2,7 +2,7 @@
 // Generic on purpose: nothing here knows what a module does (see ARCHITECTURE.md, "Modules").
 import { elementPath, type VisibilityTarget } from '../utils/elementVisibility';
 import * as THREE from 'three';
-import type { AuthUser, WorkspaceView, WorkspaceSpec, WorkspaceHandle, CommandInfo, CommandSpec, KubiroScripting, ClashApi, ClashInfo, ElementGeometry, ElementInfo, ElementQuery, ElementSummary, ExtensionHost, ExtensionModule, ModelInfo, PanelSpec, SelectionInfo, Vec3, ViewportApi } from './api';
+import type { TypeInfo, AuthUser, WorkspaceView, WorkspaceSpec, WorkspaceHandle, CommandInfo, CommandSpec, KubiroScripting, ClashApi, ClashInfo, ElementGeometry, ElementInfo, ElementQuery, ElementSummary, ExtensionHost, ExtensionModule, ModelInfo, PanelSpec, SelectionInfo, Vec3, ViewportApi } from './api';
 import { KUBIRO_EXTENSION_API_VERSION } from './api';
 import { kvStore } from '../utils/kvStore';
 import { deliverFile } from '../utils/exportFile';
@@ -80,6 +80,11 @@ export interface HostDeps {
 const box = (b: THREE.Box3 | null | undefined): { min: Vec3; max: Vec3 } | null =>
   b && !b.isEmpty() ? { min: [b.min.x, b.min.y, b.min.z], max: [b.max.x, b.max.y, b.max.z] } : null;
 
+const propertyInfos = (sets: IfcElementRecord['propertySets']) => sets.flatMap((ps) => ps.properties.map((p) => ({ set: ps.name, name: p.name, value: String(p.value) })));
+
+/** The type of an element as modules see it. */
+const typeInfoOf = (type: NonNullable<IfcElementRecord['typeInfo']>): TypeInfo => ({ name: type.name, properties: propertyInfos(type.propertySets) });
+
 export function elementInfo(el: IfcElementRecord): ElementInfo {
   return {
     id: el.id,
@@ -90,12 +95,14 @@ export function elementInfo(el: IfcElementRecord): ElementInfo {
     storey: el.storeyName,
     box: box(el.worldBox) ?? { min: [0, 0, 0], max: [0, 0, 0] },
     ...(el.globalId ? { guid: el.globalId } : {}),
-    properties: el.propertySets.flatMap((ps) => ps.properties.map((p) => ({ set: ps.name, name: p.name, value: String(p.value) }))),
+    properties: propertyInfos(el.propertySets),
+    ...(el.typeInfo ? { typeInfo: typeInfoOf(el.typeInfo) } : {}),
+    ...(el.materials ? { materials: [...el.materials] } : {}),
   };
 }
 
 /** A model as modules see it (the box is added by the host from the viewer). */
-export function modelInfo(m: Pick<LoadedIfcModel, 'id' | 'fileName' | 'visible' | 'elementCount' | 'storeys' | 'originOffset' | 'lengthUnit'>): Omit<ModelInfo, 'box'> {
+export function modelInfo(m: Pick<LoadedIfcModel, 'id' | 'fileName' | 'visible' | 'elementCount' | 'storeys' | 'originOffset' | 'lengthUnit' | 'typeStatus' | 'materialStatus'>): Omit<ModelInfo, 'box'> {
   return {
     id: m.id,
     fileName: m.fileName,
@@ -103,6 +110,8 @@ export function modelInfo(m: Pick<LoadedIfcModel, 'id' | 'fileName' | 'visible' 
     elementCount: m.elementCount,
     storeys: m.storeys.map((s) => ({ name: s.name, elevation: s.elevation })),
     ...(m.lengthUnit ? { lengthUnit: m.lengthUnit } : {}),
+    typeStatus: m.typeStatus ?? 'unsupported',
+    materialStatus: m.materialStatus ?? 'unsupported',
     ...(m.originOffset ? { originOffset: [m.originOffset[0], m.originOffset[1], m.originOffset[2]] as Vec3 } : {}),
   };
 }
@@ -173,6 +182,9 @@ export function listElements(models: LoadedIfcModel[], q: ElementQuery = {}): El
   let skip = q.offset && q.offset > 0 ? Math.floor(q.offset) : 0;
   const qb = q.box;
   const out: ElementSummary[] = [];
+  const withType = !!q.include?.includes('typeInfo');
+  const withMaterials = !!q.include?.includes('materials');
+  const typeInfos = new Map<IfcElementRecord['typeInfo'], TypeInfo>();
   for (const m of models) {
     if (q.modelId && m.id !== q.modelId) continue;
     if (q.visibleOnly !== false && !m.visible) continue;
@@ -185,6 +197,13 @@ export function listElements(models: LoadedIfcModel[], q: ElementQuery = {}): El
         continue;
       }
       out.push({ id: el.id, modelId: el.modelId, type: el.ifcType, name: el.name, path: elementPath(el), storey: el.storeyName, box: b ?? { min: [0, 0, 0], max: [0, 0, 0] }, ...(el.globalId ? { guid: el.globalId } : {}) });
+      const added = out[out.length - 1];
+      if (withType && el.typeInfo) {
+        let info = typeInfos.get(el.typeInfo);
+        if (!info) typeInfos.set(el.typeInfo, (info = typeInfoOf(el.typeInfo)));
+        added.typeInfo = info;
+      }
+      if (withMaterials && el.materials) added.materials = [...el.materials];
       if (out.length >= limit) return out;
     }
   }
@@ -244,7 +263,7 @@ export class ExtensionManager {
     add({ name: 'kubiro.models', description: 'List the open models (id, file name, visibility, element count, box, levels, originOffset: viewer = file + originOffset).', run: () => core.models.list() });
     add({
       name: 'kubiro.elements',
-      description: 'Elements of the open models without properties: id, modelId, type (IFC class, layer...), name, path (its place in the tree of the file), storey, box. Filter by modelId, types, box {min,max}. All matches, unless limit is given; offset leaves out that many first (to read a big model in parts).',
+      description: 'Elements of the open models without properties: id, modelId, type (IFC class, layer...), name, path (its place in the tree of the file), storey, box. Filter by modelId, types, box {min,max}. All matches, unless limit is given; offset leaves out that many first (to read a big model in parts); include: ["typeInfo", "materials"] adds the type object and the material names where the file has them (typeStatus and materialStatus of kubiro.models tell whether it has any).',
       params: {
         type: 'object',
         properties: {
@@ -254,6 +273,7 @@ export class ExtensionManager {
           visibleOnly: { type: 'boolean' },
           limit: { type: 'number' },
           offset: { type: 'number' },
+          include: { type: 'array', items: { type: 'string', enum: ['typeInfo', 'materials'] } },
         },
       },
       run: (a) => core.models.elements!(a as ElementQuery),
