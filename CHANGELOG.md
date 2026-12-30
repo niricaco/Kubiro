@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.106.0] - 2026-12-30
+
+### Added
+- Properties panel: a click on the type or on a material of an element finds every element that has it.
+
+### Fixed
+- Search: a value with spaces can be given in quotes after a property name (`fire="REI 60"`); until now this found nothing.
+
 ## [1.105.0] - 2026-12-30
 
 ### Added

@@ -3668,6 +3668,10 @@ export default function App() {
               element={selectedElement}
               modelName={models.find((m) => m.id === selectedElement.modelId)?.fileName}
               onNavigate={navigateToSidebar}
+              onSearch={(query) => {
+                setSearchQuery(query);
+                openInspectorTab('search');
+              }}
               unitSystem={unitSystem}
               onFocus={() => {
                 if (!selectedElement.worldBox.isEmpty()) {

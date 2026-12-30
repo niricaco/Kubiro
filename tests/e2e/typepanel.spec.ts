@@ -38,6 +38,15 @@ test("the panel shows the type and the materials of an element that has them, an
   await expect(panel.getByTestId("prop-type-set")).toContainText("Pset_WallCommon (type)");
   await expect(panel.getByTestId("prop-type-set")).toContainText("EI 60");
 
+  // a click on the type or on a material looks for every element that has it
+  await panel.getByRole("button", { name: "Mineral wool" }).click();
+  await expect(page.getByTestId("search-input")).toHaveValue('material="Mineral wool"');
+  await expect(page.getByTestId("search-result")).toHaveText([/Wall A/]);
+  await page.getByRole("complementary").getByRole("button", { name: /^Files/ }).first().click();
+  await panel.getByRole("button", { name: "Basic Wall: 300" }).click();
+  await expect(page.getByTestId("search-input")).toHaveValue('type="Basic Wall: 300"');
+  await expect(page.getByTestId("search-result")).toHaveText([/Wall A/]);
+
   // an element without them has no empty rows
   await find('"Wall B"', "Wall B");
   await expect(panel).toContainText("Wall B");

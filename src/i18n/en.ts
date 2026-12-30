@@ -116,7 +116,7 @@ export const en = {
   search: {
     tab: 'Search',
     placeholder: 'Search: wall, fire=REI60, "load bearing"…',
-    help: 'Matches name, category, level, GlobalId, type, material and every property. Several words must all match. name=, type=, material=, level=, guid= or any property name before "=" narrows the search.',
+    help: 'Matches name, category, level, GlobalId, type, material and every property. Several words must all match. name=, type=, material=, level=, guid= or any property name before "=" narrows the search; a value with spaces goes in quotes: fire="REI 60".',
     isolate: 'Show only the results (isolate)',
     count: '{n} matching elements (highlighted in yellow)',
     showing: 'first {n} listed',
@@ -305,6 +305,7 @@ export const en = {
     typeName: 'Type:',
     materials: 'Materials:',
     ofType: 'type',
+    findSame: 'Find every element that has it',
     modelsTab: 'Files',
     layersTab: 'Layers',
     clashTab: 'Clash',

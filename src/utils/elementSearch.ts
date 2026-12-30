@@ -8,6 +8,7 @@ import { yieldNow } from './yieldNow';
  *   wall          plain text: matches name, category, level, GlobalId, type, material, or any property name / value (also those of the type)
  *   fire=REI60    "property name contains fire" AND "its value contains REI60"  (":" works too)
  *   "load bearing"   quoted text keeps spaces
+ *   fire="REI 60"   the same for a value with spaces
  *   =REI60        any property whose value contains REI60
  *   fire=         elements that have a property named like fire
  */
@@ -25,20 +26,34 @@ export function foldText(s: string): string {
 
 export function parseSearchQuery(query: string): SearchTerm[] {
   const terms: SearchTerm[] = [];
-  const re = /"([^"]*)"|(\S+)/g;
+  const re = /([^\s"=:]*)[=:]"([^"]*)"|"([^"]*)"|(\S+)/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(query)) !== null) {
-    const raw = (m[1] ?? m[2] ?? '').trim();
+    if (m[2] !== undefined) {
+      terms.push({ key: foldText(m[1]), value: foldText(m[2].trim()) });
+      continue;
+    }
+    const raw = (m[3] ?? m[4] ?? '').trim();
     if (!raw) continue;
     // quoted text is plain text, never split on = or :
-    const sep = m[1] !== undefined ? -1 : raw.search(/[=:]/);
+    const sep = m[3] !== undefined ? -1 : raw.search(/[=:]/);
     if (sep >= 0) {
-      terms.push({ key: foldText(raw.slice(0, sep)), value: foldText(raw.slice(sep + 1)) });
+      // the closing quote may not be typed yet
+      terms.push({ key: foldText(raw.slice(0, sep)), value: foldText(raw.slice(sep + 1).replace(/^"/, '')) });
     } else {
       terms.push({ key: null, value: foldText(raw) });
     }
   }
   return terms;
+}
+
+/** The query that finds the elements with this type or material. A quote cannot stand in a quoted text, so the name is asked for in the parts around it. */
+export function queryFor(key: 'type' | 'material', name: string): string {
+  return name
+    .split('"')
+    .filter((part) => part.trim())
+    .map((part) => `${key}="${part.trim()}"`)
+    .join(' ');
 }
 
 /** Does a property set satisfy the term? Sets shared by many elements (type properties) are tested once per search. */

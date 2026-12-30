@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseSearchQuery, searchElements, searchElementsAsync } from '../../src/utils/elementSearch';
+import { parseSearchQuery, queryFor, searchElements, searchElementsAsync } from '../../src/utils/elementSearch';
 import type { IfcElementRecord, LoadedIfcModel } from '../../src/types/bim';
 
 function el(id: number, name: string, type: string, props: [string, string][]): IfcElementRecord {
@@ -47,6 +47,21 @@ describe('element search', () => {
       { key: 'fire', value: 'rei60' },
       { key: null, value: 'load bearing' },
     ]);
+  });
+  it('takes a quoted value after = or :, also before the closing quote is typed', () => {
+    const term = [{ key: 'fire', value: 'rei 60' }];
+    expect(parseSearchQuery('fire="REI 60"')).toEqual(term);
+    expect(parseSearchQuery('fire:"REI 60"')).toEqual(term);
+    expect(parseSearchQuery('fire="REI')).toEqual([{ key: 'fire', value: 'rei' }]);
+    expect(parseSearchQuery('="REI 60" wall')).toEqual([{ key: '', value: 'rei 60' }, { key: null, value: 'wall' }]);
+    expect(parseSearchQuery('"a=b c"')).toEqual([{ key: null, value: 'a=b c' }]);
+  });
+  it('makes the query for a type or a material, whatever its name holds', () => {
+    for (const name of ['Basic Wall: 300', 'type=x', 'Pipe 12" steel', '"', 'Fal']) {
+      const typed = { id: 'm', elements: new Map([[1, Object.assign(el(1, 'A', 'IfcWall', []), { typeInfo: { name, propertySets: [] } })], [2, el(2, 'B', 'IfcSlab', [])]]) } as unknown as LoadedIfcModel;
+      expect(searchElements([typed], queryFor('type', name)).total).toBe(name === '"' ? 0 : 1);
+    }
+    expect(queryFor('material', 'Pipe 12" steel')).toBe('material="Pipe 12" material="steel"');
   });
   it('matches by name, category and property value, all terms must match', () => {
     expect(searchElements([model], 'wall').total).toBe(2);

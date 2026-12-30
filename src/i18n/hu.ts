@@ -116,7 +116,7 @@ export const hu = {
   search: {
     tab: 'Keresés',
     placeholder: 'Keresés: fal, tuz=REI60, "teherhordó"…',
-    help: 'Név, kategória, szint, GlobalId, típus, anyag és minden tulajdonság alapján keres. Több szónak mind egyeznie kell. A „=” előtt name=, type=, material=, level=, guid= vagy bármely tulajdonságnév szűkít.',
+    help: 'Név, kategória, szint, GlobalId, típus, anyag és minden tulajdonság alapján keres. Több szónak mind egyeznie kell. A „=” előtt name=, type=, material=, level=, guid= vagy bármely tulajdonságnév szűkít; a szóközös érték idézőjelbe kerül: tűz="REI 60".',
     isolate: 'Csak a találatok látszanak (izolálás)',
     count: '{n} találat (sárgával kiemelve)',
     showing: 'az első {n} látszik a listában',
@@ -304,6 +304,7 @@ export const hu = {
     typeName: 'Típus:',
     materials: 'Anyagok:',
     ofType: 'típus',
+    findSame: 'Minden ilyen elem megkeresése',
     closePanel: 'Panel bezárása',
     modelsTab: 'Fájlok',
     layersTab: 'Rétegek',

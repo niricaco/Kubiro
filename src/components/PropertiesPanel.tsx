@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Crosshair, X } from 'lucide-react';
 import { IfcElementRecord, UnitSystem } from '../types/bim';
 import { getIfcCategoryLabel } from '../utils/ifcCategories';
+import { queryFor } from '../utils/elementSearch';
 import { formatDistance } from '../utils/units';
 import { useTranslation } from '../i18n/useTranslation';
 
@@ -13,10 +14,12 @@ interface PropertiesPanelProps {
   modelName?: string;
   /** Open and flash the matching entry of the left sidebar. key: `type:<ifcType>`, `model:<id>`, `storey:<name>`. */
   onNavigate?: (key: string, tab: 'models' | 'layers') => void;
+  /** Open the search with this query. */
+  onSearch?: (query: string) => void;
 }
 
 /** Floating, collapsible properties panel for the selected element (docked on the right of the viewport). */
-export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ element, unitSystem, onFocus, onClose, modelName, onNavigate }) => {
+export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ element, unitSystem, onFocus, onClose, modelName, onNavigate, onSearch }) => {
   const go = (kind: 'type' | 'model' | 'storey') => {
     if (!onNavigate) return;
     if (kind === 'model') onNavigate(`model:${element.modelId}`, 'models');
@@ -27,6 +30,12 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ element, unitS
   const { lang, t } = useTranslation();
   const [collapsed, setCollapsed] = useState(false);
 
+  const searchLink = (key: 'type' | 'material', name: string) =>
+    onSearch ? (
+      <button type="button" onClick={() => onSearch(queryFor(key, name))} title={t.inspector.findSame} className={`${linkCls} break-words min-w-0`}>{name}</button>
+    ) : (
+      <span className="text-slate-200 text-right break-words min-w-0">{name}</span>
+    );
   const typeSets = element.typeInfo?.propertySets ?? [];
 
   const dims = useMemo(() => {
@@ -84,14 +93,14 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ element, unitS
             {element.typeInfo?.name && (
               <div className="flex justify-between gap-2" data-testid="prop-type">
                 <span className="text-slate-400 shrink-0">{t.inspector.typeName}</span>
-                <span className="text-slate-200 text-right break-words min-w-0">{element.typeInfo.name}</span>
+                {searchLink('type', element.typeInfo.name)}
               </div>
             )}
             {!!element.materials?.length && (
               <div className="flex justify-between gap-2" data-testid="prop-materials">
                 <span className="text-slate-400 shrink-0">{t.inspector.materials}</span>
-                <span className="text-slate-200 text-right break-words min-w-0">
-                  {element.materials.map((m, i) => <span key={i} className="block">{m}</span>)}
+                <span className="text-right min-w-0">
+                  {element.materials.map((m, i) => <span key={i} className="block">{searchLink('material', m)}</span>)}
                 </span>
               </div>
             )}
