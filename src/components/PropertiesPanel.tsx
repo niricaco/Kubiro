@@ -95,8 +95,8 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ element, unitS
               <div className="flex justify-between gap-2">
                 <span className="text-slate-400">{t.inspector.dimensions}</span>
                 <span className="font-mono tabular-nums text-slate-200 text-right">
-                  {formatDistance(dims.x, unitSystem)} × {formatDistance(dims.z, unitSystem)} ×{' '}
-                  {formatDistance(dims.y, unitSystem)}
+                  {formatDistance(dims.x, unitSystem, Math.max(dims.x, dims.y, dims.z))} × {formatDistance(dims.z, unitSystem, Math.max(dims.x, dims.y, dims.z))} ×{' '}
+                  {formatDistance(dims.y, unitSystem, Math.max(dims.x, dims.y, dims.z))}
                 </span>
               </div>
             )}

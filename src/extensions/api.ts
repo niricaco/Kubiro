@@ -70,8 +70,16 @@ export interface ElementQuery {
   box?: { min: Vec3; max: Vec3 };
   /** Only visible models (default true). */
   visibleOnly?: boolean;
-  /** At most this many (default 20000). */
+  /**
+   * At most this many. Without it every match is returned (Kubiro 1.103+). Older versions stopped at 20000 without saying
+   * so: pass `limit: Infinity` there, which works in every version.
+   */
   limit?: number;
+  /**
+   * Leaves out this many matches first, to read a big model in parts together with `limit` (1.103+; older versions ignore it).
+   * The order stays the same while the same files are open. A part shorter than `limit` is the last one.
+   */
+  offset?: number;
 }
 
 export interface ModelInfo {

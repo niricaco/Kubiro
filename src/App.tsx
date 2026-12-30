@@ -2717,7 +2717,7 @@ export default function App() {
   const measureOthersRef = useRef<Map<string, string[]>>(new Map());
   const measureLabel = useCallback(
     (m: Omit<MeasurementRecord, 'label'>) =>
-      m.kind === 'angle' ? formatAngle(m.angleDeg ?? 0) : m.kind === 'area' ? formatArea(m.area ?? 0, unitSystem) : formatDistance(m.distance, unitSystem),
+      m.kind === 'angle' ? formatAngle(m.angleDeg ?? 0) : m.kind === 'area' ? formatArea(m.area ?? 0, unitSystem) : formatDistance(m.distance, unitSystem, m.distance),
     [unitSystem],
   );
   const placementOf = (m: LoadedIfcModel) => ({ origin: m.originOffset, ratio: m.drawingScale?.ratio ?? 1 });
@@ -2805,7 +2805,7 @@ export default function App() {
               ? formatAngle(m.angleDeg ?? 0)
               : m.kind === 'area'
                 ? formatArea(m.area ?? 0, unitSystem)
-                : formatDistance(m.distance, unitSystem),
+                : formatDistance(m.distance, unitSystem, m.distance),
         },
       ]);
       // one measurement per activation: back to selection (M starts the next one)

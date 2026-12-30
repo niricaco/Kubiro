@@ -29,6 +29,22 @@ describe('listElements', () => {
     expect(listElements([hall, hidden], { modelId: 'm2', visibleOnly: false }).map((e) => e.id)).toEqual(['m2:1']);
     expect(listElements([hall], { limit: 1 })).toHaveLength(1);
   });
+  it('returns every element of a big model, whole or in parts', () => {
+    const big = model('big', true, Array.from({ length: 45_000 }, (_, i) => el('big', i, i % 3 ? 'IfcPipeSegment' : 'IfcPipeFitting', [i, 0, 0], [i + 1, 1, 1])));
+    const all = listElements([big, hall]).map((e) => e.id);
+    expect(all).toHaveLength(45_003);
+    for (const types of [undefined, ['ifcpipefitting']]) {
+      const want = listElements([big, hall], { types }).map((e) => e.id);
+      const got: string[] = [];
+      for (;;) {
+        const part = listElements([big, hall], { types, limit: 10_000, offset: got.length });
+        got.push(...part.map((e) => e.id));
+        if (part.length < 10_000) break;
+      }
+      expect(got).toEqual(want);
+    }
+    expect(listElements([hall], { offset: 3 })).toEqual([]);
+  });
 });
 
 describe('the id of an element inside its file', () => {

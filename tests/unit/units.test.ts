@@ -22,4 +22,10 @@ describe('a length that rounds to nothing in feet and inches', () => {
     expect(formatDistance(-0.3048, 'ft')).toBe(`-1' 0"`);
     expect(formatDistance(0, 'ft')).toBe('0"');
   });
+  it('writes what belongs to a length under 1 cm in hundredths of a millimetre', () => {
+    expect(formatDistance(0.00042, 'm', 0.00042)).toBe('0.42 mm');
+    expect(formatDistance(0.0005, 'cm', 0.009)).toBe('0.50 mm');
+    expect(formatDistance(0.0005, 'm', 0.02)).toBe('0.001 m');
+    expect(formatDistance(0.0254, 'in', 0.001)).toBe('1.00 in');
+  });
 });

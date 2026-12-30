@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.103.0] - 2026-12-30
+
+### Fixed
+- Parts of a few millimetres are viewed like big ones: they fill the view when they open, can be zoomed in on without being cut open, and lengths under 1 cm are written in hundredths of a millimetre (before, a 5 mm part opened as a small dot and everything on it measured 0.000 m).
+- Modules (`viewport.pick`, `kubiro.pick`): a point snapped to an edge lies exactly under the pointer. On edges running towards the viewer it was off, by several percent of the edge's length.
+- Modules (`models.elements`, `kubiro.elements`): every element that matches is returned. Before, the list stopped at 20 000 elements without saying so; `offset` (new) with `limit` reads a very big model in parts.
+
 ## [1.102.0] - 2026-12-30
 
 ### Added

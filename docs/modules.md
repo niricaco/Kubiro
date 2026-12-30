@@ -75,6 +75,10 @@ iframe.contentWindow.addEventListener('kubiro:select', (e) => {
 `kubiro.setVisible` answers `{ ok, matched }`; its conditions (`modelId`, `type` or `layer`, `names`, `path`) can be combined, see
 [embedding.md](embedding.md). Elements carry their `path` in `kubiro.elements` and in `host.models.elements()`.
 
+Both return every element that matches (1.103+). For a very big model, read it in parts with `{ limit, offset }`: a part with
+fewer than `limit` elements is the last one. Versions before 1.103 stopped at 20 000 elements unless a higher `limit` was given
+and do not know `offset`; `{ limit: Infinity }` returns everything in every version.
+
 `?open=<address>` in the address of Kubiro does the same at start. Build the app under a sub-path with
 `VITE_BASE_PATH=/some/path/ npm run build`.
 

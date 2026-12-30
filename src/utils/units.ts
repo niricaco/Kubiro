@@ -4,7 +4,12 @@ export const METRIC_UNITS: UnitSystem[] = ['m', 'cm', 'mm'];
 export const IMPERIAL_UNITS: UnitSystem[] = ['ft', 'in'];
 export const isImperial = (u: UnitSystem) => u === 'ft' || u === 'in';
 
-export function formatDistance(meters: number, unit: UnitSystem): string {
+/**
+ * `size` is the length the value belongs to (the whole measurement for its ΔX, the longest side of an element): when that is
+ * under 1 cm, metric values are written in hundredths of a millimetre, or they would all read 0.000 m.
+ */
+export function formatDistance(meters: number, unit: UnitSystem, size = Infinity): string {
+  if (Math.abs(size) < 0.01 && !isImperial(unit)) return `${(meters * 1000).toFixed(2)} mm`;
   if (unit === 'mm') return `${Math.round(meters * 1000)} mm`;
   if (unit === 'cm') return `${(meters * 100).toFixed(1)} cm`;
   if (unit === 'in') return `${(meters / 0.0254).toFixed(2)} in`;

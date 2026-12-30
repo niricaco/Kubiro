@@ -1699,7 +1699,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                             ? formatAngle(m.angleDeg ?? 0)
                             : m.kind === 'area'
                               ? formatArea(m.area ?? 0, unitSystem)
-                              : formatDistance(m.distance, unitSystem)}
+                              : formatDistance(m.distance, unitSystem, m.distance)}
                         </div>
                         <div className="text-[11px] text-slate-400 font-mono tabular-nums mt-0.5">
                           {m.kind === 'angle' ? (
@@ -1710,8 +1710,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                             </>
                           ) : (
                             <>
-                              ΔX {formatDistance(m.dx, unitSystem)} · ΔY {formatDistance(m.dy, unitSystem)} · ΔZ{' '}
-                              {formatDistance(m.dz, unitSystem)}
+                              ΔX {formatDistance(m.dx, unitSystem, m.distance)} · ΔY {formatDistance(m.dy, unitSystem, m.distance)} · ΔZ{' '}
+                              {formatDistance(m.dz, unitSystem, m.distance)}
                             </>
                           )}
                         </div>

@@ -171,7 +171,7 @@ function cadPlanesFor(model: LoadedIfcModel, section: THREE.Plane[], activeSheet
   const g = sid ? model.strayGroups?.find((x) => x.id === sid) : undefined;
   if (!g) return section;
   const d = g.box.min.distanceTo(g.box.max);
-  const pad = Math.max(d * 0.02, 0.05);
+  const pad = Math.max(d * 0.02, Math.min(0.05, d * 0.1)); // 5 cm around a building, a tenth of a small part
   const { min, max } = g.box;
   return [
     ...section,
@@ -260,8 +260,8 @@ export interface ClashShotView {
   cut?: number;
 }
 
-/** Smallest radius (m) a view is framed for: a part of 3 cm fills the screen. Smaller things are not framed tighter. */
-const MIN_FIT_RADIUS = 0.03;
+/** Smallest radius (m) a view is framed for: a part of 1 mm fills the screen. Smaller things are not framed tighter. */
+const MIN_FIT_RADIUS = 0.0005;
 /** Closest distance (m) the zoom-extents command moves the camera to. */
 const MIN_FIT_DISTANCE = 0.05;
 
@@ -780,7 +780,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         const p = _boxCenter.clone();
         p.setComponent(axis, sign ? b.max[axis] : b.min[axis]);
         h.position.copy(p);
-        h.scale.setScalar(Math.max(0.01, camera.position.distanceTo(p) * 0.014));
+        h.scale.setScalar(Math.max(1e-6, camera.position.distanceTo(p) * 0.014));
       }
     }
 
@@ -1010,19 +1010,20 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       const extent = Math.max(size.length(), 20);
       // a flat drawing has one depth only, so it can use a much nearer near plane and be inspected up close
       const flat = size.y < Math.max(size.x, size.z) * 0.01;
-      const nextNear = flat ? Math.max(0.003, Math.min(0.45, extent / 60000)) : Math.max(0.01, Math.min(0.45, extent / 3000));
+      // below 3 m the near plane and the closest distance shrink with the content, so a part of a few millimetres can be
+      // looked at as closely as a machine
+      const small = Math.max(size.length(), MIN_FIT_RADIUS);
+      const nextNear = Math.min(small / 300, flat ? Math.max(0.003, Math.min(0.45, extent / 60000)) : Math.max(0.01, Math.min(0.45, extent / 3000)));
       const nextFar = Math.max(5000, extent * 25);
       if (
-        Math.abs(camera.near - nextNear) > Math.max(0.002, camera.near * 0.2) ||
+        Math.abs(camera.near - nextNear) > Math.max(Math.min(0.002, nextNear * 0.2), camera.near * 0.2) ||
         Math.abs(camera.far - nextFar) > 500
       ) {
         camera.near = nextNear;
         camera.far = nextFar;
         camera.updateProjectionMatrix();
       }
-      controls.minDistance = flat
-        ? Math.max(0.01, nextNear * 2.5)
-        : Math.min(0.3, Math.max(0.03, extent * 0.0005));
+      controls.minDistance = Math.min(small / 100, flat ? Math.max(0.01, nextNear * 2.5) : Math.min(0.3, Math.max(0.03, extent * 0.0005)));
       controls.maxDistance = stateRef.current.orthoMode ? 1e7 : Math.max(1500, extent * 10);
 
       gridY = box.min.y - 0.03;
@@ -1138,9 +1139,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         }
         if (flashRef.current?.id === m.id) hovered = true;
         if (!shouldShowLabel({ hovered, showLabels: s.showMeasureLabels, lineLengthPx: lenPx })) continue;
-        const text = formatDistance(m.distance, s.unitSystem);
+        const text = formatDistance(m.distance, s.unitSystem, m.distance);
         const subtext = hovered
-          ? `ΔX ${formatDistance(m.dx, s.unitSystem)} · ΔY ${formatDistance(m.dy, s.unitSystem)} · ΔZ ${formatDistance(m.dz, s.unitSystem)}`
+          ? `ΔX ${formatDistance(m.dx, s.unitSystem, m.distance)} · ΔY ${formatDistance(m.dy, s.unitSystem, m.distance)} · ΔZ ${formatDistance(m.dz, s.unitSystem, m.distance)}`
           : undefined;
         const mid3 = new THREE.Vector3((m.p1[0] + m.p2[0]) / 2, (m.p1[1] + m.p2[1]) / 2, (m.p1[2] + m.p2[2]) / 2);
         cands.push({
@@ -1162,13 +1163,13 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         const pos = projectPoint(mid);
         const d = ref.pendingPoint.distanceTo(ref.hoverPoint);
         // no "0.000 m" while the cursor still sits on the first point
-        if (pos && d >= 0.001) {
+        if (pos && d >= Math.min(0.001, sceneRadius * 0.001)) {
           worldMap.set('preview', mid);
           next.push({
             id: 'preview',
             x: pos.x,
             y: pos.y,
-            text: formatDistance(d, s.unitSystem),
+            text: formatDistance(d, s.unitSystem, d),
             isPreview: true,
           });
         }
@@ -1410,7 +1411,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           }
         }
 
-        const eps = Math.max(0.03, transition.targetPos.distanceTo(transition.targetLook) * 0.002);
+        const eps = Math.max(Math.min(0.03, sceneRadius * 0.02), transition.targetPos.distanceTo(transition.targetLook) * 0.002);
         if (
           camera.position.distanceTo(transition.targetPos) < eps &&
           controls.target.distanceTo(transition.targetLook) < eps
@@ -1497,7 +1498,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         const ndc = center.clone().project(camera);
         const centred = depth > 0 && Math.hypot(ndc.x, ndc.y) < 0.12;
         if (centred) {
-          const radius = Math.max(size.length() * 0.5, 1.5);
+          const radius = Math.max(size.length() * 0.5, Math.min(1.5, Math.max(MIN_FIT_RADIUS, sceneRadius)));
           const fovRad = THREE.MathUtils.degToRad(camera.fov);
           const fitV = radius / Math.sin(fovRad / 2);
           const fitH = fitV / Math.max(camera.aspect, 0.5);
@@ -1506,7 +1507,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           transition.targetPos.copy(center).addScaledVector(viewDir, -dist);
         } else {
           const shift = rel.clone().addScaledVector(viewDir, -depth); // sideways part only
-          const minDepth = Math.max(camera.position.distanceTo(controls.target) * 0.5, size.length() * 1.5, 1.5);
+          const minDepth = Math.max(camera.position.distanceTo(controls.target) * 0.5, size.length() * 1.5, Math.min(1.5, sceneRadius));
           const back = depth < minDepth ? minDepth - depth : 0; // behind / too close: push the camera back
           shift.addScaledVector(viewDir, -back);
           transition.targetPos.copy(camera.position).add(shift);
@@ -1523,7 +1524,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           if (dir.lengthSq() < 1e-12) dir.set(3.4, 2.3, 3.4);
           transition.targetPos.copy(center).add(dir);
         } else {
-          transition.targetPos.copy(center).add(new THREE.Vector3(3.4, 2.3, 3.4));
+          // a small model is shown from nearer, or it would be a dot
+          const scale = Math.min(1, Math.max(MIN_FIT_RADIUS, sceneRadius) / 0.5);
+          transition.targetPos.copy(center).add(new THREE.Vector3(3.4, 2.3, 3.4).multiplyScalar(scale));
         }
         transition.keepOrientation = false;
         transition.active = true;
@@ -1632,7 +1635,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             // Look straight down at the current target at the current distance, so pressing
             // "Top" never throws the view somewhere else (use zoom-extents to refit).
             const cur = camera.position.distanceTo(controls.target);
-            const keep = !cmd.refit && Number.isFinite(cur) && cur > 0.5 && cur < dist * 4;
+            const keep = !cmd.refit && Number.isFinite(cur) && cur > Math.min(0.5, dist * 0.1) && cur < dist * 4;
             // keep the current heading, snapped to the nearest 90 degrees (a rotated drawing is only straightened)
             const fw = camera.getWorldDirection(new THREE.Vector3());
             let hx = fw.x;
@@ -1676,7 +1679,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             d.normalize();
             if (Math.abs(d.x) < 1e-6 && Math.abs(d.z) < 1e-6) d.z = 0.0005 * Math.sign(d.y || 1); // keep "north up" in top/bottom
             const cur = camera.position.distanceTo(controls.target);
-            const keep = Number.isFinite(cur) && cur > 0.5 && cur < dist * 4;
+            const keep = Number.isFinite(cur) && cur > Math.min(0.5, dist * 0.1) && cur < dist * 4;
             const len = keep ? cur : dist;
             transition.targetLook.copy(keep ? controls.target : center);
             transition.targetPos.copy(transition.targetLook).addScaledVector(d.normalize(), len);
@@ -1824,7 +1827,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           const outW = Math.max(1, Math.min(4096, Math.round(shot.width ?? Math.min(w, 1280))));
           const outH = Math.max(1, Math.min(4096, Math.round(shot.height ?? (outW * h) / w)));
           const outAspect = outW / outH;
-          const r = Math.max(shot.radius, 1e-3);
+          const r = Math.max(shot.radius, MIN_FIT_RADIUS);
           const dist = (r / Math.sin(THREE.MathUtils.degToRad(PERSP_FOV) / 2)) * 1.15 * Math.max(1, 1 / Math.max(outAspect, 0.5));
           const center = new THREE.Vector3(...shot.center);
           const dir = new THREE.Vector3(0.68, 0.52, 0.68).normalize();
@@ -1832,7 +1835,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           camera.lookAt(center);
           // everything closer than `cut` in front of the centre is cut away by the near plane (a clipping plane would
           // make every material compile its shaders again, twice per picture)
-          camera.near = shot.cut !== undefined ? Math.max(1e-3, dist - shot.cut) : Math.max(1e-3, Math.min(saved.near, dist * 0.02));
+          camera.near = shot.cut !== undefined ? Math.max(1e-6, dist - shot.cut) : Math.max(1e-6, Math.min(saved.near, dist * 0.02));
           camera.far = Math.max(saved.far, dist + sceneRadius * 3);
           camera.aspect = outAspect;
           camera.updateProjectionMatrix();
@@ -2191,7 +2194,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       let res = meshRes;
       for (const cand of [cadRes, ptRes]) {
         if (!cand) continue;
-        if (!res || cand.hit.distance < res.hit.distance - 0.001) res = cand;
+        if (!res || cand.hit.distance < res.hit.distance - Math.min(0.001, sceneRadius * 0.001)) res = cand;
       }
       return res;
     };
@@ -2318,7 +2321,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       }
       if (cand && hint) {
         const pc = toPx(cand);
-        if (pc.ok && Math.hypot(pc.x - clientX, pc.y - clientY) < 14 && cand.distanceTo(pending) > 1e-4) {
+        if (pc.ok && Math.hypot(pc.x - clientX, pc.y - clientY) < 14 && cand.distanceTo(pending) > Math.min(1e-4, sceneRadius * 0.001)) {
           return { ...res, point: cand, snapped: true, hint };
         }
       }
@@ -2780,7 +2783,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             }
           }
           const last = ref.multiPts[ref.multiPts.length - 1];
-          if (last && last.distanceTo(pt) < 1e-4) {
+          if (last && last.distanceTo(pt) < Math.min(1e-4, sceneRadius * 0.001)) {
             // a double-click adds the same point twice: treat the repeat as "finish" for areas
             if (mk === 'area' && ref.multiPts.length >= 3) finishMulti();
             return;
@@ -2815,7 +2818,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           const distance = p1.distanceTo(p2);
           notePick(res);
           const modelIds = takePicked();
-          if (distance > 0.001) {
+          if (distance > Math.min(0.001, sceneRadius * 0.001)) {
             s.onAddMeasurement({
               modelIds,
               p1: [p1.x, p1.y, p1.z],
@@ -2956,8 +2959,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       const hit = pickCadLine(me.clientX, me.clientY, false) ?? raycastMeshWithSnap(me.clientX, me.clientY, false) ?? pickPoint(me.clientX, me.clientY);
       if (hit) {
         const depth = hit.point.clone().sub(camera.position).dot(fwd);
-        if (depth > 1e-4 && Number.isFinite(depth)) lastHitDepth = depth;
-        if (depth > 1e-4 && Number.isFinite(depth)) {
+        const inFront = Math.min(1e-4, camera.near);
+        if (depth > inFront && Number.isFinite(depth)) lastHitDepth = depth;
+        if (depth > inFront && Number.isFinite(depth)) {
           const zoomingIn = me.deltaY < 0;
           // Zooming in: never put the target nearer than 2 x minDistance, or the controls clamp the camera back out
           // (zoom "jumps back" next to a surface). Zooming out: only ever push the target farther (no crawling).
@@ -3076,11 +3080,12 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       controls.zoomSpeed = ZOOM_SPEED;
       if (e.deltaY >= 0 || stateRef.current.navMode === 'walk') return;
       const before = beforeWheel.clone();
-      if (camera.position.distanceToSquared(before) > 1e-10) return; // the controls moved it: nothing is stuck
+      const stuck = Math.min(1e-10, (controls.minDistance * 0.01) ** 2);
+      if (camera.position.distanceToSquared(before) > stuck) return; // the controls moved it: nothing is stuck
       const cx = e.clientX;
       const cy = e.clientY;
       window.setTimeout(() => {
-        if (camera.position.distanceToSquared(before) > 1e-10) return;
+        if (camera.position.distanceToSquared(before) > stuck) return;
         const rect = renderer.domElement.getBoundingClientRect();
         const ndc = new THREE.Vector2(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
         const rc = new THREE.Raycaster();
@@ -3400,7 +3405,12 @@ export const BimViewport: React.FC<BimViewportProps> = ({
                 point = mid;
                 snapKind = 'midpoint';
               } else {
-                point = a.clone().lerp(b, tt);
+                // a share of the edge on the screen is not the same share in space: the nearer part looks longer
+                const eye = camera.getWorldDirection(new THREE.Vector3());
+                const da = a.clone().sub(camera.position).dot(eye);
+                const db = b.clone().sub(camera.position).dot(eye);
+                const t = da > 0 && db > 0 ? (tt * da) / ((1 - tt) * db + tt * da) : tt;
+                point = a.clone().lerp(b, t);
                 snapKind = 'edge';
               }
             }

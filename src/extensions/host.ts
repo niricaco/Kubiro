@@ -94,7 +94,6 @@ export function elementInfo(el: IfcElementRecord): ElementInfo {
   };
 }
 
-/** `models.elements`: elements of the open models (visible ones by default) with type and box, filtered. */
 /** A model as modules see it (the box is added by the host from the viewer). */
 export function modelInfo(m: Pick<LoadedIfcModel, 'id' | 'fileName' | 'visible' | 'elementCount' | 'storeys' | 'originOffset' | 'lengthUnit'>): Omit<ModelInfo, 'box'> {
   return {
@@ -167,9 +166,11 @@ export function elementGeometry(el: IfcElementRecord, maxTriangles = Infinity): 
   return out;
 }
 
+/** `models.elements`: elements of the open models (visible ones by default) with type and box, filtered. */
 export function listElements(models: LoadedIfcModel[], q: ElementQuery = {}): ElementSummary[] {
   const types = q.types?.length ? new Set(q.types.map((t) => t.toLowerCase())) : null;
-  const limit = q.limit && q.limit > 0 ? q.limit : 20000;
+  const limit = q.limit && q.limit > 0 ? q.limit : Infinity;
+  let skip = q.offset && q.offset > 0 ? Math.floor(q.offset) : 0;
   const qb = q.box;
   const out: ElementSummary[] = [];
   for (const m of models) {
@@ -179,6 +180,10 @@ export function listElements(models: LoadedIfcModel[], q: ElementQuery = {}): El
       if (types && !types.has(el.ifcType.toLowerCase())) continue;
       const b = box(el.worldBox);
       if (qb && (!b || b.max[0] < qb.min[0] || b.min[0] > qb.max[0] || b.max[1] < qb.min[1] || b.min[1] > qb.max[1] || b.max[2] < qb.min[2] || b.min[2] > qb.max[2])) continue;
+      if (skip > 0) {
+        skip--;
+        continue;
+      }
       out.push({ id: el.id, modelId: el.modelId, type: el.ifcType, name: el.name, path: elementPath(el), storey: el.storeyName, box: b ?? { min: [0, 0, 0], max: [0, 0, 0] }, ...(el.globalId ? { guid: el.globalId } : {}) });
       if (out.length >= limit) return out;
     }
@@ -239,7 +244,7 @@ export class ExtensionManager {
     add({ name: 'kubiro.models', description: 'List the open models (id, file name, visibility, element count, box, levels, originOffset: viewer = file + originOffset).', run: () => core.models.list() });
     add({
       name: 'kubiro.elements',
-      description: 'Elements of the open models without properties: id, modelId, type (IFC class, layer...), name, path (its place in the tree of the file), storey, box. Filter by modelId, types, box {min,max}; limit (default 20000).',
+      description: 'Elements of the open models without properties: id, modelId, type (IFC class, layer...), name, path (its place in the tree of the file), storey, box. Filter by modelId, types, box {min,max}. All matches, unless limit is given; offset leaves out that many first (to read a big model in parts).',
       params: {
         type: 'object',
         properties: {
@@ -248,6 +253,7 @@ export class ExtensionManager {
           box: { type: 'object', properties: { min: { type: 'array', items: { type: 'number' } }, max: { type: 'array', items: { type: 'number' } } } },
           visibleOnly: { type: 'boolean' },
           limit: { type: 'number' },
+          offset: { type: 'number' },
         },
       },
       run: (a) => core.models.elements!(a as ElementQuery),
