@@ -259,6 +259,8 @@ export interface ClashRecord {
   intersectionMax: [number, number, number];
   penetrationMm: number;
   storeyName: string;
+  /** Set when the two are so detailed that only a part of their triangles was compared: the depth can be larger. */
+  partial?: true;
   /** Names of the clash groups of element A / B (group mode only). */
   groupAName?: string;
   groupBName?: string;

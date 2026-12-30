@@ -132,9 +132,26 @@ function trianglesIntersect(A: Float64Array, a: number, B: Float64Array, b: numb
   );
 }
 
-/** Fills `out` with the world triangles of these meshes whose box meets `clipBox`. */
-function extractTrianglesInBox(meshes: ElementMesh[], clipBox: THREE.Box3, out: TriangleSoup, maxTriangles = 6000): void {
+/** At most this many triangles of one element are looked at in one contact region (about 36 MB of numbers). */
+const MAX_REGION_TRIANGLES = 300_000;
+/** At most this many pairs of triangles that are close to each other are looked at for one pair of elements. */
+const MAX_TRIANGLE_PAIRS = 20_000_000;
+
+/**
+ * Fills `out` with the world triangles of these meshes whose box meets `clipBox`. More than `most` of them: evenly
+ * chosen ones. Returns whether all are there.
+ */
+function extractTrianglesInBox(meshes: ElementMesh[], clipBox: THREE.Box3, out: TriangleSoup, most = Infinity): boolean {
+  const found = collectTriangles(meshes, clipBox, out, 1, most);
+  if (found <= most) return true;
+  collectTriangles(meshes, clipBox, out, Math.ceil(found / most), most);
+  return false;
+}
+
+/** Every `step`-th triangle that meets the box, `most` at the most. Returns how many meet it. */
+function collectTriangles(meshes: ElementMesh[], clipBox: THREE.Box3, out: TriangleSoup, step: number, most: number): number {
   out.count = 0;
+  let found = 0;
   const { min, max } = clipBox;
   for (const mesh of meshes) {
     const geom = mesh.geometry;
@@ -143,9 +160,7 @@ function extractTrianglesInBox(meshes: ElementMesh[], clipBox: THREE.Box3, out: 
     const index = geom.getIndex();
     const e = mesh.matrixWorld.elements;
     const triCount = Math.floor((index ? index.count : pos.count) / 3);
-    // extremely dense curved meshes: every step-th triangle only
-    const step = triCount > maxTriangles ? Math.ceil(triCount / maxTriangles) : 1;
-    for (let t = 0; t < triCount; t += step) {
+    for (let t = 0; t < triCount; t++) {
       const at = out.slot();
       const d = out.data;
       for (let c = 0; c < 3; c++) {
@@ -163,6 +178,7 @@ function extractTrianglesInBox(meshes: ElementMesh[], clipBox: THREE.Box3, out: 
       if (!(y1 >= min.y && y0 <= max.y)) continue;
       const z0 = Math.min(d[at + 2], d[at + 5], d[at + 8]), z1 = Math.max(d[at + 2], d[at + 5], d[at + 8]);
       if (!(z1 >= min.z && z0 <= max.z)) continue;
+      if (found++ % step !== 0 || out.count >= most) continue;
       d[at + 9] = x0;
       d[at + 10] = y0;
       d[at + 11] = z0;
@@ -171,6 +187,77 @@ function extractTrianglesInBox(meshes: ElementMesh[], clipBox: THREE.Box3, out: 
       d[at + 14] = z1;
       out.count++;
     }
+  }
+  return found;
+}
+
+/**
+ * The triangles of a soup in a tree of boxes, to find those near a triangle of the other element without going
+ * through all of them. Children of node n: 2n + 1 and 2n + 2; every node holds a stretch of `order`.
+ */
+class TriangleTree {
+  private readonly order: Int32Array;
+  private readonly boxes: Float64Array;
+  private readonly inner: number;
+
+  constructor(private readonly soup: TriangleSoup) {
+    const { count } = soup;
+    this.order = Int32Array.from({ length: count }, (_, i) => i * STRIDE);
+    let leaves = 1;
+    while (leaves * 8 < count) leaves *= 2;
+    this.inner = leaves - 1;
+    this.boxes = new Float64Array((2 * leaves - 1) * 6);
+    this.build(0, 0, count);
+  }
+
+  private build(node: number, from: number, to: number): void {
+    const { order, boxes } = this;
+    const T = this.soup.data;
+    const at = node * 6;
+    for (let k = 0; k < 3; k++) {
+      let lo = Infinity, hi = -Infinity;
+      for (let i = from; i < to; i++) {
+        lo = Math.min(lo, T[order[i] + 9 + k]);
+        hi = Math.max(hi, T[order[i] + 12 + k]);
+      }
+      boxes[at + k] = lo;
+      boxes[at + 3 + k] = hi;
+    }
+    if (node >= this.inner) return;
+    const size = [0, 1, 2].map((k) => boxes[at + 3 + k] - boxes[at + k]);
+    const k = size[0] >= size[1] && size[0] >= size[2] ? 0 : size[1] >= size[2] ? 1 : 2;
+    order.subarray(from, to).sort((p, q) => T[p + 9 + k] + T[p + 12 + k] - T[q + 9 + k] - T[q + 12 + k]);
+    const half = (from + to) >> 1;
+    this.build(2 * node + 1, from, half);
+    this.build(2 * node + 2, half, to);
+  }
+
+  /** Fills `out` with the offsets of the triangles whose box is not further than `reach` from triangle `a`, in the order of the soup. */
+  near(A: Float64Array, a: number, reach: number, out: number[]): void {
+    out.length = 0;
+    this.visit(0, 0, this.order.length, A, a, reach, out);
+    out.sort((p, q) => p - q);
+  }
+
+  private visit(node: number, from: number, to: number, A: Float64Array, a: number, reach: number, out: number[]): void {
+    const { boxes } = this;
+    const at = node * 6;
+    for (let k = 0; k < 3; k++) if (A[a + 12 + k] + reach < boxes[at + k] || A[a + 9 + k] - reach > boxes[at + 3 + k]) return;
+    if (node >= this.inner) {
+      const T = this.soup.data;
+      for (let i = from; i < to; i++) {
+        const b = this.order[i];
+        if (
+          A[a + 12] + reach >= T[b + 9] && A[a + 9] - reach <= T[b + 12] &&
+          A[a + 13] + reach >= T[b + 10] && A[a + 10] - reach <= T[b + 13] &&
+          A[a + 14] + reach >= T[b + 11] && A[a + 11] - reach <= T[b + 14]
+        ) out.push(b);
+      }
+      return;
+    }
+    const half = (from + to) >> 1;
+    this.visit(2 * node + 1, from, half, A, a, reach, out);
+    this.visit(2 * node + 2, half, to, A, a, reach, out);
   }
 }
 
@@ -222,6 +309,9 @@ function elementMinSize(el: IfcElementRecord): number {
   return Math.min(size.x, size.y, size.z);
 }
 
+/** Set when a question about a pair stayed open because of the limits here. */
+let insideUnsure = false;
+
 const _reach = new THREE.Box3();
 const _part = new TriangleSoup();
 const _other = new TriangleSoup();
@@ -248,9 +338,9 @@ class SectionTest {
   constructor(part: ElementMesh[], private readonly box: THREE.Box3, private readonly axis: 0 | 1 | 2, other: ElementMesh[], beyond: number) {
     this.iu = (axis + 1) % 3;
     this.iv = (axis + 2) % 3;
-    // every triangle counts here: the sampling of dense meshes would leave holes in the outline
-    extractTrianglesInBox(part, box, _part, Infinity);
-    extractTrianglesInBox(other, _reach.copy(box).expandByScalar(beyond + 0.001), _other, Infinity);
+    // every triangle counts here: one left out would be a hole in the outline
+    extractTrianglesInBox(part, box, _part);
+    extractTrianglesInBox(other, _reach.copy(box).expandByScalar(beyond + 0.001), _other);
     this.usable = _part.count * _other.count <= MAX_SECTION_WORK;
   }
 
@@ -355,9 +445,17 @@ class SectionTest {
  * time more than `limit` inside the outline. A part that only touches along its edges (a stiffener between flanges),
  * lies against a face, sits in a groove or is grazed at the rim does not pass.
  */
-function goesThroughThinPart(thin: ElementMesh[], box: THREE.Box3, axis: 0 | 1 | 2, other: ElementMesh[], limit: number): boolean {
+function goesThroughThinPart(thin: ElementMesh[], whole: THREE.Box3, axis: 0 | 1 | 2, other: ElementMesh[], otherBox: THREE.Box3, limit: number): boolean {
+  // only the piece of the part around the other matters: the rest of a finely divided surface is work for nothing
+  const box = otherBox.clone().expandByScalar(limit + 0.001).intersect(whole);
+  box.min.setComponent(axis, whole.min.getComponent(axis));
+  box.max.setComponent(axis, whole.max.getComponent(axis));
+  if (box.isEmpty()) return false;
   const section = new SectionTest(thin, box, axis, other, limit);
-  if (!section.usable) return false;
+  if (!section.usable) {
+    insideUnsure = true;
+    return false;
+  }
   const lo = box.min.getComponent(axis), hi = box.max.getComponent(axis);
   const skin = (hi - lo) * 0.1;
   return [lo + skin, hi - skin, lo - limit, hi + limit].every((level) => section.at(level, limit) === 'deep');
@@ -439,7 +537,7 @@ function contactDepth(region: THREE.Vector3, a: ElementMesh[], boxA: THREE.Box3,
   if (across <= limit) return depth;
   for (const [thin, box, other, otherBox] of sides) {
     if (extent(box) > flush) continue;
-    if (!goesThroughThinPart(thin, box, axis, other, limit)) continue;
+    if (!goesThroughThinPart(thin, box, axis, other, otherBox, limit)) continue;
     // how far the thin part would have to move along the axis to come free
     const free = Math.min(box.max.getComponent(axis) - otherBox.min.getComponent(axis), otherBox.max.getComponent(axis) - box.min.getComponent(axis));
     return Math.max(depth, Math.min(across, free));
@@ -452,9 +550,46 @@ const _rayDir = new THREE.Vector3(0.8137, 0.4521, 0.3654).normalize();
 const _tv0 = new THREE.Vector3();
 const _tv1 = new THREE.Vector3();
 const _tv2 = new THREE.Vector3();
+const _toLocal = new THREE.Matrix4();
+const _localRay = new THREE.Ray();
+
+/** Above this many triangles in one mesh the inside of an element is not looked at. */
+const MAX_INSIDE_TRIANGLES = 1_000_000;
+
+/** How often the ray `_ray` meets a detailed mesh; `left` counts the faces met from behind minus those met from the front. */
+function rayHits(mesh: ElementMesh, n: number, tally: { hits: number; left: number }): void {
+  const pos = mesh.geometry.getAttribute('position');
+  if (!pos) return;
+  const index = mesh.geometry.getIndex();
+  // the ray goes to the mesh, not every corner of the mesh to the ray (not normalised: only the crossings count)
+  _toLocal.copy(mesh.matrixWorld).invert();
+  _localRay.origin.copy(_ray.origin).applyMatrix4(_toLocal);
+  _localRay.direction.copy(_ray.origin).add(_ray.direction).applyMatrix4(_toLocal).sub(_localRay.origin);
+  const { x: ox, y: oy, z: oz } = _localRay.origin;
+  const { x: dx, y: dy, z: dz } = _localRay.direction;
+  const turned = mesh.matrixWorld.determinant() < 0 ? -1 : 1;
+  for (let t = 0; t < n; t++) {
+    const i = index ? index.getX(t * 3) : t * 3, j = index ? index.getX(t * 3 + 1) : t * 3 + 1, k = index ? index.getX(t * 3 + 2) : t * 3 + 2;
+    const ax = pos.getX(i), ay = pos.getY(i), az = pos.getZ(i);
+    const e1x = pos.getX(j) - ax, e1y = pos.getY(j) - ay, e1z = pos.getZ(j) - az;
+    const e2x = pos.getX(k) - ax, e2y = pos.getY(k) - ay, e2z = pos.getZ(k) - az;
+    const hx = dy * e2z - dz * e2y, hy = dz * e2x - dx * e2z, hz = dx * e2y - dy * e2x;
+    const det = e1x * hx + e1y * hy + e1z * hz;
+    if (det === 0) continue;
+    const sx = ox - ax, sy = oy - ay, sz = oz - az;
+    const u = (sx * hx + sy * hy + sz * hz) / det;
+    if (!(u >= 0 && u <= 1)) continue;
+    const kx = sy * e1z - sz * e1y, ky = sz * e1x - sx * e1z, kz = sx * e1y - sy * e1x;
+    const v = (dx * kx + dy * ky + dz * kz) / det;
+    if (!(v >= 0 && u + v <= 1)) continue;
+    if ((e2x * kx + e2y * ky + e2z * kz) / det < 0) continue;
+    tally.hits++;
+    tally.left += (det < 0 ? 1 : -1) * turned;
+  }
+}
 
 /**
- * Ray parity: is the point inside the closed surface made of these meshes? (skipped for very dense meshes)
+ * Ray parity: is the point inside the closed surface made of these meshes? (not told for extremely dense meshes)
  * With `orUnsure` the answer is also yes when it cannot be told: a very dense mesh, or bodies of one element that
  * overlap each other, where the parity cancels out but more faces are left than entered.
  */
@@ -467,7 +602,17 @@ function pointInsideMeshes(point: THREE.Vector3, meshes: ElementMesh[], orUnsure
     if (!pos) continue;
     const index = mesh.geometry.getIndex();
     const n = index ? Math.floor(index.count / 3) : Math.floor(pos.count / 3);
-    if (n > 60000) return orUnsure;
+    if (n > MAX_INSIDE_TRIANGLES) {
+      insideUnsure = true;
+      return orUnsure;
+    }
+    if (n > 60000) {
+      const tally = { hits: 0, left: 0 };
+      rayHits(mesh, n, tally);
+      hits += tally.hits;
+      if (orUnsure) left += tally.left;
+      continue;
+    }
     for (let t = 0; t < n; t++) {
       _tv0.fromBufferAttribute(pos, index ? index.getX(t * 3) : t * 3).applyMatrix4(mesh.matrixWorld);
       _tv1.fromBufferAttribute(pos, index ? index.getX(t * 3 + 1) : t * 3 + 1).applyMatrix4(mesh.matrixWorld);
@@ -551,6 +696,8 @@ export interface ClashRunResult {
   clashes: ClashRecord[];
   /** True when the run stopped at MAX_CLASH_RESULTS. */
   truncated: boolean;
+  /** Pairs so detailed that only a part of their triangles was compared: with no clash listed there may still be one. */
+  partialPairs: number;
 }
 
 /**
@@ -646,6 +793,8 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
   const expandedBoxA = new THREE.Box3();
   const expandedBoxB = new THREE.Box3();
   let truncated = false;
+  let partialPairs = 0;
+  const near: number[] = [];
 
   const sweep = new SweepAndPrune(items.map((i) => i.el.worldBox), clearanceM);
   yield 0;
@@ -689,9 +838,10 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
     // Narrow phase: Triangle-level verification inside the overlapping clip region
     expandedBoxA.copy(boxA).expandByScalar(clearanceM);
     clipBox.copy(expandedBoxA).intersect(expandedBoxB.copy(boxB).expandByScalar(clearanceM)).expandByScalar(0.02);
-    extractTrianglesInBox(itemA.el.meshes, clipBox, trisA);
+    let partial = !extractTrianglesInBox(itemA.el.meshes, clipBox, trisA, MAX_REGION_TRIANGLES);
     trisB.count = 0;
-    if (trisA.count > 0) extractTrianglesInBox(itemB.el.meshes, clipBox, trisB);
+    if (trisA.count > 0 && !extractTrianglesInBox(itemB.el.meshes, clipBox, trisB, MAX_REGION_TRIANGLES)) partial = true;
+    insideUnsure = false;
     const A = trisA.data;
     const B = trisB.data;
 
@@ -701,38 +851,68 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
     let minClearance = Infinity;
     const clashRegion = new THREE.Box3();
 
-    for (let a = 0; a < trisA.count * STRIDE; a += STRIDE) {
-      for (let b = 0; b < trisB.count * STRIDE; b += STRIDE) {
-        if (++steps % 64 === 0 && performance.now() - lastYieldAt > TIME_SLICE_MS) {
+    const dense = trisA.count * trisB.count > 60000;
+    const tree = dense ? new TriangleTree(trisB) : null;
+    const reach = clearanceM > 0 ? clearanceM + 2e-6 : 0;
+    let work = 0;
+    /** Where the comparison was left when the first contact of a dense pair was found (-1: not left early). */
+    let resumeAt = -1;
+    const compareFrom = function* (start: number, stopAtFirst: boolean): Generator<number, void, void> {
+      let stride = 1;
+      for (let a = start; a < trisA.count * STRIDE; a += STRIDE * stride) {
+        tree?.near(A, a, reach, near);
+        const candidates = tree ? near.length : trisB.count;
+        work += candidates + 32;
+        if (work > MAX_TRIANGLE_PAIRS) {
+          // too much for one pair: go on with fewer and fewer triangles, spread over the rest of the contact
+          partial = true;
+          if (stride > 1000) return;
+          stride *= 10;
+          work = 0;
+        }
+        // (the tree itself takes time as well, also where it finds nothing)
+        if (tree && (steps += 16) % 64 === 0 && performance.now() - lastYieldAt > TIME_SLICE_MS) {
           lastYieldAt = performance.now();
           yield sweep.progress;
         }
-        if (boxesMeet(A, a, B, b) && trianglesIntersect(A, a, B, b)) {
-          confirmedHard = true;
-          pieceBox.min.set(Math.max(A[a + 9], B[b + 9]), Math.max(A[a + 10], B[b + 10]), Math.max(A[a + 11], B[b + 11]));
-          pieceBox.max.set(Math.min(A[a + 12], B[b + 12]), Math.min(A[a + 13], B[b + 13]), Math.min(A[a + 14], B[b + 14]));
-          clashRegion.union(pieceBox);
-        }
-        // boxes further apart than the clearance: the triangles are too, no need to measure them
-        if (!confirmedHard && clearanceM > 0 && boxesWithin(A, a, B, b, clearanceM + 1e-6)) {
-          const d = cornerDistance(A, a, B, b);
-          if (d < minClearance) minClearance = d;
-          if (d <= clearanceM) {
-            pieceBox.min.fromArray(A, a + 9);
-            pieceBox.max.fromArray(A, a + 12);
-            clashRegion.union(pieceBox.expandByScalar(0.02));
+        for (let i = 0; i < candidates; i++) {
+          const b = tree ? near[i] : i * STRIDE;
+          if (++steps % 64 === 0 && performance.now() - lastYieldAt > TIME_SLICE_MS) {
+            lastYieldAt = performance.now();
+            yield sweep.progress;
+          }
+          if (boxesMeet(A, a, B, b) && trianglesIntersect(A, a, B, b)) {
+            // until here the region held what is merely near: that is no part of the overlap
+            if (!confirmedHard) clashRegion.makeEmpty();
+            confirmedHard = true;
+            pieceBox.min.set(Math.max(A[a + 9], B[b + 9]), Math.max(A[a + 10], B[b + 10]), Math.max(A[a + 11], B[b + 11]));
+            pieceBox.max.set(Math.min(A[a + 12], B[b + 12]), Math.min(A[a + 13], B[b + 13]), Math.min(A[a + 14], B[b + 14]));
+            clashRegion.union(pieceBox);
+          }
+          // boxes further apart than the clearance: the triangles are too, no need to measure them
+          if (!confirmedHard && clearanceM > 0 && boxesWithin(A, a, B, b, clearanceM + 1e-6)) {
+            work += 8; // this costs more than the other tests
+            const d = cornerDistance(A, a, B, b);
+            if (d < minClearance) minClearance = d;
+            if (d <= clearanceM) {
+              pieceBox.min.fromArray(A, a + 9);
+              pieceBox.max.fromArray(A, a + 12);
+              clashRegion.union(pieceBox.expandByScalar(0.02));
+            }
           }
         }
+        if (stopAtFirst && confirmedHard && !clashRegion.isEmpty()) {
+          resumeAt = a + STRIDE;
+          return;
+        }
       }
-      if (confirmedHard && clashRegion.isEmpty() === false && trisA.count * trisB.count > 60000) {
-        break;
-      }
-    }
+    };
+    yield* compareFrom(0, dense);
 
     // Complete containment (a small element wholly inside a solid one, no surface crossing): a real inside test with
     // a ray-parity check of sample points, not a box test (diagonal pipes and beams have huge, mostly empty boxes).
     let penetrationM = 0;
-    if (confirmedHard && !clashRegion.isEmpty()) {
+    const measureDepth = () => {
       growByInsideVertices(trisA, itemB.el.meshes, boxB, clashRegion);
       growByInsideVertices(trisB, itemA.el.meshes, boxA, clashRegion);
       const size = new THREE.Vector3();
@@ -744,6 +924,14 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
         growByInsideVertices(trisA, itemB.el.meshes, boxB, clashRegion, 0.0002);
         growByInsideVertices(trisB, itemA.el.meshes, boxA, clashRegion, 0.0002);
         penetrationM = depth();
+      }
+    };
+    if (confirmedHard && !clashRegion.isEmpty()) {
+      measureDepth();
+      // the first contact alone would be dismissed as flush or within the tolerance: the others decide
+      if (resumeAt >= 0 && penetrationM <= Math.max(toleranceM, flushIgnoreM)) {
+        yield* compareFrom(resumeAt, false);
+        measureDepth();
       }
     }
     if (!confirmedHard && hasBoxOverlap) {
@@ -763,11 +951,13 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
       confirmedHard = false;
       minClearance = Infinity;
     }
+    if (insideUnsure) partial = true;
 
     // a narrow phase can be slow: give the caller a chance to breathe after each one
     yield sweep.progress;
     lastYieldAt = performance.now();
 
+    if (partial) partialPairs++;
     if (!confirmedHard && (clearanceM === 0 || minClearance > clearanceM)) continue;
 
     const pairKey =
@@ -803,6 +993,7 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
       intersectionMax: [finalBox.max.x, finalBox.max.y, finalBox.max.z],
       penetrationMm: penMm,
       storeyName: itemA.el.storeyName || itemB.el.storeyName,
+      ...(partial ? { partial: true as const } : {}),
       ...(groupCfg
         ? {
             groupAName: groupLabel(groupIdsOf(itemA.model.fileName, itemA.el.ifcType, groupCfg.groups), groupCfg),
@@ -825,7 +1016,7 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
     c.index = idx + 1;
   });
 
-  return { clashes, truncated };
+  return { clashes, truncated, partialPairs };
 }
 
 /** Synchronous run (tests, small models). */

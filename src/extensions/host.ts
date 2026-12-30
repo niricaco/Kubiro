@@ -129,6 +129,7 @@ export function clashInfo(c: ClashRecord): ClashInfo {
     center: v3(c.intersectionCenter),
     box: { min: v3(c.intersectionMin), max: v3(c.intersectionMax) },
     penetrationMm: c.penetrationMm,
+    ...(c.partial ? { partial: true as const } : {}),
     storey: c.storeyName,
   };
 }

@@ -453,6 +453,8 @@ export const hu = {
     headerGroupA: 'A csoport',
     headerGroupB: 'B csoport',
     headerStorey: 'Szint',
+    headerNote: 'Megjegyzés',
+    partial: 'nem teljesen ellenőrzött',
   },
   modules: {
     title: 'Kubiro modulok',
@@ -578,6 +580,7 @@ export const hu = {
     cadSkipped: 'Néhány objektum nem látszik:',
     cadTruncated: 'Nagyon nagy rajz: a további objektumok kimaradtak.',
     clashTruncated: 'Az első {n} ütközés látszik, a futás megállt. Szűkítsd a csoportokat, rétegeket vagy a toleranciát a többihez.',
+    clashPartial: '{n} elempár túl részletes a teljes ellenőrzéshez: ezek között hiányozhat ütközés.',
     rvtNoGeometry:
       'A(z) "{file}" Revit fájl (kiadás: {release}, projekt: "{title}") beolvasható volt, de nem sikerült belőle 3D geometriát kinyerni, így nincs mit megjeleníteni. Az .rvt import béta; a geometria a Revit 2023–2025 fájloknál támogatott (a 2008–2022 és 2026–27 csak részben). Teljes modellhez exportálj IFC-t a Revitből (Fájl → Exportálás → IFC). A teljes Revit-támogatást később a Kubiro Cloud adja.',
     rvtNotRevit: 'A(z) "{file}" nem olvasható Revit projektfájl. Kérlek exportálj helyette IFC-t a Revitből.',

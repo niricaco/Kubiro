@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.107.0] - 2026-12-30
+
+### Fixed
+- Clash detection: finely divided shapes no longer hide clashes. Only the triangles around the contact are compared, but all of them; where even that is too much, the clash list, the CSV (new last column), the command line and the modules say "not fully checked".
+- Clash detection with a clearance: parts that are merely near no longer count into the depth of a clash. Until now a part that only stood on another one could be listed as a hard clash, and depths were too large.
+
 ## [1.106.0] - 2026-12-30
 
 ### Added

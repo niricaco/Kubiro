@@ -211,6 +211,7 @@ export function createKubiroTools(state: { models: LoadedIfcModel[]; files: stri
         return {
           count: r.clashes.length,
           truncated: r.truncated,
+          partialPairs: r.partialPairs,
           byCategoryPair: [...byPair.entries()].sort((x, y) => y[1] - x[1]).map(([pair, count]) => ({ pair, count })),
           clashes: r.clashes.slice(0, nonNeg(a.limit, 100)).map((c) => clashJson(models, c)),
           ...(csv ? { csv } : {}),

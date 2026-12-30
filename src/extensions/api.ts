@@ -405,6 +405,8 @@ export interface ClashInfo {
   center: Vec3;
   box: { min: Vec3; max: Vec3 };
   penetrationMm: number;
+  /** Set when the two are too detailed to be compared fully: the overlap can be larger. Added in 1.107. */
+  partial?: true;
   storey: string;
 }
 

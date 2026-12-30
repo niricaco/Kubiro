@@ -453,6 +453,8 @@ export const en = {
     headerGroupA: 'Group A',
     headerGroupB: 'Group B',
     headerStorey: 'Storey',
+    headerNote: 'Note',
+    partial: 'not fully checked',
   },
   modules: {
     title: 'Kubiro modules',
@@ -578,6 +580,7 @@ export const en = {
     cadSkipped: 'Some objects are not shown:',
     cadTruncated: 'Very large drawing: the remaining objects were skipped.',
     clashTruncated: 'Showing the first {n} clashes; the run was stopped. Narrow the groups, layers or tolerance to see the rest.',
+    clashPartial: '{n} pairs of elements are too detailed to be checked fully: a clash may be missing between them.',
     rvtNoGeometry:
       'Revit file "{file}" (release {release}, project "{title}") was read, but no 3D geometry could be decoded from it, so there is nothing to show. The .rvt import is a beta; geometry is supported for Revit 2023–2025 files (2008–2022 and 2026–27 only partly). Please export IFC from Revit (File → Export → IFC) for a complete model. Kubiro Cloud will offer full Revit support later.',
     rvtNotRevit: '"{file}" is not a readable Revit project file. Please export IFC from Revit instead.',

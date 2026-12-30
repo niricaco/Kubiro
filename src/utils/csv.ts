@@ -42,11 +42,12 @@ interface ClashCsvRow {
   groupAName?: string;
   groupBName?: string;
   storeyName: string;
+  partial?: boolean;
 }
 
 interface ClashCsvLabels {
   clashCsv: Record<
-    'headerIndex' | 'headerType' | 'headerPenetration' | 'headerStatus' | 'headerModelA' | 'headerElementA' | 'headerCategoryA' | 'headerModelB' | 'headerElementB' | 'headerCategoryB' | 'headerGroupA' | 'headerGroupB' | 'headerStorey',
+    'headerIndex' | 'headerType' | 'headerPenetration' | 'headerStatus' | 'headerModelA' | 'headerElementA' | 'headerCategoryA' | 'headerModelB' | 'headerElementB' | 'headerCategoryB' | 'headerGroupA' | 'headerGroupB' | 'headerStorey' | 'headerNote' | 'partial',
     string
   >;
   clashSeverity: { hard: string; clearance: string };
@@ -55,11 +56,11 @@ interface ClashCsvLabels {
 /** The clash report as rows (header first): the same columns in the app, the command line and the MCP server. */
 export function clashCsvRows(clashes: ClashCsvRow[], t: ClashCsvLabels, penetration: (mm: number) => number = (mm) => mm): (string | number)[][] {
   const h = t.clashCsv;
-  const header = [h.headerIndex, h.headerType, h.headerPenetration, h.headerStatus, h.headerModelA, h.headerElementA, h.headerCategoryA, h.headerModelB, h.headerElementB, h.headerCategoryB, h.headerGroupA, h.headerGroupB, h.headerStorey];
+  const header = [h.headerIndex, h.headerType, h.headerPenetration, h.headerStatus, h.headerModelA, h.headerElementA, h.headerCategoryA, h.headerModelB, h.headerElementB, h.headerCategoryB, h.headerGroupA, h.headerGroupB, h.headerStorey, h.headerNote];
   const rows = clashes.map((c) => [
     c.index, c.severity === 'hard' ? t.clashSeverity.hard : t.clashSeverity.clearance, penetration(c.penetrationMm), String(c.status),
     c.modelAName, c.elementAName, c.elementAType, c.modelBName, c.elementBName, c.elementBType,
-    c.groupAName ?? '', c.groupBName ?? '', c.storeyName,
+    c.groupAName ?? '', c.groupBName ?? '', c.storeyName, c.partial ? h.partial : '',
   ]);
   return [header, ...rows];
 }
