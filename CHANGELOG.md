@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.108.0] - 2026-12-30
+
+### Added
+- FreeCAD files (`.FCStd`): linked copies (`App::Link`) are drawn where FreeCAD draws them, also scaled copies, copies of copies and rows of copies. Still named in the message instead of drawn: a copy of an object in another file or of a folder, and an array that keeps its copies in a list.
+
+### Changed
+- FreeCAD files: shapes drawn more than once may add at most 10 million triangles per file, and a copy placed or scaled out of all proportion is not drawn; what is left out is named in the message. Labels are kept to 200 characters.
+
 ## [1.107.2] - 2026-12-30
 
 ### Fixed
