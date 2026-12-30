@@ -1,5 +1,6 @@
 // Generates tests/fixtures/red-box.glb: a 2 x 1 x 1 m box with a plain red material (own-generated, no third-party data).
 import fs from 'node:fs';
+import { unzipSync, zipSync } from 'fflate';
 import { buildE57 } from './e57Writer.mjs';
 const P = [[0,0,0],[2,0,0],[2,1,0],[0,1,0],[0,0,1],[2,0,1],[2,1,1],[0,1,1]];
 const I = [0,2,1,0,3,2, 4,5,6,4,6,7, 0,1,5,0,5,4, 2,3,7,2,7,6, 1,2,6,1,6,5, 3,0,4,3,4,7];
@@ -417,4 +418,37 @@ console.log('wrote mesh fixtures (obj, stl, dae, 3mf)');
   out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`;
   fs.writeFileSync('tests/fixtures/plan-rev.pdf', out, 'latin1');
   console.log('wrote tests/fixtures/plan-rev.pdf');
+}
+
+// ---- tests/fixtures/coloured-parts.FCStd: the boxes of two-parts.FCStd with colours, in the layouts FreeCAD writes ----
+{
+  const src = unzipSync(new Uint8Array(fs.readFileSync('tests/fixtures/two-parts.FCStd')));
+  const rgba = (c) => ((c << 8) | 0xff) >>> 0;
+  const u32 = (...v) => { const b = Buffer.alloc(v.length * 4); v.forEach((x, i) => b.writeUInt32LE(x, i * 4)); return b; };
+  /** FreeCAD 1.x: count, then ambient, diffuse, specular, emissive, shininess, transparency; three empty texts for each. */
+  const materials = (list) => Buffer.concat([u32(list.length), ...list.map(([c, t]) => {
+    const f = Buffer.alloc(8); f.writeFloatLE(0.9, 0); f.writeFloatLE(t, 4);
+    return Buffer.concat([u32(rgba(0x555555), rgba(c), rgba(0x888888), rgba(0)), f]);
+  }), Buffer.alloc(12 * list.length)]);
+  const prop = (name, type, value) => `<Property name="${name}" type="App::${type}">${value}</Property>`;
+  const objects = [
+    // name, label, shape, view properties. "Faces": the two large faces (top and bottom) are green, the narrow ones red.
+    ['Faces', 'Green plate', 'Box', prop('ShapeAppearance', 'PropertyMaterialList', '<MaterialList file="ShapeAppearance" version="3"/>')],
+    ['Glass', 'Blue glass', 'Box001', prop('ShapeAppearance', 'PropertyMaterialList', '<MaterialList file="ShapeAppearance1" version="3"/>')],
+    ['Old', 'Old orange', 'Box002', prop('ShapeColor', 'PropertyColor', `<PropertyColor value="${(0xff8000 << 8) >>> 0}"/>`) + prop('Transparency', 'PropertyPercent', '<Integer value="25"/>')],
+    ['OldFaces', 'Old faces', 'Box', prop('DiffuseColor', 'PropertyColorList', '<ColorList file="DiffuseColor"/>') + prop('ShapeColor', 'PropertyColor', '<PropertyColor value="3435973632"/>')],
+    ['Plain', 'No colour', 'Box001', ''],
+  ];
+  const doc = `<?xml version='1.0' encoding='utf-8'?>\n<!-- Synthetic FreeCAD-style test document made for Kubiro's tests -->\n<Document SchemaVersion="4"><Objects Count="${objects.length}">${objects.map(([n], i) => `<Object type="Part::Feature" name="${n}" id="${i + 1}"/>`).join('')}</Objects><ObjectData Count="${objects.length}">${objects.map(([n, l, s]) => `<Object name="${n}"><Properties Count="3">${prop('Label', 'PropertyString', `<String value="${l}"/>`)}${prop('Visibility', 'PropertyBool', '<Bool value="true"/>')}<Property name="Shape" type="Part::PropertyPartShape"><Part file="${s}.Shape.brp"/></Property></Properties></Object>`).join('')}</ObjectData></Document>\n`;
+  const gui = `<?xml version='1.0' encoding='utf-8'?>\n<Document SchemaVersion="1"><ViewProviderData Count="${objects.length}">${objects.map(([n, , , p]) => `<ViewProvider name="${n}" expanded="0"><Properties>${p}</Properties></ViewProvider>`).join('')}</ViewProviderData></Document>\n`;
+  const red = 0xff0000, green = 0x00aa00;
+  const zip = zipSync({
+    'Document.xml': Buffer.from(doc), 'GuiDocument.xml': Buffer.from(gui),
+    ...Object.fromEntries(['Box', 'Box001', 'Box002'].map((n) => [`${n}.Shape.brp`, src[`${n}.Shape.brp`]])),
+    ShapeAppearance: materials([red, red, red, red, green, green].map((c) => [c, 0])),
+    ShapeAppearance1: materials([[0x0080ff, 0.6]]),
+    DiffuseColor: u32(6, ...[green, green, green, green, 0xffff00, 0xffff00].map((c) => (c << 8) >>> 0)),
+  }, { mtime: new Date(2026, 0, 1) });
+  fs.writeFileSync('tests/fixtures/coloured-parts.FCStd', zip);
+  console.log('wrote tests/fixtures/coloured-parts.FCStd');
 }

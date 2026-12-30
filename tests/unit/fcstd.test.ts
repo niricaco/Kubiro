@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
-import { describe, expect, it } from 'vitest';
-import { fcstdToObject, readFcstdObjects } from '../../src/engine/fcstdParser';
+import * as THREE from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import { fcstdToObject, readFcstdLooks, readFcstdObjects } from '../../src/engine/fcstdParser';
+
+// Vite answers with an address in the app; here the engine is read from the package
+vi.mock('occt-import-js/dist/occt-import-js.wasm?url', () => ({ default: 'node_modules/occt-import-js/dist/occt-import-js.wasm' }));
 
 const fixture = new Uint8Array(readFileSync('tests/fixtures/two-parts.FCStd'));
 
@@ -32,4 +36,30 @@ describe('FreeCAD documents', () => {
     const empty = zipSync({ 'Document.xml': strToU8('<Document><ObjectData Count="0"></ObjectData></Document>') });
     await expect(fcstdToObject(empty)).rejects.toThrow(/No solid geometry/);
   });
+
+  it('shows the parts in the colours they have in FreeCAD', async () => {
+    const coloured = new Uint8Array(readFileSync('tests/fixtures/coloured-parts.FCStd'));
+    const group = await fcstdToObject(coloured);
+    const looks = group.children.map((c) => {
+      const mat = (c as THREE.Mesh).material as THREE.MeshStandardMaterial;
+      return [c.name, mat.color.getHexString(), +mat.opacity.toFixed(2), mat.transparent];
+    });
+    expect(looks).toEqual([
+      ['Green plate', '00aa00', 1, false], // four narrow red faces, two large green ones
+      ['Blue glass', '0080ff', 0.4, true],
+      ['Old orange', 'ff8000', 0.75, true],
+      ['Old faces', 'ffff00', 1, false],
+      ['No colour', '94a3b8', 1, false], // nothing stored: the usual look
+    ]);
+  }, 30_000);
+
+  it('opens files without colours, or with a damaged colour list, in the usual look', async () => {
+    const plain = await fcstdToObject(fixture);
+    expect(plain.children.map((c) => ((c as THREE.Mesh).material as THREE.MeshStandardMaterial).color.getHexString())).toEqual(['94a3b8', '94a3b8']);
+    const gui = '<ViewProvider name="A"><Property name="DiffuseColor" type="x"><ColorList file="D"/></Property></ViewProvider>';
+    for (const bytes of [[], [1, 0], [0, 0, 0, 0], [255, 255, 255, 255, 1, 2, 3, 4]]) {
+      expect(readFcstdLooks(gui, { D: new Uint8Array(bytes) }).size).toBe(0);
+    }
+    expect(readFcstdLooks(gui, {}).size).toBe(0);
+  }, 30_000);
 });

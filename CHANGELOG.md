@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.101.4] - 2026-12-30
+
+### Fixed
+- FreeCAD files (`.FCStd`) open in the colours and transparency the objects have in FreeCAD. Before, every part was grey. A part whose faces have different colours is shown in the colour that covers the most of it. Files without colours look as before.
+
 ## [1.101.3] - 2026-12-30
 
 ### Fixed

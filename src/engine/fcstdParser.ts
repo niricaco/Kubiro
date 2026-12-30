@@ -6,7 +6,8 @@ import { cadSolidsToObject } from './occtConverter';
  * FreeCAD documents (.FCStd): a zip with `Document.xml` (the objects and their properties) and one OpenCascade BREP file
  * per object that has a shape. Each shape file already holds the object's final position, so every object becomes one
  * element of the model (named by its Label, grouped by its kind and by the group it sits in), drawn through the same
- * OpenCascade reader as STEP / BREP files. FreeCAD works in millimetres.
+ * OpenCascade reader as STEP / BREP files. The colours are in `GuiDocument.xml` and the binary lists it names. FreeCAD
+ * works in millimetres.
  */
 
 /** The most an FCStd file may unpack to. */
@@ -24,6 +25,9 @@ export interface FcstdObject {
   /** Internal names of the objects whose Group holds this one. */
   parentNames: string[];
 }
+
+/** The look of an object: one entry, or one per face of its shape. Colours are 0xRRGGBB, transparency is 0 ... 1. */
+export type FcstdLook = { color: number; transparency: number }[];
 
 const unescapeXml = (s: string) =>
   s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_m, e: string) => {
@@ -86,6 +90,85 @@ export function readFcstdObjects(documentXml: string, guiXml = ''): FcstdObject[
   return out;
 }
 
+/**
+ * The colours of the objects, by internal name. FreeCAD 1.x keeps a list of materials (`ShapeAppearance`); older files
+ * have one `ShapeColor` and, when faces were coloured one by one, a list in `DiffuseColor`. Exported for tests.
+ */
+export function readFcstdLooks(guiXml: string, files: Record<string, Uint8Array>): Map<string, FcstdLook> {
+  const looks = new Map<string, FcstdLook>();
+  /** The numbers of a binary list: a count, then `size` bytes for each entry. Null when the file is missing or cut short. */
+  const list = (file: string | undefined, size: number): { view: DataView; count: number } | null => {
+    const bytes = file ? files[file] : undefined;
+    if (!bytes || bytes.byteLength < 4) return null;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const count = view.getUint32(0, true);
+    return count > 0 && 4 + count * size <= bytes.byteLength ? { view, count } : null;
+  };
+  for (const part of guiXml.split('<ViewProvider name="').slice(1)) {
+    const name = unescapeXml(part.slice(0, part.indexOf('"')));
+    const percent = Number(attr(part, /name="Transparency"[^>]*>\s*<Integer value="(\d+)"/) ?? 0);
+    const transparency = Math.min(1, percent / 100);
+    // a material: ambient, diffuse, specular and emissive colour, shininess, transparency (texts follow after all of them)
+    const materials = list(attr(part, /name="ShapeAppearance"[^>]*>\s*<MaterialList[^>]*\bfile="([^"]+)"/), 24);
+    if (materials) {
+      looks.set(name, Array.from({ length: materials.count }, (_, i) => {
+        const own = materials.view.getFloat32(4 + i * 24 + 20, true);
+        return { color: materials.view.getUint32(4 + i * 24 + 4, true) >>> 8, transparency: own >= 0 && own <= 1 ? own : transparency };
+      }));
+      continue;
+    }
+    const colors = list(attr(part, /name="DiffuseColor"[^>]*>\s*<ColorList[^>]*\bfile="([^"]+)"/), 4);
+    if (colors) {
+      looks.set(name, Array.from({ length: colors.count }, (_, i) => ({ color: colors.view.getUint32(4 + i * 4, true) >>> 8, transparency })));
+      continue;
+    }
+    const one = attr(part, /name="ShapeColor"[^>]*>\s*<PropertyColor value="(\d+)"/);
+    if (one !== undefined) looks.set(name, [{ color: Number(one) >>> 8, transparency }]);
+  }
+  return looks;
+}
+
+type FaceRange = { first: number; last: number };
+
+/** Colours the meshes of one object. A mesh has one colour here: with coloured faces, the one that covers the most area. */
+function applyLook(meshes: THREE.Mesh[], look: FcstdLook): void {
+  const facesOf = (m: THREE.Mesh) => (m.geometry.userData.brepFaces ?? []) as FaceRange[];
+  // a list that does not fit the shape says nothing about its faces: FreeCAD then uses the first colour, too
+  const perFace = look.length > 1 && meshes.reduce((n, m) => n + facesOf(m).length, 0) === look.length;
+  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  let next = 0;
+  for (const m of meshes) {
+    let best = look[0];
+    if (perFace) {
+      const pos = m.geometry.getAttribute('position');
+      const index = m.geometry.getIndex()!;
+      const areas = new Map<string, number>();
+      let most = -1;
+      for (const f of facesOf(m)) {
+        const own = look[next++];
+        const key = `${own.color}/${own.transparency}`;
+        let area = areas.get(key) ?? 0;
+        for (let t = f.first; t <= f.last; t++) {
+          a.fromBufferAttribute(pos, index.getX(3 * t));
+          b.fromBufferAttribute(pos, index.getX(3 * t + 1)).sub(a);
+          c.fromBufferAttribute(pos, index.getX(3 * t + 2)).sub(a);
+          area += b.cross(c).length() / 2;
+        }
+        areas.set(key, area);
+        if (area > most) {
+          most = area;
+          best = own;
+        }
+      }
+    }
+    const mat = m.material as THREE.MeshStandardMaterial;
+    mat.color.setHex(best.color);
+    // an object made fully transparent in FreeCAD still shows its edges there: keep a trace of it
+    mat.opacity = Math.max(0.1, 1 - best.transparency);
+    mat.transparent = mat.opacity < 1;
+  }
+}
+
 /** "Part::FeaturePython" -> "Feature", "PartDesign::Pad" -> "Pad": the kind of object, as the layer name. */
 const kindOf = (o: FcstdObject): string => {
   if (o.ifcType) return o.ifcType;
@@ -105,7 +188,9 @@ export async function fcstdToObject(buffer: Uint8Array): Promise<THREE.Group> {
   const files = unzipSync(buffer);
   const doc = files['Document.xml'];
   if (!doc) throw new Error('This is not a FreeCAD document (Document.xml is missing).');
-  const all = readFcstdObjects(strFromU8(doc), files['GuiDocument.xml'] ? strFromU8(files['GuiDocument.xml']) : '');
+  const gui = files['GuiDocument.xml'] ? strFromU8(files['GuiDocument.xml']) : '';
+  const all = readFcstdObjects(strFromU8(doc), gui);
+  const looks = readFcstdLooks(gui, files);
   const withShape = all.filter((o) => o.shapeFile && (files[o.shapeFile]?.byteLength ?? 0) > 0);
   if (withShape.length === 0) throw new Error('No solid geometry found in this file');
   // a PartDesign Body draws its Tip: the Tip is also marked as shown, and drawing both would put two copies in one place
@@ -126,6 +211,8 @@ export async function fcstdToObject(buffer: Uint8Array): Promise<THREE.Group> {
     const level = o.parents[0];
     const kind = kindOf(o);
     const meshes = part.children.filter((c): c is THREE.Mesh => (c as THREE.Mesh).isMesh);
+    const look = looks.get(o.name);
+    if (look) applyLook(meshes, look);
     meshes.forEach((m, i) => {
       m.name = meshes.length > 1 ? `${o.label} ${i + 1}` : o.label;
       m.userData.assemblyPath = level ? [level, kind] : [kind];

@@ -5,6 +5,8 @@ import occtWasmUrl from 'occt-import-js/dist/occt-import-js.wasm?url';
 interface OcctMesh {
   name?: string;
   color?: [number, number, number];
+  /** The faces of the solid, in the order of the shape, with their first and last triangle. */
+  brep_faces?: { first: number; last: number }[];
   attributes: { position: { array: number[] }; normal?: { array: number[] } };
   index: { array: number[] };
 }
@@ -84,6 +86,7 @@ export async function cadSolidsToObject(buffer: Uint8Array, ext: string): Promis
     const color = m.color ? new THREE.Color(m.color[0], m.color[1], m.color[2]) : new THREE.Color(0x94a3b8);
     const mesh = new THREE.Mesh(geom, new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.1, side: THREE.DoubleSide }));
     mesh.name = m.name || `Solid ${i + 1}`;
+    if (m.brep_faces) geom.userData.brepFaces = m.brep_faces;
     const trail = paths.get(i);
     if (trail?.length) mesh.userData.assemblyPath = trail;
     group.add(mesh);
