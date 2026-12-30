@@ -472,6 +472,54 @@ export async function removeSavedWorkspaceModel(id: string): Promise<void> {
   }
 }
 
+/** A stored record as it is in the database (its fields are not looked at, only put back). */
+export type TakenRecord = { id: string; fileName: string };
+
+/**
+ * Removes saved models of this session and returns their records, so that an undo can put them back: the ones with these
+ * ids, or all of them (documents of the side panel stay). Nothing of them is left in the browser's storage meanwhile.
+ */
+export async function takeSavedWorkspaceModels(ids: string[] | 'all'): Promise<TakenRecord[]> {
+  const taken: TakenRecord[] = [];
+  try {
+    const sid = await ensureSession();
+    await withWorkspaceDb(async (db) => {
+      const tx = db.transaction(MODEL_STORE, 'readwrite');
+      const req = tx.objectStore(MODEL_STORE).openCursor(sessionRange(sid));
+      req.onsuccess = () => {
+        const cur = req.result;
+        if (!cur) return;
+        const v = cur.value as TakenRecord;
+        if (ids === 'all' ? !String(v.fileName ?? '').startsWith(DOC_FILE_PREFIX) : ids.includes(v.id)) {
+          taken.push(v);
+          cur.delete();
+        }
+        cur.continue();
+      };
+      await done(tx);
+    });
+    notifyStorageChanged();
+  } catch {
+    // ignore
+  }
+  return taken;
+}
+
+/** Puts records back that `takeSavedWorkspaceModels` returned. */
+export async function putBackSavedWorkspaceModels(records: TakenRecord[]): Promise<void> {
+  if (records.length === 0) return;
+  try {
+    await withWorkspaceDb(async (db) => {
+      const tx = db.transaction(MODEL_STORE, 'readwrite');
+      for (const r of records) tx.objectStore(MODEL_STORE).put(r);
+      await done(tx);
+    });
+    notifyStorageChanged();
+  } catch {
+    // ignore: the model is open again, only not saved (storage full or not available)
+  }
+}
+
 /** Removes this session's saved models except the given ids (documents of the side panel stay too). */
 export async function clearSavedWorkspaceModelsExcept(keepIds: string[]): Promise<void> {
   try {

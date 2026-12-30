@@ -78,7 +78,8 @@ interface InspectorPanelProps {
   onModelFlatChange?: (modelId: string, flat: boolean) => void;
   onToggleModelTint: (modelId: string) => void;
   onChangeModelTintColor: (modelId: string, color: string) => void;
-  onRemoveModel: (modelId: string) => void;
+  /** Removes these files with one click (one undo brings all of them back). */
+  onRemoveModels: (modelIds: string[]) => void;
   onChangePointCloud?: (modelId: string, patch: { mode?: PointColorMode; size?: number }) => void;
   onDownloadModel: (model: LoadedIfcModel) => void;
   onFocusModel: (model: LoadedIfcModel) => void;
@@ -368,7 +369,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     onModelFlatChange,
     onToggleModelTint,
     onChangeModelTintColor,
-    onRemoveModel,
+    onRemoveModels,
     onChangePointCloud,
     onDownloadModel,
     onFocusModel,
@@ -708,7 +709,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                           </button>
                         )}
                         <button
-                          onClick={() => onRemoveModel(m.id)}
+                          onClick={() => onRemoveModels([m.id])}
                           title={t.inspector.removeModel}
                           aria-label={t.inspector.removeModel}
                           className="p-1.5 rounded-md text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-colors"
@@ -1009,7 +1010,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                     onClick={() => {
                       if (confirmRemoveAll) {
                         setConfirmRemoveAll(false);
-                        models.forEach((x) => onRemoveModel(x.id));
+                        onRemoveModels(models.map((x) => x.id));
                       } else {
                         setConfirmRemoveAll(true);
                       }
@@ -1064,7 +1065,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                             {entry.pages.some((x) => x.visible) ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
                           </button>
                           <button
-                            onClick={() => entry.pages.forEach((x) => onRemoveModel(x.id))}
+                            onClick={() => onRemoveModels(entry.pages.map((x) => x.id))}
                             title={t.inspector.pdfRemoveAll}
                             aria-label={t.inspector.pdfRemoveAll}
                             data-testid="pdf-group-remove"

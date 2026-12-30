@@ -1275,6 +1275,9 @@ test("removing the model also removes its measurements", async ({ page }) => {
   await page.getByTitle("Remove model").first().click();
   await page.getByRole("complementary").getByRole("button", { name: /^Measure( \d+)?$/ }).click();
   await expect(page.getByText(/\d+\.\d{3} m|\d+ mm|\d+\.\d cm/)).toHaveCount(0);
+  // and they come back with it
+  await page.getByTestId("model-undo-remove").click();
+  await expect(page.getByText(/\d+\.\d{3} m|\d+ mm|\d+\.\d cm/).first()).toBeVisible();
 });
 
 test("setting the scale of a drawing by hand leaves the measurements of the other files alone", async ({ page }) => {
@@ -3528,6 +3531,7 @@ test("replacing and removing models gives every GPU buffer back", async ({ page 
       await remove.first().click();
       await page.waitForTimeout(300);
     }
+    await page.getByTestId("model-undo-close").click(); // the last one is held as long as its removal can be undone
   };
   await loadSample();
   const loaded = await live();

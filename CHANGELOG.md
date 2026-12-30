@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.102.0] - 2026-12-30
+
+### Added
+- Undo after removing a file: for ten seconds a bar offers to put back what the last click removed (one file, all pages of a PDF, or all files), in its old place, with its visibility and colours, its measurements, the clashes it was part of, and its saved copy.
+
 ## [1.101.7] - 2026-12-30
 
 ### Fixed

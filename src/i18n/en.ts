@@ -323,6 +323,8 @@ export const en = {
     downloadModel: 'Download file',
     georef: 'Georeference',
     removeModel: 'Remove model',
+    modelRemoved: 'File removed.',
+    modelsRemoved: '{n} removed.',
     pdfPages: '{n} pages',
     pdfShown: 'shown',
     pdfVisibility: 'Show or hide all pages of this PDF',

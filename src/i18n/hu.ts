@@ -323,6 +323,8 @@ export const hu = {
     downloadModel: 'Fájl letöltése',
     georef: 'Georeferencia',
     removeModel: 'Modell törlése',
+    modelRemoved: 'A fájl eltávolítva.',
+    modelsRemoved: '{n} elem eltávolítva.',
     pdfPages: '{n} oldal',
     pdfShown: 'látható',
     pdfVisibility: 'A PDF összes oldalának megjelenítése / elrejtése',

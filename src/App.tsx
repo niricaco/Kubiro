@@ -1,6 +1,7 @@
 import { readMeasureLabelSize, writeMeasureLabelSize } from './utils/measureLabelSetting';
 import { setModelFlat } from './utils/flatten';
 import { releaseGoneModels } from './utils/releaseModels';
+import { putBack } from './utils/undoRemove';
 import { recalledClashStatus, rememberClashStatus } from './utils/clashStatusMemory';
 import { looksCutOff } from './utils/stepComplete';
 import { CategoryColorMap, loadCategoryColors, saveCategoryColors } from './utils/categoryColors';
@@ -98,6 +99,9 @@ import {
   getCloudCached,
   putCloudCached,
   removeSavedWorkspaceModel,
+  takeSavedWorkspaceModels,
+  putBackSavedWorkspaceModels,
+  type TakenRecord,
   saveWorkspaceModels,
   setWorkspaceMode,
   flushSessionMeta,
@@ -122,6 +126,33 @@ import { ExtensionPanels } from './components/ExtensionPanels';
 
 /** At most this many individually hidden elements travel in a view link (each adds ~30 characters). */
 const LINK_MAX_HIDDEN = 200;
+
+/** The files that were just removed with one click, and what went with them. */
+interface RemovedModels {
+  ids: Set<string>;
+  models: LoadedIfcModel[];
+  modelsLeft: LoadedIfcModel[];
+  records: Promise<TakenRecord[]>;
+  sharedOffset: THREE.Vector3 | null;
+  mode: WorkspaceMode;
+  categoryColors: CategoryColorMap;
+  selected: IfcElementRecord | null;
+  measurements: MeasurementRecord[];
+  measurementsLeft: MeasurementRecord[];
+  clashes: ClashRecord[];
+  clashHasRun: boolean;
+  clashRun: ClashRunInfo | null;
+}
+
+/** What the last clash check looked at. */
+interface ClashRunInfo {
+  at: string;
+  modelIds: string[];
+  toleranceMm: number;
+  clearanceMm: number;
+  truncated: boolean;
+  tested: ReturnType<typeof makePairTester>;
+}
 
 interface LoadingProgressState {
   title: string;
@@ -466,6 +497,8 @@ export default function App() {
   const loadEpochRef = useRef(0);
   // bumped by Cancel: every file load that started before the bump stops at its next step
   const loadGenRef = useRef(0);
+  /** A load makes a new workspace: the file removed before it can no longer be put back (and its memory is needed). */
+  const dropUndoRef = useRef<() => void>(() => undefined);
   const [loadCancelling, setLoadCancelling] = useState(false);
   const cancelLoad = useCallback(() => {
     loadGenRef.current++;
@@ -492,6 +525,7 @@ export default function App() {
     ) => {
       if (epoch === undefined) loadEpochRef.current++;
       const gen = loadGenRef.current;
+      dropUndoRef.current();
       setLoadCancelling(false);
       if (!keepErrors) setErrorMsg(null);
       // This call works with its own copy of the shared origin shift: a start-up load that the user's files replaced must not
@@ -1560,55 +1594,114 @@ export default function App() {
   };
 
   const shownModelsRef = useRef<LoadedIfcModel[]>([]);
+  // What was just removed stays recoverable for a few seconds, with what went with it.
+  const [removed, setRemoved] = useState<RemovedModels | null>(null);
+  const removedIdsRef = useRef<Set<string>>(new Set());
+  dropUndoRef.current = () => setRemoved(null);
   useEffect(() => {
-    // released only once the screen no longer shows them (never inside a state update, which React may run twice)
-    releaseGoneModels(shownModelsRef.current, models);
-    shownModelsRef.current = models;
-  }, [models]);
+    removedIdsRef.current = removed?.ids ?? new Set();
+    if (!removed) return;
+    const timer = window.setTimeout(() => setRemoved(null), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [removed]);
+  useEffect(() => {
+    // released only once the screen no longer shows them (never inside a state update, which React may run twice) and
+    // the removal can no longer be undone
+    const held = removed ? [...models, ...removed.models.filter((m) => removed.ids.has(m.id))] : models;
+    releaseGoneModels(shownModelsRef.current, held);
+    shownModelsRef.current = held;
+  }, [models, removed]);
 
   // The GPU resources of a removed model are released AFTER the screen no longer shows it (the effect above): disposing
   // inside the state update left a disposed batch in the scene for a frame, and every frame after threw.
-  const removeModel = (modelId: string) => {
-    const saved = models.find((m) => m.id === modelId)?.storageId;
-    if (saved) void removeSavedWorkspaceModel(saved);
+  const removeModels = (modelIds: string[], canUndo = true) => {
+    // without those a second click hits, whose card is already going
+    const ids = new Set(modelIds.filter((id) => !removedIdsRef.current.has(id) && models.some((m) => m.id === id)));
+    if (ids.size === 0) return;
+    const rest = models.filter((m) => !ids.has(m.id));
+    const saved = models.flatMap((m) => (ids.has(m.id) && m.storageId ? [m.storageId] : []));
+    const undo = canUndo
+      ? {
+          ids,
+          models,
+          modelsLeft: rest,
+          records: takeSavedWorkspaceModels(rest.length === 0 ? 'all' : saved),
+          sharedOffset: sharedOffsetRef.current,
+          mode: workspaceModeRef.current,
+          categoryColors,
+          selected: selectedElement && ids.has(selectedElement.modelId) ? selectedElement : null,
+          measurements,
+          clashes,
+          clashHasRun,
+          clashRun: clashRunRef.current,
+        }
+      : null;
+    if (!undo) for (const id of saved) void removeSavedWorkspaceModel(id);
     setModels((prev) => {
-      const next = prev.filter((m) => m.id !== modelId);
+      const next = prev.filter((m) => !ids.has(m.id));
       if (next.length === 0) {
         sharedOffsetRef.current = null;
         workspaceModeRef.current = 'empty';
         setWorkspaceMode('empty');
-        void clearSavedWorkspaceModels();
+        if (!undo || rest.length > 0) void clearSavedWorkspaceModels(); // with an undo its records were taken out above
         setCategoryColors({});
       }
       return next;
     });
-    if (selectedElement?.modelId === modelId) setSelectedElement(null);
+    if (selectedElement && ids.has(selectedElement.modelId)) setSelectedElement(null);
     // Measurements belong to what was measured: drop those whose points no longer lie on any remaining model.
     {
-      const rest = models.filter((m) => m.id !== modelId);
       const boxes = rest.map((m) => {
         const b = new THREE.Box3().setFromObject(m.group);
         const pad = Math.max(0.5, b.getSize(new THREE.Vector3()).length() * 0.01);
         return b.expandByScalar(pad);
       });
       const onRest = (p: [number, number, number]) => boxes.some((b) => b.containsPoint(new THREE.Vector3(...p)));
-      setMeasurements((prev) =>
+      const left = (list: MeasurementRecord[]) =>
         rest.length === 0
           ? []
-          : prev.filter((m) =>
+          : list.filter((m) =>
               m.modelIds && m.modelIds.length > 0
-                ? m.modelIds.some((id) => id !== modelId) // stays while another file it was taken on is loaded
+                ? m.modelIds.some((id) => !ids.has(id)) // stays while another file it was taken on is loaded
                 : onRest(m.p1) && onRest(m.p2),
-            ),
-      );
+            );
+      setMeasurements(left);
+      if (undo) {
+        removedIdsRef.current = ids;
+        setRemoved({ ...undo, measurementsLeft: left(measurements) });
+      }
     }
-    const leftClashes = clashes.filter((c) => c.modelAId !== modelId && c.modelBId !== modelId);
+    const leftClashes = clashes.filter((c) => !ids.has(c.modelAId) && !ids.has(c.modelBId));
     setClashes(leftClashes);
     // nothing is left to show, and nothing was checked without that model: say "not run", not "no clashes found"
     if (leftClashes.length === 0) {
       setClashHasRun(false);
       clashRunRef.current = null;
     }
+  };
+
+  const undoRemoveModels = () => {
+    const r = removed;
+    if (!r) return;
+    setRemoved(null);
+    void r.records.then(putBackSavedWorkspaceModels);
+    if (models.length === 0) {
+      // the workspace was emptied with it
+      sharedOffsetRef.current = r.sharedOffset;
+      workspaceModeRef.current = r.mode;
+      setWorkspaceMode(r.mode);
+      setCategoryColors(r.categoryColors);
+    }
+    setModels((now) => putBack(r.models, r.modelsLeft, now));
+    setMeasurements((now) => putBack(r.measurements, r.measurementsLeft, now));
+    // a clash check that ran without these files is the newer result: it stays
+    if (clashRunRef.current === null || clashRunRef.current === r.clashRun) {
+      const left = r.clashes.filter((c) => !r.ids.has(c.modelAId) && !r.ids.has(c.modelBId));
+      setClashes((now) => putBack(r.clashes, left, now));
+      setClashHasRun(r.clashHasRun);
+      clashRunRef.current = r.clashRun;
+    }
+    if (r.selected && !selectedElement) setSelectedElement(r.selected);
   };
 
   const FOLDER_CONFIRM_FILES = 20;
@@ -1809,7 +1902,7 @@ export default function App() {
   const clashesRef = useRef<ClashRecord[]>([]);
   clashesRef.current = clashes;
   const clashTruncatedRef = useRef(false);
-  const clashRunRef = useRef<{ at: string; modelIds: string[]; toleranceMm: number; clearanceMm: number; truncated: boolean; tested: ReturnType<typeof makePairTester> } | null>(null);
+  const clashRunRef = useRef<ClashRunInfo | null>(null);
   const langRef = useRef<string>(lang);
   langRef.current = lang;
   const setWsViewRef = useRef<((v: { projection?: 'ortho' | 'perspective'; direction?: 'top' | 'free'; cutAbove?: number | null; split?: SplitMode }) => void) | null>(null);
@@ -2763,7 +2856,7 @@ export default function App() {
     const base = m.fileName.replace(/ · p\.\d+$/, '');
     const same = models.filter((x) => x.fileName.replace(/ · p\.\d+$/, '') === base).map((x) => x.id);
     addDoc(base, m.rawBuffer);
-    for (const id of same) removeModel(id);
+    removeModels(same, false); // it is still open, as a document
   };
 
   const rescaleModel = async (modelId: string, ratio: number, auto = false) => {
@@ -3169,7 +3262,7 @@ export default function App() {
           onModelFlatChange={changeModelFlat}
           onToggleModelTint={toggleModelTint}
           onChangeModelTintColor={changeModelTintColor}
-          onRemoveModel={removeModel}
+          onRemoveModels={(ids) => removeModels(ids)}
           onChangePointCloud={(modelId, patch) => {
             setModels((prev) =>
               prev.map((m) => {
@@ -3885,6 +3978,18 @@ export default function App() {
           <span>{infoMsg}</span>
           <button onClick={() => setInfoMsg(null)} className="text-sky-300 hover:text-white">
             ✕
+          </button>
+        </div>
+      )}
+
+      {removed && (
+        <div role="status" data-testid="model-removed-bar" className="fixed top-16 max-sm:top-auto max-sm:bottom-6 left-1/2 -translate-x-1/2 z-40 max-sm:z-[65] max-w-[calc(100vw-2rem)] px-4 py-2.5 rounded-lg bg-slate-800 border border-white/15 text-xs text-slate-100 flex items-center gap-3 shadow-xl">
+          <span>{removed.ids.size > 1 ? t.inspector.modelsRemoved.replace('{n}', String(removed.ids.size)) : t.inspector.modelRemoved}</span>
+          <button data-testid="model-undo-remove" onClick={undoRemoveModels} className="font-semibold text-sky-300 hover:text-white">
+            {t.issues.undoDelete}
+          </button>
+          <button data-testid="model-undo-close" onClick={() => setRemoved(null)} aria-label={t.modules.close} className="text-slate-400 hover:text-white">
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
