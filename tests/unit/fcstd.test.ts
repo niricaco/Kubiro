@@ -53,6 +53,29 @@ describe('FreeCAD documents', () => {
     ]);
   }, 30_000);
 
+  it('reads a file made to be slow in a moment', () => {
+    const n = 20_000;
+    const bad = ['name="Transparency"', '<Property name="Transparency"', '<Property name="Group" type="x"><LinkList>', '<Property name="Shape"><Part ', '<Property name="ShapeAppearance">  '];
+    for (const piece of bad) {
+      const started = performance.now();
+      readFcstdLooks(`<ViewProvider name="A">${piece.repeat(n)}`, {});
+      readFcstdObjects(`<Document><ObjectData><Object name="A">${piece.repeat(n)}`, `<ViewProvider name="A">${piece.repeat(n)}`);
+      expect(performance.now() - started, piece).toBeLessThan(200);
+    }
+    // many objects in one group each, all naming the same long list: it is read once
+    const list = new Uint8Array(4 + 4 * 100_000);
+    new DataView(list.buffer).setUint32(0, 100_000, true);
+    const gui = Array.from({ length: 2000 }, (_, i) => `<ViewProvider name="P${i}"><Property name="DiffuseColor" type="x"><ColorList file="D"/></Property></ViewProvider>`).join('');
+    const looks = readFcstdLooks(gui, { D: list });
+    expect(looks.size).toBe(2000);
+    expect(looks.get('P0')).toBe(looks.get('P1999'));
+  });
+
+  it('keeps a label with special characters and the first property of a name', () => {
+    const xml = `<Document><ObjectData><Object name="A"><Property name="Label" type="s"><String value="A > B &amp; C"/></Property><Property name="Label" type="s"><String value="later"/></Property></Object></ObjectData></Document>`;
+    expect(readFcstdObjects(xml)[0].label).toBe('A > B & C');
+  });
+
   it('opens files without colours, or with a damaged colour list, in the usual look', async () => {
     const plain = await fcstdToObject(fixture);
     expect(plain.children.map((c) => ((c as THREE.Mesh).material as THREE.MeshStandardMaterial).color.getHexString())).toEqual(['94a3b8', '94a3b8']);

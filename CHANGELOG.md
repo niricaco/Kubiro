@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.101.5] - 2026-12-30
+
+### Security
+- A FreeCAD, DXF or DWG file, or an Internet shortcut, made to be slow to read could freeze the tab for minutes. The text in these files is now read in one pass. Nothing in such a file could run or leave the computer. Ordinary files open as before.
+
 ## [1.101.4] - 2026-12-30
 
 ### Fixed

@@ -26,4 +26,16 @@ describe('cleanCadText', () => {
     expect(cleanCadText('xqc;sprinkler tartály', true)).toEqual(['sprinkler tartály']);
     expect(cleanCadText('qc;DN50 t0;x', true)).toEqual(['DN50 x']);
   });
+
+  it('writes stacked fractions on one line', () => {
+    expect(cleanCadText('\\S1/2; x \\S3^4; \\S5#6;', true)).toEqual(['1/2 x 3/4 5/6']);
+  });
+
+  it('cleans a text made to be slow in a moment', () => {
+    for (const text of ['\\S'.repeat(100_000), '\\Sa/'.repeat(100_000), `${'\\S'.repeat(100_000)};`, `${' '.repeat(100_000)}x`]) {
+      const started = performance.now();
+      cleanCadText(text, true);
+      expect(performance.now() - started, text.slice(0, 8)).toBeLessThan(200);
+    }
+  });
 });

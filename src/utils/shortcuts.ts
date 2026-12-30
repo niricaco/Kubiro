@@ -99,9 +99,9 @@ export function parseLnk(bytes: Uint8Array): LnkInfo | null {
 
 /** Path of a file:/// address in an Internet shortcut (.url); null for web addresses. */
 export function parseUrlShortcut(text: string): string | null {
-  const m = text.match(/^\s*URL\s*=\s*(.+?)\s*$/im);
-  if (!m || !/^file:/i.test(m[1])) return null;
-  return fileUrlToPath(m[1]);
+  const url = text.match(/^[ \t]*URL[ \t]*=(.*)$/im)?.[1].trim();
+  if (!url || !/^file:/i.test(url)) return null;
+  return fileUrlToPath(url);
 }
 
 /** file:///D:/a%20b/x.ifc -> D:\a b\x.ifc; file://server/share/x -> \\server\share\x; file:///home/x -> /home/x */

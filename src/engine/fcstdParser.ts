@@ -12,6 +12,8 @@ import { cadSolidsToObject } from './occtConverter';
 
 /** The most an FCStd file may unpack to. */
 const MAX_UNPACKED_BYTES = 512 * 1024 * 1024;
+/** The most entries a list of face colours may have; a longer one is not used. */
+const MAX_LOOK_ENTRIES = 1_000_000;
 
 export interface FcstdObject {
   name: string;
@@ -38,9 +40,31 @@ const unescapeXml = (s: string) =>
     return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[e.toLowerCase()] ?? '';
   });
 
-const attr = (s: string, re: RegExp): string | undefined => {
-  const m = re.exec(s);
-  return m ? unescapeXml(m[1]) : undefined;
+/**
+ * The properties in a piece of XML: what follows the opening tag of each `<Property name="...">`, by name (the first one
+ * of a name counts). The file comes from anywhere, so the text is cut at the tags once and each piece is only looked at
+ * from its start: a pattern searched through the whole text can take minutes on a file made for that.
+ */
+const propertiesOf = (xml: string): Map<string, string> => {
+  const out = new Map<string, string>();
+  for (const piece of xml.split('<Property name="').slice(1)) {
+    const quote = piece.indexOf('"');
+    const end = piece.indexOf('>', quote);
+    if (quote < 0 || end < 0) continue;
+    const name = unescapeXml(piece.slice(0, quote));
+    if (!out.has(name)) out.set(name, piece.slice(end + 1).trimStart());
+  }
+  return out;
+};
+
+/** The attribute of the element a property value starts with: `attrOf('<String value="x"/>', 'String', 'value')` is "x". */
+const attrOf = (value: string | undefined, element: string, name: string): string | undefined => {
+  if (!value?.startsWith(`<${element}`)) return undefined;
+  const at = value.slice(0, value.indexOf('>') + 1).indexOf(` ${name}="`);
+  if (at < 0) return undefined;
+  const from = at + name.length + 3;
+  const to = value.indexOf('"', from);
+  return to < 0 ? undefined : unescapeXml(value.slice(from, to));
 };
 
 /** The objects of a Document.xml (FreeCAD 0.19 ... 1.x). Exported for tests. */
@@ -54,21 +78,26 @@ export function readFcstdObjects(documentXml: string, guiXml = ''): FcstdObject[
   const guiVisible = new Map<string, boolean>();
   for (const part of guiXml.split('<ViewProvider name="').slice(1)) {
     const name = unescapeXml(part.slice(0, part.indexOf('"')));
-    const v = /name="Visibility"[^>]*>\s*<Bool value="(\w+)"/.exec(part);
-    if (v) guiVisible.set(name, v[1] === 'true');
+    const v = attrOf(propertiesOf(part).get('Visibility'), 'Bool', 'value');
+    if (v) guiVisible.set(name, v === 'true');
   }
   const out: FcstdObject[] = [];
   const parentOf = new Map<string, string[]>();
   for (const chunk of chunks) {
     const name = unescapeXml(chunk.slice(0, chunk.indexOf('"')));
-    const label = attr(chunk, /name="Label"[^>]*>\s*<String value="([^"]*)"/) ?? name;
-    const vis = /name="Visibility"[^>]*>\s*<Bool value="(\w+)"/.exec(chunk);
-    const shapeFile = attr(chunk, /name="Shape"[^>]*>\s*<Part[^>]*\bfile="([^"]+)"/) ?? null;
-    const ifc = attr(chunk, /name="IfcType"[^>]*>\s*<String value="([^"]*)"/) ?? '';
-    for (const l of chunk.matchAll(/name="Group"[^>]*>\s*<LinkList[^>]*>([\s\S]*?)<\/LinkList>/g)) {
-      for (const c of l[1].matchAll(/<Link value="([^"]*)"/g)) {
-        const k = unescapeXml(c[1]);
-        parentOf.set(k, [...(parentOf.get(k) ?? []), name]);
+    const props = propertiesOf(chunk);
+    const label = attrOf(props.get('Label'), 'String', 'value') ?? name;
+    const vis = attrOf(props.get('Visibility'), 'Bool', 'value');
+    const shapeFile = attrOf(props.get('Shape'), 'Part', 'file') || null;
+    const ifc = attrOf(props.get('IfcType'), 'String', 'value') ?? '';
+    const members = props.get('Group');
+    if (members?.startsWith('<LinkList')) {
+      const end = members.indexOf('</LinkList>');
+      for (const c of members.slice(0, Math.max(0, end)).split('<Link value="').slice(1)) {
+        const k = unescapeXml(c.slice(0, Math.max(0, c.indexOf('"'))));
+        const parents = parentOf.get(k);
+        if (parents) parents.push(name);
+        else parentOf.set(k, [name]);
       }
     }
     out.push({
@@ -76,7 +105,7 @@ export function readFcstdObjects(documentXml: string, guiXml = ''): FcstdObject[
       label,
       type: types.get(name) ?? '',
       ifcType: ifc === 'Undefined' || ifc === 'Not Applicable' ? '' : ifc,
-      visible: vis ? vis[1] === 'true' : guiVisible.get(name) ?? true,
+      visible: vis ? vis === 'true' : guiVisible.get(name) ?? true,
       shapeFile,
       parents: [],
       parentNames: [],
@@ -92,7 +121,8 @@ export function readFcstdObjects(documentXml: string, guiXml = ''): FcstdObject[
 
 /**
  * The colours of the objects, by internal name. FreeCAD 1.x keeps a list of materials (`ShapeAppearance`); older files
- * have one `ShapeColor` and, when faces were coloured one by one, a list in `DiffuseColor`. Exported for tests.
+ * have one `ShapeColor` and, when faces were coloured one by one, a list in `DiffuseColor`. Objects that name the same list
+ * share what was read from it. Exported for tests.
  */
 export function readFcstdLooks(guiXml: string, files: Record<string, Uint8Array>): Map<string, FcstdLook> {
   const looks = new Map<string, FcstdLook>();
@@ -102,28 +132,39 @@ export function readFcstdLooks(guiXml: string, files: Record<string, Uint8Array>
     if (!bytes || bytes.byteLength < 4) return null;
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const count = view.getUint32(0, true);
-    return count > 0 && 4 + count * size <= bytes.byteLength ? { view, count } : null;
+    return count > 0 && count <= MAX_LOOK_ENTRIES && 4 + count * size <= bytes.byteLength ? { view, count } : null;
+  };
+  const shared = new Map<string, FcstdLook>();
+  const once = (key: string, read: () => FcstdLook): FcstdLook => {
+    const known = shared.get(key);
+    if (known) return known;
+    const look = read();
+    shared.set(key, look);
+    return look;
   };
   for (const part of guiXml.split('<ViewProvider name="').slice(1)) {
     const name = unescapeXml(part.slice(0, part.indexOf('"')));
-    const percent = Number(attr(part, /name="Transparency"[^>]*>\s*<Integer value="(\d+)"/) ?? 0);
-    const transparency = Math.min(1, percent / 100);
+    const props = propertiesOf(part);
+    const percent = Number(attrOf(props.get('Transparency'), 'Integer', 'value') ?? 0);
+    const transparency = percent > 0 ? Math.min(1, percent / 100) : 0;
     // a material: ambient, diffuse, specular and emissive colour, shininess, transparency (texts follow after all of them)
-    const materials = list(attr(part, /name="ShapeAppearance"[^>]*>\s*<MaterialList[^>]*\bfile="([^"]+)"/), 24);
+    const materialFile = attrOf(props.get('ShapeAppearance'), 'MaterialList', 'file');
+    const materials = list(materialFile, 24);
     if (materials) {
-      looks.set(name, Array.from({ length: materials.count }, (_, i) => {
+      looks.set(name, once(`m ${transparency} ${materialFile}`, () => Array.from({ length: materials.count }, (_, i) => {
         const own = materials.view.getFloat32(4 + i * 24 + 20, true);
         return { color: materials.view.getUint32(4 + i * 24 + 4, true) >>> 8, transparency: own >= 0 && own <= 1 ? own : transparency };
-      }));
+      })));
       continue;
     }
-    const colors = list(attr(part, /name="DiffuseColor"[^>]*>\s*<ColorList[^>]*\bfile="([^"]+)"/), 4);
+    const colorFile = attrOf(props.get('DiffuseColor'), 'ColorList', 'file');
+    const colors = list(colorFile, 4);
     if (colors) {
-      looks.set(name, Array.from({ length: colors.count }, (_, i) => ({ color: colors.view.getUint32(4 + i * 4, true) >>> 8, transparency })));
+      looks.set(name, once(`c ${transparency} ${colorFile}`, () => Array.from({ length: colors.count }, (_, i) => ({ color: colors.view.getUint32(4 + i * 4, true) >>> 8, transparency }))));
       continue;
     }
-    const one = attr(part, /name="ShapeColor"[^>]*>\s*<PropertyColor value="(\d+)"/);
-    if (one !== undefined) looks.set(name, [{ color: Number(one) >>> 8, transparency }]);
+    const one = attrOf(props.get('ShapeColor'), 'PropertyColor', 'value');
+    if (one !== undefined && /^\d{1,10}$/.test(one)) looks.set(name, [{ color: Number(one) >>> 8, transparency }]);
   }
   return looks;
 }

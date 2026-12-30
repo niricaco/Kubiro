@@ -57,4 +57,17 @@ describe('desktop: paths of the shortcuts in a drop', () => {
       ),
     ).toEqual(['D:\\Desk\\own.lnk', 'D:\\Jobs\\Package\\MEP\\inner.lnk']);
   });
+
+describe('an Internet shortcut made to be slow', () => {
+  it('is read in a moment', () => {
+    for (const text of ['\n'.repeat(100_000), `URL=${' '.repeat(100_000)}x`, `URL=file:///a${' '.repeat(100_000)}x`]) {
+      const started = performance.now();
+      parseUrlShortcut(text);
+      expect(performance.now() - started).toBeLessThan(200);
+    }
+  });
+  it('still gives the path with spaces around it', () => {
+    expect(parseUrlShortcut('[InternetShortcut]\r\n URL = file:///D:/a%20b/x.ifc  \r\n')).toBe('D:\\a b\\x.ifc');
+  });
+});
 });
