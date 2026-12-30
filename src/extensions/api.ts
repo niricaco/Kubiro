@@ -57,7 +57,7 @@ export interface ElementInfo {
   properties: PropertyInfo[];
   /** The type object the element is linked to. Left out when it has none; `ModelInfo.typeStatus` tells why. Added in 1.104. */
   typeInfo?: TypeInfo;
-  /** Names of the assigned materials. Left out when it has none; `ModelInfo.materialStatus` tells why. Added in 1.104. */
+  /** Names of the assigned materials (at most 256). Left out when it has none; `ModelInfo.materialStatus` tells why. Added in 1.104. */
   materials?: string[];
 }
 

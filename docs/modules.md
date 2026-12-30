@@ -82,7 +82,7 @@ version of Kubiro first, or stop when a part starts with the same element as the
 everything in every version.
 
 Types and materials (1.104+): `host.models.element(id)` gives `typeInfo` (`{ name, properties }` of the linked type object, IFC
-`IfcRelDefinesByType`) and `materials` (names, also from layer, profile and constituent sets; an element without its own has
+`IfcRelDefinesByType`) and `materials` (at most 256 names, also from layer, profile and constituent sets; an element without its own has
 those of its type). `elements({ include: ['typeInfo', 'materials'] })` adds them to the list; without `include` the list is as before.
 A missing field means the element has none, and the model tells why: `typeStatus` and `materialStatus` in `models.list()` are
 `'read'` (the file has such data), `'none'` (searched, the file has none) or `'unsupported'` (not searched: another format, or a
