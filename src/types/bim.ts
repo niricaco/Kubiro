@@ -43,6 +43,48 @@ export interface IfcUnitInfo {
   offset?: number;
 }
 
+export interface IfcClassificationInfo {
+  /** Name of the classification (Uniclass ...); empty when the file does not say. */
+  system: string;
+  code?: string;
+  name?: string;
+  /** Codes of the references above this one, the nearest first. */
+  parentCodes?: string[];
+}
+
+/** How an object is a part of another one: of an assembly, a group, a storey or space; an opening of its wall, a door of its opening. */
+export type IfcPartRelation = 'aggregates' | 'nests' | 'group' | 'container' | 'voids' | 'fills';
+
+export interface IfcPartOf {
+  relation: IfcPartRelation;
+  /** Express id of the whole. */
+  id: number;
+}
+
+/** An object as the IFC file describes it; a field is left out where the file leaves it empty. */
+export interface IfcObjectData {
+  /** Class in capitals (IFCWALL). */
+  type: string;
+  globalId: string;
+  name?: string;
+  description?: string;
+  objectType?: string;
+  longName?: string;
+  tag?: string;
+  classifications?: readonly IfcClassificationInfo[];
+  partOf?: readonly IfcPartOf[];
+}
+
+/** Everything an IFC file says of its objects that the viewer itself does not need: for modules, see src/extensions. */
+export interface IfcFileObjects {
+  /** Every object of the file by express id, with a shape or without. */
+  objects: ReadonlyMap<number, IfcObjectData>;
+  /** Properties, types, materials and predefined types of the objects without a shape (elements have their own). */
+  withoutShape: ReadonlyMap<number, { propertySets: IfcPropertySetInfo[]; typeInfo?: IfcTypeInfo; materials?: readonly string[]; predefinedType?: string }>;
+  hasClassifications: boolean;
+  hasParts: boolean;
+}
+
 export type IfcScalar = string | number | boolean | null;
 
 export interface IfcValueData {
@@ -97,6 +139,7 @@ export interface IfcTypeInfo {
   predefinedType?: string;
   /** What a USERDEFINED predefined type stands for. */
   elementType?: string;
+  classifications?: readonly IfcClassificationInfo[];
 }
 
 /** 'read': the file links such data to elements; 'none': it was looked for and there is none; 'unsupported': not looked for. */
@@ -253,6 +296,8 @@ export interface LoadedIfcModel {
   predefinedTypeStatus?: LinkedDataStatus;
   /** Units of an IFC project by kind (LENGTHUNIT ...). */
   units?: Record<string, IfcUnitInfo>;
+  /** IFC files read from their text only. */
+  ifcObjects?: IfcFileObjects;
   materialStatus?: LinkedDataStatus;
   storageId?: string;
 }

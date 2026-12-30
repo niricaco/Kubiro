@@ -6,6 +6,7 @@ import {
   IfcPropertySetInfo,
   LoadedIfcModel,
   ModelBatchEntry,
+  IfcFileObjects,
 } from '../types/bim';
 import { getIfcCategoryMeta, MODEL_TINT_PALETTE } from '../utils/ifcCategories';
 import { en } from '../i18n/en';
@@ -15,6 +16,7 @@ import { yieldNow } from '../utils/yieldNow';
 import { BatchGeometryView } from './batchGeometry';
 import { installBatchCulling, spatialOrder } from '../utils/batchCulling';
 import { createStepIndexer, type StepIndex } from './stepText';
+import { readIfcObjects, type IfcObjects } from './ifcObjects';
 import { readPredefinedType } from './ifcPredefined';
 import { createRoundBodyTest, readElementHeader, readPropertySetsFromText, type TextPropertySets } from './ifcText';
 import {
@@ -581,6 +583,7 @@ async function parseIfcThrough(
   let stepIndex: StepIndex | null = null;
   let psetLookup: Map<number, IfcPropertySetInfo[]> | null = null;
   let linked: TextPropertySets | null = null; // types and materials: from the file text only
+  let described: IfcObjects | null = null; // plain attributes, classifications and part relations: the same
   let known: IfcMeta;
   try {
     onProgress?.({
@@ -621,11 +624,16 @@ async function parseIfcThrough(
           await yieldToMain();
         }, known.schema);
         psetLookup = linked.byElement;
+        described = await readIfcObjects(stepIndex, async () => {
+          if (failure) throw failure;
+          await yieldToMain();
+        });
       } catch {
         // whatever the text reader tripped over must not stop the file from opening: the engine reads it instead
         stepIndex = null;
         psetLookup = null;
         linked = null;
+        described = null;
       }
     }
 
@@ -794,6 +802,28 @@ async function parseIfcThrough(
     elements.set(expressID, record);
   }
 
+  let ifcObjects: IfcFileObjects | undefined;
+  if (stepIndex && linked && described) {
+    for (const [id, list] of described.ofTypes) {
+      const type = linked.types.get(id);
+      if (type) type.classifications = list;
+    }
+    const withoutShape: Map<number, NonNullable<ReturnType<IfcFileObjects['withoutShape']['get']>>> = new Map();
+    for (const id of described.objects.keys()) {
+      if (elements.has(id)) continue;
+      const typeInfo = linked.typeOf.get(id);
+      const materials = linked.materialsOf.get(id);
+      const predefinedType = readPredefinedType(stepIndex, id, schema);
+      withoutShape.set(id, {
+        propertySets: linked.byElement.get(id) ?? [],
+        ...(typeInfo ? { typeInfo } : {}),
+        ...(materials ? { materials } : {}),
+        ...(predefinedType ? { predefinedType } : {}),
+      });
+    }
+    ifcObjects = { objects: described.objects, withoutShape, hasClassifications: described.hasClassifications, hasParts: described.hasParts };
+  }
+
   let ownOffset = new THREE.Vector3(0, 0, 0);
   if (rawCenterXs.length > 0 && !rawBox.isEmpty()) {
     if (rawCenterXs.length > 10) {
@@ -943,6 +973,7 @@ async function parseIfcThrough(
     propertyDataStatus: linked ? (linked.hasPropertyData ? 'read' : 'none') : 'unsupported',
     predefinedTypeStatus: linked ? (hasPredefinedType ? 'read' : 'none') : 'unsupported',
     ...(linked && Object.keys(linked.units).length > 0 ? { units: linked.units } : {}),
+    ...(ifcObjects ? { ifcObjects } : {}),
     materialStatus: linked ? (linked.materialsOf.size > 0 ? 'read' : 'none') : 'unsupported',
     georef,
     north,

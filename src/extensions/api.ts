@@ -96,6 +96,73 @@ export interface ElementInfo {
   predefinedType?: string;
   /** IFC ObjectType: says what USERDEFINED stands for. Added in 1.110. */
   objectType?: string;
+  /** Plain IFC attributes that are filled in. `Name` is that of the file, while `name` is never empty. Added in 1.111. */
+  attributes?: IfcAttributes;
+  /** Classification references of the element itself; those of its type are in `typeInfo`. Added in 1.111. */
+  classifications?: Classification[];
+  /** What the element is a direct part of; look the whole up with `models.object(id)` to go further up. Added in 1.111. */
+  partOf?: PartOf[];
+}
+
+export interface IfcAttributes {
+  GlobalId?: string;
+  Name?: string;
+  Description?: string;
+  ObjectType?: string;
+  LongName?: string;
+  Tag?: string;
+}
+
+export interface Classification {
+  /** Name of the classification system; empty when the file does not say. */
+  system: string;
+  code?: string;
+  name?: string;
+  /** Codes of the references above this one, the nearest first. */
+  parentCodes?: string[];
+}
+
+export interface PartOf {
+  /** 'container' = in a storey, space ...; 'voids' = an opening in a wall; 'fills' = a door in an opening; the others as IFC names them. */
+  relation: 'aggregates' | 'nests' | 'group' | 'container' | 'voids' | 'fills';
+  /** The whole, for `models.object(id)`. */
+  id: string;
+  /** IFC class of the whole in capitals. */
+  type: string;
+  name: string;
+}
+
+/** An object of an IFC file, with a shape or without one (a storey, a space, a group, an assembly of parts ...). */
+export interface ObjectInfo {
+  /** The same as `ElementInfo.id` when the object is an element of the viewer. */
+  id: string;
+  modelId: string;
+  /** IFC class in capitals: IFCSPACE ... (`ElementInfo.type` is written as the viewer shows it). */
+  type: string;
+  /** Is it an element of the viewer? Then `models.element(id)` works too. */
+  hasShape: boolean;
+  attributes: IfcAttributes;
+  properties?: PropertyInfo[];
+  typeInfo?: TypeInfo;
+  materials?: string[];
+  predefinedType?: string;
+  classifications?: Classification[];
+  partOf?: PartOf[];
+}
+
+/** Filter for `models.objects`: all optional, combined with AND. */
+export interface ObjectQuery {
+  modelId?: string;
+  /** IFC classes to keep, case-insensitive. */
+  types?: string[];
+  /** true: only those with a shape, false: only those without. */
+  hasShape?: boolean;
+  /** Only visible models (default true). */
+  visibleOnly?: boolean;
+  limit?: number;
+  offset?: number;
+  /** Adds the properties with their raw values; the rest is always there. */
+  include?: 'properties'[];
 }
 
 /** The type an element is an occurrence of (IFC: IfcWallType, IfcDoorStyle ... through IfcRelDefinesByType). */
@@ -108,6 +175,8 @@ export interface TypeInfo {
   predefinedType?: string;
   /** IFC ElementType: says what USERDEFINED stands for. Added in 1.110. */
   elementType?: string;
+  /** Classification references of the type object. Added in 1.111. */
+  classifications?: Classification[];
 }
 
 /**
@@ -145,9 +214,10 @@ export interface ElementQuery {
   /**
    * Adds these to every element that has them (1.104+; older versions ignore it). Not given: the list stays as small as before.
    * Elements of the same type share one `typeInfo` object, and equal properties one object each: treat them as read-only.
+   * 'attributes', 'classifications' and 'partOf' were added in 1.111.
    * 'properties' (with `data`) and 'predefinedType' (with `objectType`) were added in 1.110. Read a big model in parts then.
    */
-  include?: ('typeInfo' | 'materials' | 'properties' | 'predefinedType')[];
+  include?: ('typeInfo' | 'materials' | 'properties' | 'predefinedType' | 'attributes' | 'classifications' | 'partOf')[];
 }
 
 export interface ModelInfo {
@@ -177,6 +247,12 @@ export interface ModelInfo {
   propertyDataStatus?: LinkedDataStatus;
   /** Do elements or their types have a predefined type? Added in Kubiro 1.110: check that it is there. */
   predefinedTypeStatus?: LinkedDataStatus;
+  /** Were attributes, and objects without a shape, read? 'read' or 'unsupported'. Added in Kubiro 1.111: check that it is there. */
+  attributeStatus?: LinkedDataStatus;
+  /** Do objects or their types have classification references? Added in Kubiro 1.111: check that it is there. */
+  classificationStatus?: LinkedDataStatus;
+  /** Are objects parts of others? Added in Kubiro 1.111: check that it is there. */
+  partOfStatus?: LinkedDataStatus;
   /** Version of IFC the file states (IFC2X3, IFC4, IFC4X3_ADD2 ...); left out for other formats. Added in Kubiro 1.110. */
   ifcSchema?: string;
   /** Units of the IFC project by kind (LENGTHUNIT, AREAUNIT ...). Added in Kubiro 1.110. */
@@ -384,6 +460,14 @@ export interface ModelsApi {
    * beams and slabs of a hall). Works for every format that has elements. Optional: check that it exists.
    */
   elements?(query?: ElementQuery): ElementSummary[];
+  /**
+   * Objects of the open IFC files, also those without a shape, which `elements` does not list: storeys, spaces, groups,
+   * assemblies ... Other formats have none; `ModelInfo.attributeStatus` tells a file that could not be read this way.
+   * Added in Kubiro 1.111: optional, check that it exists.
+   */
+  objects?(query?: ObjectQuery): ObjectInfo[];
+  /** One object with its properties. Added in Kubiro 1.111: optional, check that it exists. */
+  object?(id: string): ObjectInfo | null;
   /**
    * The triangles of one element, in viewer space, as a copy the module may keep or change. null for an element without
    * surfaces (drawing lines, points), an unknown id, or one with more triangles than `maxTriangles` when that is given.

@@ -132,6 +132,8 @@ export interface TextPropertySets {
   relations: number;
   /** The type object of every element that is linked to one. */
   typeOf: Map<number, IfcTypeInfo>;
+  /** The type objects themselves by express id. */
+  types: Map<number, IfcTypeInfo | null>;
   /** Material names of every element that has some, its own or those of its type. */
   materialsOf: Map<number, readonly string[]>;
   /** Units of the project by kind. */
@@ -370,7 +372,7 @@ export async function readPropertySetsFromText(
     const names = materialsOf.has(eid) ? undefined : materialsOf.get(typeId);
     if (names) materialsOf.set(eid, names);
   }
-  return { byElement, relations, typeOf, materialsOf, units, hasPropertyData };
+  return { byElement, relations, typeOf, types, materialsOf, units, hasPropertyData };
 }
 
 export interface TextElementHeader {
