@@ -358,6 +358,7 @@ describe('FreeCAD documents', () => {
     expect(set.properties.length).toBe(200);
     expect(set.properties[0].value.length).toBe(501);
   });
+
   it('keeps every name of an object to a length that can be shown', async () => {
     const { zipSync, strToU8 } = await import('fflate');
     const long = 'n'.repeat(5000);
@@ -372,18 +373,28 @@ describe('FreeCAD documents', () => {
     const kind = await fcstdToObject(file(`Part::${long}`, ''));
     expect(kind.children[0].userData.assemblyPath.map((n: string) => n.length)).toEqual([200]);
   }, 30_000);
+
   it('loads a hidden object as hidden, but not the steps another object is made from', async () => {
     const { zipSync, strToU8 } = await import('fflate');
     const object = (name: string, visible: boolean, more = '') =>
       `<Object name="${name}"><Properties><Property name="Label" type="App::PropertyString"><String value="${name}"/></Property><Property name="Visibility" type="App::PropertyBool"><Bool value="${visible}"/></Property><Property name="Shape" type="Part::PropertyPartShape"><Part file="${name}.brp"/></Property>${more}</Properties></Object>`;
-    const names = ['Cut', 'Operand', 'Tool', 'Spare', 'Broken'];
+    const names = ['Cut', 'Operand', 'Tool', 'Spare', 'Broken', 'Gone'];
     const box = unzipSync(fixture)['Box.Shape.brp'];
     const uses = '<Property name="Base" type="App::PropertyLink"><Link value="Operand"/></Property><Property name="Shapes" type="App::PropertyLinkList"><LinkList count="1"><Link value="Tool"/></LinkList></Property>';
-    const xml = `<Document><Objects>${names.map((n, i) => `<Object type="Part::Feature" name="${n}" id="${i + 1}"/>`).join('')}</Objects><ObjectData>${object('Cut', true, uses)}${object('Operand', false)}${object('Tool', false)}${object('Spare', false)}${object('Broken', false)}</ObjectData></Document>`;
+    const xml = `<Document><Objects>${names.map((n, i) => `<Object type="Part::Feature" name="${n}" id="${i + 1}"/>`).join('')}</Objects><ObjectData>${object('Cut', true, uses)}${object('Operand', false)}${object('Tool', false)}${object('Spare', false)}${object('Broken', false)}${object('Gone', false)}</ObjectData></Document>`;
     const files: Record<string, Uint8Array> = { 'Document.xml': strToU8(xml) };
-    for (const n of names) files[`${n}.brp`] = n === 'Broken' ? strToU8('not a shape') : box;
+    for (const n of names) if (n !== 'Gone') files[`${n}.brp`] = n === 'Broken' ? strToU8('not a shape') : box;
     const group = await fcstdToObject(zipSync(files));
     expect(group.children.map((c) => [c.name, !!c.userData.hiddenInFile])).toEqual([['Cut', false], ['Spare', true]]);
-    expect(group.userData.notShown).toBeUndefined(); // FreeCAD does not show the broken one either
+    expect(group.userData.notShown).toBeUndefined(); // FreeCAD does not show the broken ones either
+    // but they are missing in the tree, and the message after loading says so
+    expect(group.userData.hiddenLeftOut).toEqual(['Gone', 'Broken']);
+    const { parseMeshFile } = await import('../../src/engine/meshParser');
+    const { notice } = await parseMeshFile(new Uint8Array(0), 'm.FCStd', 0, null, false, 'en', { object: group });
+    expect(notice).toContain('Gone, Broken');
+    // hidden objects over the limit are named, too; the shown ones come first
+    const few = await fcstdToObject(zipSync(files), 1);
+    expect(few.children.map((c) => c.name)).toEqual(['Cut']);
+    expect(few.userData.hiddenLeftOut).toEqual(['Gone', 'Spare', 'Broken']);
   }, 30_000);
 });

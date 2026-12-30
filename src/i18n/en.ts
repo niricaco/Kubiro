@@ -593,6 +593,7 @@ export const en = {
     meshInvalid: '"{file}": {n} triangles with invalid coordinates were left out.',
     meshExternalSkipped: '"{file}": {n} texture(s) or other resource(s) stored outside the file were not loaded. Kubiro only reads what is inside the file; those surfaces are shown in a plain colour.',
     partsNotShown: '"{file}": {n} object(s) of the file could not be shown ({names}). These are copies of something outside the file, shapes the file does not store in a readable form, copies placed out of all proportion, or objects over the limits for one file (50,000 objects, 10 million triangles in repeated shapes); everything else is shown.',
+    hiddenPartsNotLoaded: '"{file}": {n} object(s) that the file keeps hidden could not be loaded ({names}), so they are missing in the tree.',
     meshExternalData: '"{file}" keeps part of its geometry in a separate file, so it cannot be shown on its own. Please open a self-contained file (for example .glb with everything embedded).',
     archiveTooLarge: '"{file}" would unpack to more than {mb} MB, so Kubiro did not open it.',
     pointCloudThinned: 'Showing {shown} of {total} points of "{file}" (thinned out evenly to keep the viewer fast).',
