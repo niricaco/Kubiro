@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.108.2] - 2026-12-30
+
+### Changed
+- Kubiro starts in Hungarian when that is the first language of the browser or the computer, else in English. A language picked in the app or given in a link (`?lang=`) comes first, as before.
+- Modules window: the modules say that they are in development, and the fields for own links are in a closed "Advanced" part.
+
+### Fixed
+- Header: with a model open, the buttons on the right were cut off in a window 1440 px wide.
+
 ## [1.108.1] - 2026-12-30
 
 ### Added
