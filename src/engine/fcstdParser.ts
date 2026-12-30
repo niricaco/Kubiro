@@ -16,10 +16,18 @@ const MAX_UNPACKED_BYTES = 512 * 1024 * 1024;
 /** The most entries the zip may have, and the most objects that are drawn; the rest of the objects are named as not shown. */
 const MAX_ENTRIES = 100_000;
 export const MAX_FCSTD_OBJECTS = 50_000;
+/** The most triangles that drawing a shape again (linked copies, objects sharing a shape) may add; the rest is named as not shown. */
+export const MAX_FCSTD_COPY_TRIANGLES = 10_000_000;
+/** A copy further from the origin than this (millimetres), or scaled beyond it, is not drawn: it would spoil the size of the whole model. */
+const MAX_COPY_REACH = 1e9;
+/** The longest label that is kept. */
+const MAX_LABEL = 200;
+/** How many copies of copies are followed. */
+const MAX_LINK_DEPTH = 16;
 /** The deepest nesting of groups that is followed. */
 const MAX_GROUP_DEPTH = 32;
 /** Kinds of object that only hold or describe others: they have nothing of their own to draw. */
-const NO_SHAPE_OF_ITS_OWN = /^(App::(DocumentObjectGroup|Part|Origin|Line|Plane|Point|TextDocument|VarSet|Annotation\w*|MaterialObject\w*|FeaturePython|GeometryPython)|Spreadsheet::|Sketcher::|TechDraw::|Materials?::|Image::)/;
+const NO_SHAPE_OF_ITS_OWN = /^(App::(DocumentObjectGroup|Part|LinkElement|Origin|Line|Plane|Point|TextDocument|VarSet|Annotation\w*|MaterialObject\w*|FeaturePython|GeometryPython)|Spreadsheet::|Sketcher::|TechDraw::|Materials?::|Image::)/;
 /** The most entries a list of face colours may have; a longer one is not used. */
 const MAX_LOOK_ENTRIES = 1_000_000;
 
@@ -36,6 +44,20 @@ export interface FcstdObject {
   groupPath: string[];
   /** Internal names of the objects whose Group holds this one. */
   parentNames: string[];
+  /** Position and turn of the object, as 16 numbers of a matrix in column order (millimetres); absent when not stored. */
+  placement?: number[];
+  /** A linked copy (App::Link, App::LinkElement): what it copies and how. */
+  link?: {
+    /** Internal name of the copied object; empty when it is in another file. */
+    target: string;
+    /** True when the copy also follows the position of the copied object. */
+    transform: boolean;
+    scale: [number, number, number];
+    /** Internal names of the copies of a row (an array that shows its elements). */
+    elements: string[];
+    /** The number of copies an array has; 0 for a single copy. */
+    count: number;
+  };
 }
 
 /** The look of an object: one entry, or one per face of its shape. Colours are 0xRRGGBB, transparency is 0 ... 1. */
@@ -77,6 +99,32 @@ const attrOf = (value: string | undefined, element: string, name: string): strin
   return to < 0 ? undefined : unescapeXml(value.slice(from, to));
 };
 
+/** A number written in the file; anything that is not a finite number becomes the fallback. */
+const numberOf = (text: string | undefined, fallback: number): number => {
+  const n = text === undefined || text.length > 40 ? NaN : Number(text);
+  return Number.isFinite(n) ? n : fallback;
+};
+
+/** The matrix of a `<PropertyPlacement Px Py Pz Q0 Q1 Q2 Q3>` value (the quaternion is x, y, z, w). */
+const placementOf = (value: string | undefined): number[] | undefined => {
+  if (!value?.startsWith('<PropertyPlacement')) return undefined;
+  const n = (name: string, fallback: number) => numberOf(attrOf(value, 'PropertyPlacement', name), fallback);
+  const q = new THREE.Quaternion(n('Q0', 0), n('Q1', 0), n('Q2', 0), n('Q3', 1));
+  if (q.lengthSq() < 1e-12) q.set(0, 0, 0, 1);
+  return new THREE.Matrix4().compose(new THREE.Vector3(n('Px', 0), n('Py', 0), n('Pz', 0)), q.normalize(), new THREE.Vector3(1, 1, 1)).toArray();
+};
+
+/** The names in a `<LinkList>` value. */
+const linkListOf = (value: string | undefined): string[] => {
+  if (!value?.startsWith('<LinkList')) return [];
+  const end = value.indexOf('</LinkList>');
+  return value
+    .slice(0, Math.max(0, end))
+    .split('<Link value="')
+    .slice(1)
+    .map((c) => unescapeXml(c.slice(0, Math.max(0, c.indexOf('"')))));
+};
+
 /** The objects of a Document.xml (FreeCAD 0.19 ... 1.x). Exported for tests. */
 export function readFcstdObjects(documentXml: string, guiXml = ''): FcstdObject[] {
   const types = new Map<string, string>();
@@ -96,30 +144,44 @@ export function readFcstdObjects(documentXml: string, guiXml = ''): FcstdObject[
   for (const chunk of chunks) {
     const name = unescapeXml(chunk.slice(0, chunk.indexOf('"')));
     const props = propertiesOf(chunk);
-    const label = attrOf(props.get('Label'), 'String', 'value') ?? name;
+    const label = (attrOf(props.get('Label'), 'String', 'value') ?? name).slice(0, MAX_LABEL);
     const vis = attrOf(props.get('Visibility'), 'Bool', 'value');
     const shapeFile = attrOf(props.get('Shape'), 'Part', 'file') || null;
     const ifc = attrOf(props.get('IfcType'), 'String', 'value') ?? '';
-    const members = props.get('Group');
-    if (members?.startsWith('<LinkList')) {
-      const end = members.indexOf('</LinkList>');
-      for (const c of members.slice(0, Math.max(0, end)).split('<Link value="').slice(1)) {
-        const k = unescapeXml(c.slice(0, Math.max(0, c.indexOf('"'))));
-        const parents = parentOf.get(k);
-        if (parents) parents.push(name);
-        else parentOf.set(k, [name]);
-      }
+    for (const k of linkListOf(props.get('Group'))) {
+      const parents = parentOf.get(k);
+      if (parents) parents.push(name);
+      else parentOf.set(k, [name]);
     }
+    const type = types.get(name) ?? '';
+    let link: FcstdObject['link'];
+    if (type === 'App::Link' || type === 'App::LinkElement') {
+      const to = props.get('LinkedObject');
+      // a copy of an object in another file names that file: there is nothing of it in this one
+      const outside = (attrOf(to, 'XLink', 'file') ?? '') !== '';
+      const scale = props.get('ScaleVector');
+      const s = (axis: string) => numberOf(attrOf(scale, 'PropertyVector', axis), 1);
+      link = {
+        target: outside ? '' : attrOf(to, 'XLink', 'name') ?? attrOf(to, 'Link', 'value') ?? '',
+        transform: attrOf(props.get('LinkTransform'), 'Bool', 'value') === 'true',
+        scale: [s('valueX'), s('valueY'), s('valueZ')],
+        elements: linkListOf(props.get('ElementList')),
+        count: Math.max(0, Math.floor(numberOf(attrOf(props.get('ElementCount'), 'Integer', 'value'), 0))),
+      };
+    }
+    const placement = placementOf(props.get('Placement'));
     out.push({
       name,
       label,
-      type: types.get(name) ?? '',
+      type,
       ifcType: ifc === 'Undefined' || ifc === 'Not Applicable' ? '' : ifc,
       visible: vis ? vis === 'true' : guiVisible.get(name) ?? true,
       shapeFile,
       parents: [],
       groupPath: [],
       parentNames: [],
+      ...(placement ? { placement } : {}),
+      ...(link ? { link } : {}),
     });
   }
   const labelOf = new Map(out.map((o) => [o.name, o.label]));
@@ -230,6 +292,59 @@ function applyLook(meshes: THREE.Mesh[], look: FcstdLook): void {
   }
 }
 
+/** One drawing of a shape file: whose shape it is, and where it goes (FreeCAD's millimetres, Z up). */
+export interface FcstdCopy {
+  file: string;
+  /** Internal name of the object the shape file belongs to. */
+  owner: string;
+  matrix: THREE.Matrix4;
+}
+
+/**
+ * Works out where the objects of a document are drawn. An object with a shape file is drawn as stored: the file already
+ * holds its position. A linked copy (App::Link) draws the shape of what it copies at its own position; unless it is set to
+ * follow the copied object (LinkTransform), the position of that object does not count. A row of copies (an array that
+ * shows its elements) draws each of its elements. Checked against the shapes FreeCAD itself gives for such objects.
+ * `copiesOf` answers null for what cannot be drawn: a copy of something in another file or of a folder, an array that
+ * keeps its copies in a list, copies nested too deep or in a circle, or more work than `budget` steps.
+ */
+export function fcstdPlacer(objects: FcstdObject[], hasShape: (o: FcstdObject) => boolean, budget: number) {
+  const byName = new Map(objects.map((o) => [o.name, o]));
+  let steps = 0;
+  const moved = (copies: FcstdCopy[] | null, by: THREE.Matrix4): FcstdCopy[] | null => {
+    if (!copies || (steps += copies.length) > budget) return null;
+    return copies.map((c) => ({ ...c, matrix: by.clone().multiply(c.matrix) }));
+  };
+  const placementOfObject = (o: FcstdObject) => (o.placement ? new THREE.Matrix4().fromArray(o.placement) : new THREE.Matrix4());
+  /** The object without its own position. */
+  const local = (o: FcstdObject, depth: number): FcstdCopy[] | null => {
+    if (++steps > budget) return null;
+    if (!o.link) return hasShape(o) ? [{ file: o.shapeFile!, owner: o.name, matrix: placementOfObject(o).invert() }] : null;
+    if (depth >= MAX_LINK_DEPTH) return null;
+    if (o.link.elements.length > 0) {
+      const all: FcstdCopy[] = [];
+      for (const name of o.link.elements) {
+        const element = byName.get(name);
+        const copies = element?.link ? world(element, depth + 1) : null;
+        if (!copies) return null;
+        all.push(...copies);
+      }
+      return all;
+    }
+    if (o.link.count > 0) return null;
+    const target = byName.get(o.link.target);
+    if (!target) return null;
+    const base = o.link.transform ? world(target, depth + 1) : local(target, depth + 1);
+    const [x, y, z] = o.link.scale;
+    return x === 1 && y === 1 && z === 1 ? base : moved(base, new THREE.Matrix4().makeScale(x, y, z));
+  };
+  const world = (o: FcstdObject, depth: number): FcstdCopy[] | null => {
+    if (!o.link) return hasShape(o) ? [{ file: o.shapeFile!, owner: o.name, matrix: new THREE.Matrix4() }] : null;
+    return moved(local(o, depth), placementOfObject(o));
+  };
+  return { copiesOf: (o: FcstdObject) => world(o, 0) };
+}
+
 /** "Part::FeaturePython" -> "Feature", "PartDesign::Pad" -> "Pad": the kind of object, as the layer name. */
 const kindOf = (o: FcstdObject): string => {
   if (o.ifcType) return o.ifcType;
@@ -242,7 +357,7 @@ const kindOf = (o: FcstdObject): string => {
  * are loaded (a Body's own features and sketches are hidden there); if none is marked as shown, every object with a
  * shape is loaded.
  */
-export async function fcstdToObject(buffer: Uint8Array, maxObjects = MAX_FCSTD_OBJECTS): Promise<THREE.Group> {
+export async function fcstdToObject(buffer: Uint8Array, maxObjects = MAX_FCSTD_OBJECTS, maxCopyTriangles = MAX_FCSTD_COPY_TRIANGLES): Promise<THREE.Group> {
   const directory = zipDirectory(buffer);
   if (directory.bytes > MAX_UNPACKED_BYTES || directory.entries > MAX_ENTRIES) throw new Error('This FreeCAD file is too large to open.');
   const files = unzipSync(buffer);
@@ -251,18 +366,21 @@ export async function fcstdToObject(buffer: Uint8Array, maxObjects = MAX_FCSTD_O
   const gui = files['GuiDocument.xml'] ? strFromU8(files['GuiDocument.xml']) : '';
   const all = readFcstdObjects(strFromU8(doc), gui);
   const looks = readFcstdLooks(gui, files);
-  const withShape = all.filter((o) => o.shapeFile && (files[o.shapeFile]?.byteLength ?? 0) > 0);
+  const hasShape = (o: FcstdObject) => !!o.shapeFile && (files[o.shapeFile]?.byteLength ?? 0) > 0;
+  const withShape = all.filter((o) => !o.link && hasShape(o));
   if (withShape.length === 0) throw new Error('No solid geometry found in this file');
   // a PartDesign Body draws its Tip: the Tip is also marked as shown, and drawing both would put two copies in one place
   const bodies = new Set(withShape.filter((o) => o.type === 'PartDesign::Body').map((o) => o.name));
   const shown = withShape.filter((o) => o.visible && !o.parentNames.some((p) => bodies.has(p)));
-  const wanted = shown.length > 0 ? shown : withShape;
-  const chosen = wanted.slice(0, maxObjects);
+  // linked copies that are shown; the elements of a row are drawn by their row
+  const copies = all.filter((o) => o.type === 'App::Link' && o.visible);
+  const wanted = [...(shown.length > 0 ? shown : withShape), ...copies];
+  const placer = fcstdPlacer(all, hasShape, 4 * maxObjects);
 
   const group = new THREE.Group();
-  // What FreeCAD shows and this reader cannot draw is named, so the caller can tell the user: linked copies (App::Link)
-  // and other objects whose shape is not stored in the file, and shapes that hold no surface or cannot be read.
-  const notShown: string[] = wanted.slice(maxObjects).map((o) => o.label);
+  // What FreeCAD shows and this reader cannot draw is named, so the caller can tell the user: copies of what is not in
+  // the file, other objects whose shape is not stored, and shapes that hold no surface or cannot be read.
+  const notShown: string[] = [];
   const within = new Set(wanted.map((o) => o.name));
   if (shown.length > 0) {
     for (const o of all) {
@@ -274,48 +392,84 @@ export async function fcstdToObject(buffer: Uint8Array, maxObjects = MAX_FCSTD_O
     }
   }
   const parts = new Map<string, THREE.Group | null>();
+  const used = new Set<string>();
+  let copyTriangles = 0;
   let loaded = 0;
+  let drawn = 0;
   let lastBreath = performance.now();
-  for (const o of chosen) {
-    // a file with thousands of parts takes seconds: let the page draw and answer in between
-    if (performance.now() - lastBreath > 50) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      lastBreath = performance.now();
+  for (const o of wanted) {
+    const places = placer.copiesOf(o);
+    // over the limit of drawn objects, the rest is named; so is a copy placed or scaled out of all proportion
+    const sound = places?.every((p) => p.matrix.elements.every((v) => Number.isFinite(v) && Math.abs(v) <= MAX_COPY_REACH));
+    if (!places || !sound || drawn + places.length > maxObjects) {
+      notShown.push(o.label);
+      continue;
     }
-    // a shape file is read once, however many objects name it: the others get the same triangles with a look of their own
-    let part = parts.get(o.shapeFile!);
-    if (part === undefined) {
-      try {
-        part = await cadSolidsToObject(files[o.shapeFile!], 'brp');
-        part.updateMatrixWorld(true);
-      } catch {
-        part = null;
+    const kind = kindOf(o);
+    const meshes: THREE.Mesh[] = [];
+    let unreadable = false;
+    let tooMuch = false;
+    let added = 0;
+    const here = new Set<string>();
+    for (const place of places) {
+      // a file with thousands of parts takes seconds: let the page draw and answer in between
+      if (performance.now() - lastBreath > 50) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        lastBreath = performance.now();
       }
-      parts.set(o.shapeFile!, part);
+      // a shape file is read once, however many objects name it: the others get the same triangles with a look of their own
+      let part = parts.get(place.file);
+      if (part === undefined) {
+        try {
+          part = await cadSolidsToObject(files[place.file], 'brp');
+          part.updateMatrixWorld(true);
+        } catch {
+          part = null;
+        }
+        parts.set(place.file, part);
+      }
+      if (!part) {
+        unreadable = true;
+        break;
+      }
+      const solids = part.children.filter((c): c is THREE.Mesh => (c as THREE.Mesh).isMesh);
+      // every drawing of a shape after the first costs its triangles again without costing the file anything
+      if (used.has(place.file) || here.has(place.file)) {
+        added += solids.reduce((n, c) => n + (c.geometry.getIndex()?.count ?? 0) / 3, 0);
+        if (copyTriangles + added > maxCopyTriangles) {
+          tooMuch = true;
+          break;
+        }
+      }
+      here.add(place.file);
+      const own = solids.map((c) => new THREE.Mesh(c.geometry, (c.material as THREE.Material).clone()));
+      const look = looks.get(o.name) ?? looks.get(place.owner);
+      if (look) applyLook(own, look);
+      // the place is in FreeCAD's axes; the part group carries the Z-up to Y-up rotation of the reader
+      const matrix = part.matrixWorld.clone().multiply(place.matrix);
+      for (const m of own) m.applyMatrix4(matrix);
+      meshes.push(...own);
     }
-    if (!part) {
+    if (tooMuch) {
+      notShown.push(o.label);
+      continue;
+    }
+    if (unreadable) {
       // an object whose shape cannot be read does not stop the others. When no object is marked as shown, every stored
       // shape is tried, and the sketches among them (lines only) are not counted as missing
       if (shown.length > 0 || !o.type.startsWith('Sketcher::')) notShown.push(o.label);
       continue;
     }
     loaded++;
-    const kind = kindOf(o);
-    const meshes = part.children
-      .filter((c): c is THREE.Mesh => (c as THREE.Mesh).isMesh)
-      .map((c) => new THREE.Mesh(c.geometry, (c.material as THREE.Material).clone()));
-    const look = looks.get(o.name);
-    if (look) applyLook(meshes, look);
+    drawn += places.length;
+    copyTriangles += added;
+    for (const place of places) used.add(place.file);
     meshes.forEach((m, i) => {
       m.name = meshes.length > 1 ? `${o.label} ${i + 1}` : o.label;
       m.userData.assemblyPath = [...o.groupPath, kind];
       m.userData.freecadObject = o.name;
-    });
-    // the part group carries the Z-up to Y-up rotation of the reader: keep it on each mesh
-    for (const m of meshes) {
-      m.applyMatrix4(part.matrixWorld);
       group.add(m);
-    }
+    });
   }
   if (loaded === 0) throw new Error('No solid geometry found in this file');
   if (notShown.length > 0) group.userData.notShown = notShown;
