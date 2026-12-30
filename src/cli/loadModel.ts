@@ -1,6 +1,7 @@
 // Node-side model loading for the command line tools and the MCP server.
 // Every format goes through the same loaders as the browser app and ends up in the shared model (LoadedIfcModel),
 // so all commands work the same for every format (ARCHITECTURE.md).
+import { withoutHiddenInFile } from '../utils/hiddenInFile';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
@@ -160,5 +161,6 @@ export async function loadModels(
     }
   }
   if (models.length === 0) throw new Error(errors.length === 1 ? errors[0] : `No model could be loaded:\n  ${errors.join('\n  ')}`);
-  return models;
+  // as in the app: what the file keeps hidden does not count
+  return withoutHiddenInFile(models);
 }

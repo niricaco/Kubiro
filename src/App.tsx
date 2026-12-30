@@ -8,12 +8,13 @@ import { CategoryColorMap, loadCategoryColors, saveCategoryColors } from './util
 import { SearchPanel } from './components/SearchPanel';
 import { TreePanel } from './components/TreePanel';
 import { hiddenKeys, resolveHiddenKeys } from './utils/hiddenElements';
+import { hidesMoreThanFiles, idsHiddenInFile, withoutHiddenInFile } from './utils/hiddenInFile';
 import { type HiddenState, matchElements, withElementsVisible } from './utils/elementVisibility';
 import { TourControls, type TourSource } from './components/TourControls';
 import { searchElementsAsync, type SearchOutcome } from './utils/elementSearch';
 import { viewerToFile } from './utils/coords';
 import { decodeSharedView, encodeSharedView, type SharedView } from './utils/viewLink';
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
 import { Blocks, Box, Camera, LayoutGrid, Maximize2, Minimize2, Cloud, Table2, MapPin, FilePlus2, Grid3x3, Keyboard, PanelLeftOpen, Square, WifiOff, X } from 'lucide-react';
 import { PWAInstallButton } from './components/PWAInstallButton';
@@ -286,6 +287,18 @@ export default function App() {
   const [boxSel, setBoxSel] = useState<Set<string>>(() => new Set());
   const [boxIsolate, setBoxIsolate] = useState(false);
   const [hiddenElementIds, setHiddenElementIds] = useState<Set<string>>(() => new Set());
+  // elements that the file itself keeps hidden start hidden, before the model is first drawn
+  const startedModels = useRef(new WeakSet<LoadedIfcModel['elements']>());
+  useLayoutEffect(() => {
+    const fresh = models.filter((m) => !startedModels.current.has(m.elements));
+    if (fresh.length === 0) return;
+    for (const m of fresh) startedModels.current.add(m.elements);
+    const ids = idsHiddenInFile(fresh);
+    if (ids.size > 0) setHiddenElementIds((prev) => new Set([...prev, ...ids]));
+  }, [models]);
+  // and do not count anywhere until the user switches them on
+  const countedModels = useMemo(() => withoutHiddenInFile(models, hiddenElementIds), [models, hiddenElementIds]);
+  const userHidesElements = useMemo(() => hidesMoreThanFiles(models, hiddenElementIds), [models, hiddenElementIds]);
   // categories of the box-selected elements, looked up only when a button needs them (not on every render)
   const boxSelTypes = () => {
     const types = new Set<string>();
@@ -403,13 +416,13 @@ export default function App() {
   const [searchRes, setSearchRes] = useState<SearchOutcome>(() => ({ results: [], total: 0, ids: new Set() }));
   useEffect(() => {
     const signal = { cancelled: false };
-    void searchElementsAsync(models, deferredSearchQuery, { signal }).then((r) => {
+    void searchElementsAsync(countedModels, deferredSearchQuery, { signal }).then((r) => {
       if (r && !signal.cancelled) setSearchRes((prev) => (prev.total === 0 && r.total === 0 ? prev : r));
     });
     return () => {
       signal.cancelled = true;
     };
-  }, [models, deferredSearchQuery]);
+  }, [countedModels, deferredSearchQuery]);
   const [measurements, setMeasurements] = useState<MeasurementRecord[]>([]);
   const [measureLabelSize, setMeasureLabelSize] = useState<number>(() => readMeasureLabelSize());
   const changeMeasureLabelSize = (px: number) => {
@@ -1914,7 +1927,7 @@ export default function App() {
     () =>
       new ExtensionManager({
         viewport: () => extensionViewportRef.current,
-        models: () => modelsRef.current,
+        models: () => withoutHiddenInFile(modelsRef.current, hiddenRef.current.ids),
         clashes: () => ({ list: clashesRef.current, truncated: clashTruncatedRef.current }),
         clashRun: () => clashRunRef.current,
         clashSnapshot: (id, opts) => clashSnapshotRef.current?.(id, opts) ?? Promise.resolve(null),
@@ -2238,13 +2251,9 @@ export default function App() {
       const files = [...new Set(vp.components.map((c) => (c.authoringToolId ? c.authoringToolId.split('|')[0] : '')).filter(Boolean))];
       setInfoMsg(files.length > 0 ? t.issues.objectFileMissing.replace('{files}', files.join(', ')) : t.issues.objectNotOpen);
     }
-    // components the viewpoint hides (BCF visibility exceptions); a viewpoint without any shows everything
-    setHiddenElementIds(
-      resolveHiddenKeys(
-        models,
-        (vp.hidden ?? []).map((c) => (c.ifcGuid ? `g:${c.ifcGuid}` : c.authoringToolId ? `f:${c.authoringToolId}` : '')).filter(Boolean),
-      ),
-    );
+    // components the viewpoint hides (BCF visibility exceptions); a viewpoint without any shows all that the files show
+    const hiddenThere = (vp.hidden ?? []).map((c) => (c.ifcGuid ? `g:${c.ifcGuid}` : c.authoringToolId ? `f:${c.authoringToolId}` : '')).filter(Boolean);
+    setHiddenElementIds(hiddenThere.length > 0 ? resolveHiddenKeys(models, hiddenThere) : idsHiddenInFile(models));
   };
 
   const exportIssues = (version: BcfVersion) => {
@@ -2282,7 +2291,7 @@ export default function App() {
     setSectionBox(sv.sec.box ? structuredClone(sv.sec.box) : (prev) => ({ ...prev, enabled: false }));
     setHiddenTypes(new Set(sv.ht));
     setHiddenStoreys(new Set(sv.hs));
-    setHiddenElementIds(resolveHiddenKeys(models, sv.he ?? []));
+    setHiddenElementIds(sv.he ? resolveHiddenKeys(models, sv.he) : idsHiddenInFile(models));
     if (typeof sv.xray === 'boolean') setXrayMode(sv.xray);
     setModels((prev) => prev.map((m) => ({ ...m, visible: !sv.hm.includes(m.fileName) })));
     issueCameraCommand({ type: 'viewpoint', position: sv.cam.p, target: sv.cam.t });
@@ -2301,7 +2310,7 @@ export default function App() {
       ht: Array.from(hiddenTypes),
       hs: Array.from(hiddenStoreys),
       // a link must stay short enough for chat and email: many hidden elements belong in a saved view or BCF instead
-      he: hiddenElementIds.size > 0 && hiddenElementIds.size <= LINK_MAX_HIDDEN ? hiddenKeys(models, hiddenElementIds, includeFileNames ? 'file' : 'index') : undefined,
+      he: (hiddenElementIds.size > 0 || idsHiddenInFile(models).size > 0) && hiddenElementIds.size <= LINK_MAX_HIDDEN ? hiddenKeys(models, hiddenElementIds, includeFileNames ? 'file' : 'index') : undefined,
       // File names are optional: they can reveal client or project names. Without them the link still
       // restores the camera, sections, and type/storey visibility; the receiver loads the same files.
       hm: includeFileNames ? models.filter((m) => !m.visible).map((m) => m.fileName) : [],
@@ -2394,7 +2403,7 @@ export default function App() {
     setSectionBox(vp.section.box ? structuredClone(vp.section.box) : (prev) => ({ ...prev, enabled: false }));
     setHiddenTypes(new Set(vp.hiddenTypes));
     setHiddenStoreys(new Set(vp.hiddenStoreys));
-    setHiddenElementIds(resolveHiddenKeys(models, vp.hiddenElements ?? []));
+    setHiddenElementIds(vp.hiddenElements ? resolveHiddenKeys(models, vp.hiddenElements) : idsHiddenInFile(models));
     setModels((prev) =>
       prev.map((m) => ({
         ...m,
@@ -2529,7 +2538,7 @@ export default function App() {
     setClashProgress(0);
     try {
       const runOptions: ClashRunOptions = {
-          models,
+          models: countedModels,
           targetA: clashTargetA,
           targetB: clashTargetB,
           groups: clashMode === 'groups' ? clashGroupConfig : undefined,
@@ -2637,7 +2646,7 @@ export default function App() {
 
   const handleExportQuantities = async () => {
     const csv = quantityCsv(
-      await buildQuantityRowsAsync(models),
+      await buildQuantityRowsAsync(countedModels),
       [...t.viewport.quantitiesHeaders],
       lang === 'hu' ? CSV_FORMAT_HU : CSV_FORMAT_EN,
       t.viewport.quantityNotes,
@@ -3589,7 +3598,7 @@ export default function App() {
             </button>
           )}
 
-          {(boxSel.size > 0 || hiddenElementIds.size > 0) && (() => {
+          {(boxSel.size > 0 || userHidesElements) && (() => {
             const btn = 'px-2 py-1 rounded-md bg-white/[0.08] hover:bg-white/[0.16] text-[11px] font-medium text-slate-100 whitespace-nowrap';
             return (
               <div
@@ -3646,12 +3655,12 @@ export default function App() {
                     </button>
                   </>
                 )}
-                {(hiddenElementIds.size > 0 || hiddenTypes.size > 0 || hiddenStoreys.size > 0 || boxIsolate) && (
+                {(userHidesElements || hiddenTypes.size > 0 || hiddenStoreys.size > 0 || boxIsolate) && (
                   <button
                     className={btn}
                     data-testid="box-show-all"
                     onClick={() => {
-                      setHiddenElementIds(new Set());
+                      setHiddenElementIds(idsHiddenInFile(models));
                       setHiddenTypes(new Set());
                       setHiddenStoreys(new Set());
                       setBoxSel(new Set());

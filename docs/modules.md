@@ -75,6 +75,9 @@ iframe.contentWindow.addEventListener('kubiro:select', (e) => {
 `kubiro.setVisible` answers `{ ok, matched }`; its conditions (`modelId`, `type` or `layer`, `names`, `path`) can be combined, see
 [embedding.md](embedding.md). Elements carry their `path` in `kubiro.elements` and in `host.models.elements()`.
 
+Elements that the file itself keeps hidden start hidden and are left out of the lists, the clash detection and the quantities until
+they are switched on, in the tree or with `kubiro.setVisible`.
+
 Both return every element that matches (1.103+). For a very big model, read it in parts with `{ limit, offset }`: a part with
 fewer than `limit` elements is the last one. Versions before 1.103 stopped at 20 000 elements unless a higher `limit` was given
 and ignore `offset`: they return the first part every time, so a loop that reads in parts would never end there. Check the

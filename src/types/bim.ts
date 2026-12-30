@@ -100,6 +100,11 @@ export interface IfcElementRecord {
    * factor, which the quantities make up for (see utils/quantityExport).
    */
   roundSides?: number;
+  /**
+   * The file keeps this element hidden (its loader sets it). It is hidden when the model is opened, and as long as it
+   * is hidden it does not count in clash detection, quantities, search and module lists (see utils/hiddenInFile).
+   */
+  hiddenInFile?: true;
   /** Drawing entities (DWG/DXF): the picked entity's outline, drawn as the selection highlight. */
   cadHighlight?: { positions: Float32Array; unit: number; offset: THREE.Vector3 };
 }
