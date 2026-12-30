@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bodySize } from '../../src/utils/bodySize';
-import { elementQuantities } from '../../src/utils/quantityExport';
+import { loadModels } from '../../src/cli/loadModel';
+import { buildQuantityRows, elementQuantities } from '../../src/utils/quantityExport';
 import { worldTriangles } from '../../src/utils/solidCheck';
 import type { ElementMesh } from '../../src/types/bim';
 
@@ -71,6 +72,56 @@ describe('sizes along the own directions of an element', () => {
     for (const [plan, slope] of PLACES) expect(size(g, placed(plan, slope).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2)), 'IFCBEAM')).toEqual([2.2, 0.2, 0.3]);
   });
 
+  it('a slab with a very finely divided round edge is measured at once', () => {
+    const disc = (n: number, rx: number, rz: number, turn = 0) => {
+      const T = new Float64Array(n * 9);
+      const at = (i: number) => {
+        const t = (2 * Math.PI * i) / n;
+        const x = rx * Math.cos(t), z = rz * Math.sin(t);
+        return [x * Math.cos(turn) - z * Math.sin(turn), 0, x * Math.sin(turn) + z * Math.cos(turn)];
+      };
+      for (let i = 0; i < n; i++) T.set([0, 0, 0, ...at(i), ...at(i + 1)], i * 9);
+      return T;
+    };
+    bodySize(disc(1000, 5, 5), 'IFCSLAB');
+    const round = disc(40_000, 5, 5), oval = disc(40_000, 5, 3, 0.4);
+    const start = performance.now();
+    const sizes = [bodySize(round, 'IFCSLAB')!, bodySize(oval, 'IFCSLAB')!];
+    const ms = performance.now() - start;
+    expect([sizes[0].length, sizes[0].width]).toEqual([10, 10]);
+    expect(sizes[1].length).toBeCloseTo(10, 3);
+    expect(sizes[1].width).toBeCloseTo(6, 3);
+    expect(ms).toBeLessThan(1000); // about 50 ms; going through the whole edge for every piece of it took 14 s
+  });
+
+  it('the smallest rectangle is the same as when every direction is tried', () => {
+    let seed = 7;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let round = 0; round < 60; round++) {
+      const n = 3 + Math.floor(random() * 30);
+      const T = new Float64Array(n * 3);
+      for (let i = 0; i < n; i++) T.set([random() * 9, 0, random() * 4], i * 3);
+      const area = (u: number, v: number) => {
+        let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+        for (let i = 0; i < T.length; i += 3) {
+          const a = T[i] * u + T[i + 2] * v, b = T[i + 2] * u - T[i] * v;
+          a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b);
+        }
+        return (a1 - a0) * (b1 - b0);
+      };
+      let least = area(1, 0) * 0.99;
+      for (let i = 0; i < T.length; i += 3) for (let j = 0; j < i; j += 3) {
+        const len = Math.hypot(T[i] - T[j], T[i + 2] - T[j + 2]);
+        least = Math.min(least, area((T[i] - T[j]) / len, (T[i + 2] - T[j + 2]) / len));
+      }
+      const s = bodySize(T, 'IFCSLAB')!;
+      const got = s.length * s.width;
+      expect(Math.abs(got / least - 1) < 1e-9 || Math.abs(got / area(1, 0) - 1) < 1e-9, `${got} ${least}`).toBe(true);
+      expect(got).toBeLessThanOrEqual(area(1, 0) + 1e-9);
+      if (least < area(1, 0) * 0.98) expect(got).toBeCloseTo(least, 9);
+    }
+  });
+
   it('a round slab and a shape without a direction of their own keep the sizes along the axes', () => {
     const [l, w, h] = size(new THREE.CylinderGeometry(2, 2, 0.2, 64), placed(0, 0), 'IFCSLAB');
     expect([l, w, h]).toEqual([4, 4, 0.2]);
@@ -135,5 +186,15 @@ describe('volume only of closed bodies', () => {
     // seen from both sides, but with nothing inside
     const sheet = new THREE.PlaneGeometry(1, 1);
     expect(quantities(mesh(sheet), mesh(sheet, new THREE.Matrix4().makeRotationY(Math.PI)))).toEqual([null, 'open']);
+  });
+});
+
+describe('point clouds', () => {
+  it('their points are never taken for triangles: no surface, volume or note', async () => {
+    const models = await loadModels(['tests/fixtures/room.ply']);
+    const elements = models.flatMap((m) => [...m.elements.values()]);
+    expect(elements.length).toBeGreaterThan(0);
+    for (const el of elements) expect(el.meshes).toEqual([]);
+    for (const row of buildQuantityRows(models)) expect([row.surfaceM2, row.volumeM3, row.note]).toEqual([null, null, '']);
   });
 });

@@ -45,16 +45,45 @@ function smallestRectangle(points: [number, number][]): [number, number, [number
   let best = along(1, 0);
   const area = (r: [number, number, unknown]) => r[0] * r[1];
   let least = area(best) * 0.99;
-  for (let i = 0; i < hull.length; i++) {
-    const p = hull[i], q = hull[(i + 1) % hull.length];
+  const h = hull.length;
+  if (h < 3) {
+    if (h === 2) {
+      const len = Math.hypot(hull[1][0] - hull[0][0], hull[1][1] - hull[0][1]);
+      if (len >= 1e-4) best = along((hull[1][0] - hull[0][0]) / len, (hull[1][1] - hull[0][1]) / len);
+    }
+    return best;
+  }
+  // one side of the smallest rectangle lies along an edge of the hull; the corners that touch the other three sides
+  // only move forward from edge to edge, so all the edges together take one walk round (a round slab has thousands)
+  let far = 1, top = 1, back = 1;
+  let first = true;
+  let bestAt: [number, number] | null = null;
+  for (let i = 0; i < h; i++) {
+    const p = hull[i], q = hull[(i + 1) % h];
     const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
     if (len < 1e-4) continue;
-    const r = along((q[0] - p[0]) / len, (q[1] - p[1]) / len);
-    if (area(r) < least || (least === 0 && r[0] + r[1] < best[0] + best[1])) {
-      best = r;
-      least = area(r);
+    const du = (q[0] - p[0]) / len, dv = (q[1] - p[1]) / len;
+    const a = (k: number) => hull[k][0] * du + hull[k][1] * dv;
+    const b = (k: number) => hull[k][1] * du - hull[k][0] * dv;
+    if (first) {
+      first = false;
+      for (let k = 0; k < h; k++) {
+        if (a(k) > a(far)) far = k;
+        if (b(k) > b(top)) top = k;
+        if (a(k) < a(back)) back = k;
+      }
+    } else {
+      for (let n = 0; n < h && a((far + 1) % h) >= a(far); n++) far = (far + 1) % h;
+      for (let n = 0; n < h && b((top + 1) % h) >= b(top); n++) top = (top + 1) % h;
+      for (let n = 0; n < h && a((back + 1) % h) <= a(back); n++) back = (back + 1) % h;
+    }
+    const size = (a(far) - a(back)) * (b(top) - b(i));
+    if (size < least) {
+      least = size;
+      bestAt = [du, dv];
     }
   }
+  if (bestAt) best = along(...bestAt);
   return best;
 }
 

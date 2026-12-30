@@ -22,6 +22,8 @@ export interface ClashRunOptions {
   visibleOnly: boolean;
   /** Group mode: when set, targetA/targetB are ignored and the group rules decide which pairs are tested. */
   groups?: ClashGroupConfig;
+  /** Stop at the first clash (when only the question is whether there is one). */
+  firstOnly?: boolean;
 }
 
 const _triA = new THREE.Triangle();
@@ -1024,6 +1026,7 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
           }
         : {}),
     });
+    if (options.firstOnly) break;
 
     if (clashes.length >= MAX_CLASH_RESULTS) {
       truncated = true;
@@ -1054,7 +1057,7 @@ export function solidsOverlap(bodies: Float64Array[]): boolean {
   });
   const model = { id: 's', fileName: '', visible: true, group: new THREE.Group(), elements } as unknown as LoadedIfcModel;
   const all = { kind: 'all' } as const;
-  return runClashDetection({ models: [model], targetA: all, targetB: all, toleranceMm: 0, hiddenTypes: new Set(), hiddenStoreys: new Set(), visibleOnly: false }).length > 0;
+  return runClashDetection({ models: [model], targetA: all, targetB: all, toleranceMm: 0, hiddenTypes: new Set(), hiddenStoreys: new Set(), visibleOnly: false, firstOnly: true }).length > 0;
 }
 
 /** Synchronous run (tests, small models). */
