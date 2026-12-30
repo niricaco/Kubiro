@@ -472,8 +472,20 @@ export async function parseMeshFile(
     return names;
   };
 
+  // Objects that share one geometry (instances, linked copies) also share its cleaned copy and its place in the batches:
+  // a shape drawn a thousand times is in the memory once. Nothing changes it after this point.
+  const cleaned = new Map<THREE.BufferGeometry, THREE.BufferGeometry | null>();
+  const cleanOf = (source: THREE.BufferGeometry): THREE.BufferGeometry | null => {
+    let clean = cleaned.get(source);
+    if (clean === undefined) {
+      clean = sanitizeGeometry(source);
+      cleaned.set(source, clean);
+    }
+    return clean;
+  };
+
   for (const m of rawMeshes) {
-    const cleanGeom = sanitizeGeometry(m.geometry);
+    const cleanGeom = cleanOf(m.geometry);
     if (!cleanGeom) continue;
 
     const expressID = expressCounter++;
