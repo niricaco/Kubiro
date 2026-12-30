@@ -76,7 +76,9 @@ export interface ElementQuery {
    */
   limit?: number;
   /**
-   * Leaves out this many matches first, to read a big model in parts together with `limit` (1.103+; older versions ignore it).
+   * Leaves out this many matches first, to read a big model in parts together with `limit` (1.103+). Older versions ignore
+   * it and return the first part every time: a module that reads in parts must check the version of Kubiro first, or stop
+   * when a part starts with the same element as the one before, or its loop never ends.
    * The order stays the same while the same files are open. A part shorter than `limit` is the last one.
    */
   offset?: number;
