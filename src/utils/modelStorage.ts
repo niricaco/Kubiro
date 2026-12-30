@@ -97,10 +97,25 @@ let initPromise: Promise<void> | null = null;
 /** Opens the DB for the current tab's session; first call per page also migrates old data and cleans up. */
 export function openWorkspaceDb(): Promise<IDBDatabase> {
   return openWorkspaceDbRaw().then(async (db) => {
-    initPromise ??= initSessionData(db);
-    await initPromise;
-    return db;
+    try {
+      initPromise ??= initSessionData(db);
+      await initPromise;
+      return db;
+    } catch (e) {
+      db.close();
+      throw e;
+    }
   });
+}
+
+/** Runs `fn` on the workspace database and closes the connection however it ends: one left open blocks upgrades and deletion. */
+export async function withWorkspaceDb<T>(fn: (db: IDBDatabase) => Promise<T>): Promise<T> {
+  const db = await openWorkspaceDb();
+  try {
+    return await fn(db);
+  } finally {
+    db.close();
+  }
 }
 
 async function initSessionData(db: IDBDatabase): Promise<void> {
@@ -299,7 +314,12 @@ function openWorkspaceDbRaw(): Promise<IDBDatabase> {
     }
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     // a browser that never answers (seen in Firefox) must not leave the loading screen up for ever: the cache is optional
-    const stuck = window.setTimeout(() => reject(new Error('IndexedDB did not answer')), OPEN_TIMEOUT_MS);
+    let gaveUp = false;
+    const giveUp = (e: Error) => {
+      gaveUp = true;
+      reject(e);
+    };
+    const stuck = window.setTimeout(() => giveUp(new Error('IndexedDB did not answer')), OPEN_TIMEOUT_MS);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(LEGACY_MODELS)) db.createObjectStore(LEGACY_MODELS, { keyPath: 'id' });
@@ -309,10 +329,14 @@ function openWorkspaceDbRaw(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(SESSION_STORE)) db.createObjectStore(SESSION_STORE, { keyPath: 'sessionId' });
       if (!db.objectStoreNames.contains(CLOUD_STORE)) db.createObjectStore(CLOUD_STORE, { keyPath: 'key' });
     };
-    req.onblocked = () => reject(new Error('IndexedDB upgrade blocked by another open tab'));
+    req.onblocked = () => giveUp(new Error('IndexedDB upgrade blocked by another open tab'));
     req.onsuccess = () => {
       window.clearTimeout(stuck);
       const db = req.result;
+      if (gaveUp) {
+        db.close(); // the answer came too late: nobody uses this connection
+        return;
+      }
       // Let a newer app version (other tab / updated PWA) upgrade the database.
       db.onversionchange = () => db.close();
       resolve(db);
@@ -333,34 +357,34 @@ export async function saveWorkspaceModels(
   if (entries.length === 0 && !replaceExisting) return true;
   try {
     const sid = await ensureSession();
-    const db = await openWorkspaceDb();
-    const tx = db.transaction(MODEL_STORE, 'readwrite');
-    const store = tx.objectStore(MODEL_STORE);
-    if (replaceExisting) store.delete(sessionRange(sid));
-    for (const entry of entries) {
-      // the mark is used once: a local file opened later under the same name stays local
-      const origin = entry.cloudAt === undefined ? takeCloudOrigin(entry.fileName) : undefined;
-      const cloudAt = entry.cloudAt ?? origin?.at;
-      // a file held by the cloud cache is stored once: the tab keeps only a reference to it
-      const cloudRef = origin?.cacheKey;
-      const isDoc = entry.fileName.startsWith(DOC_FILE_PREFIX);
-      // a local file is referenced by its disk handle (no bytes); without a handle it is not cached unless the user opted in
-      const keep = keepModelsInBrowser();
-      const handle = !cloudAt && !isDoc && !keep ? (entry.handle ?? fileHandleOf(entry.fileName)) : undefined;
-      if (!cloudAt && !isDoc && !keep && !handle) continue;
-      store.put({
-        sessionId: sid,
-        id: entry.id,
-        fileName: entry.fileName,
-        buffer: cloudRef || handle ? new Uint8Array(0) : entry.buffer,
-        addedAt: entry.addedAt,
-        ...(cloudAt ? { cloudAt } : {}),
-        ...(cloudRef ? { cloudRef } : {}),
-        ...(handle ? { handle } : {}),
-      });
-    }
-    await done(tx);
-    db.close();
+    await withWorkspaceDb(async (db) => {
+      const tx = db.transaction(MODEL_STORE, 'readwrite');
+      const store = tx.objectStore(MODEL_STORE);
+      if (replaceExisting) store.delete(sessionRange(sid));
+      for (const entry of entries) {
+        // the mark is used once: a local file opened later under the same name stays local
+        const origin = entry.cloudAt === undefined ? takeCloudOrigin(entry.fileName) : undefined;
+        const cloudAt = entry.cloudAt ?? origin?.at;
+        // a file held by the cloud cache is stored once: the tab keeps only a reference to it
+        const cloudRef = origin?.cacheKey;
+        const isDoc = entry.fileName.startsWith(DOC_FILE_PREFIX);
+        // a local file is referenced by its disk handle (no bytes); without a handle it is not cached unless the user opted in
+        const keep = keepModelsInBrowser();
+        const handle = !cloudAt && !isDoc && !keep ? (entry.handle ?? fileHandleOf(entry.fileName)) : undefined;
+        if (!cloudAt && !isDoc && !keep && !handle) continue;
+        store.put({
+          sessionId: sid,
+          id: entry.id,
+          fileName: entry.fileName,
+          buffer: cloudRef || handle ? new Uint8Array(0) : entry.buffer,
+          addedAt: entry.addedAt,
+          ...(cloudAt ? { cloudAt } : {}),
+          ...(cloudRef ? { cloudRef } : {}),
+          ...(handle ? { handle } : {}),
+        });
+      }
+      await done(tx);
+    });
     notifyStorageChanged();
     return true;
   } catch {
@@ -372,11 +396,11 @@ export async function saveWorkspaceModels(
 export async function loadSavedWorkspaceModels(): Promise<SavedWorkspaceModel[]> {
   try {
     const sid = await ensureSession();
-    const db = await openWorkspaceDb();
-    const raw = (await reqResult(
-      db.transaction(MODEL_STORE, 'readonly').objectStore(MODEL_STORE).getAll(sessionRange(sid))
-    )) as Array<{ id: string; fileName: string; buffer: Uint8Array | ArrayBuffer; addedAt: number; cloudAt?: number; cloudRef?: string; handle?: DiskHandle }>;
-    db.close();
+    const raw = await withWorkspaceDb(async (db) => {
+      return (await reqResult(
+        db.transaction(MODEL_STORE, 'readonly').objectStore(MODEL_STORE).getAll(sessionRange(sid))
+      )) as Array<{ id: string; fileName: string; buffer: Uint8Array | ArrayBuffer; addedAt: number; cloudAt?: number; cloudRef?: string; handle?: DiskHandle }>;
+    });
     pendingHandles = [];
     // records that are not restored now; a pending one keeps its record (it comes back on "Reopen" or the next visit)
     const skip = new Set<string>();
@@ -432,11 +456,11 @@ export async function loadSavedWorkspaceModels(): Promise<SavedWorkspaceModel[]>
 export async function removeSavedWorkspaceModel(id: string): Promise<void> {
   try {
     const sid = await ensureSession();
-    const db = await openWorkspaceDb();
-    const tx = db.transaction(MODEL_STORE, 'readwrite');
-    tx.objectStore(MODEL_STORE).delete([sid, id]);
-    await done(tx);
-    db.close();
+    await withWorkspaceDb(async (db) => {
+      const tx = db.transaction(MODEL_STORE, 'readwrite');
+      tx.objectStore(MODEL_STORE).delete([sid, id]);
+      await done(tx);
+    });
     notifyStorageChanged();
   } catch {
     // ignore
@@ -447,19 +471,19 @@ export async function removeSavedWorkspaceModel(id: string): Promise<void> {
 export async function clearSavedWorkspaceModelsExcept(keepIds: string[]): Promise<void> {
   try {
     const sid = await ensureSession();
-    const db = await openWorkspaceDb();
-    const keep = new Set(keepIds);
-    const tx = db.transaction(MODEL_STORE, 'readwrite');
-    const req = tx.objectStore(MODEL_STORE).openCursor(sessionRange(sid));
-    req.onsuccess = () => {
-      const cur = req.result;
-      if (!cur) return;
-      const v = cur.value as { id?: string; fileName?: string };
-      if (!keep.has(String(v.id)) && !String(v.fileName ?? '').startsWith(DOC_FILE_PREFIX)) cur.delete();
-      cur.continue();
-    };
-    await done(tx);
-    db.close();
+    await withWorkspaceDb(async (db) => {
+      const keep = new Set(keepIds);
+      const tx = db.transaction(MODEL_STORE, 'readwrite');
+      const req = tx.objectStore(MODEL_STORE).openCursor(sessionRange(sid));
+      req.onsuccess = () => {
+        const cur = req.result;
+        if (!cur) return;
+        const v = cur.value as { id?: string; fileName?: string };
+        if (!keep.has(String(v.id)) && !String(v.fileName ?? '').startsWith(DOC_FILE_PREFIX)) cur.delete();
+        cur.continue();
+      };
+      await done(tx);
+    });
     notifyStorageChanged();
   } catch {
     // ignore
@@ -469,18 +493,18 @@ export async function clearSavedWorkspaceModelsExcept(keepIds: string[]): Promis
 export async function clearSavedWorkspaceModels(): Promise<void> {
   try {
     const sid = await ensureSession();
-    const db = await openWorkspaceDb();
-    const tx = db.transaction(MODEL_STORE, 'readwrite');
-    // documents of the side panel are not models: they stay
-    const req = tx.objectStore(MODEL_STORE).openCursor(sessionRange(sid));
-    req.onsuccess = () => {
-      const cur = req.result;
-      if (!cur) return;
-      if (!String((cur.value as { fileName?: string }).fileName ?? '').startsWith(DOC_FILE_PREFIX)) cur.delete();
-      cur.continue();
-    };
-    await done(tx);
-    db.close();
+    await withWorkspaceDb(async (db) => {
+      const tx = db.transaction(MODEL_STORE, 'readwrite');
+      // documents of the side panel are not models: they stay
+      const req = tx.objectStore(MODEL_STORE).openCursor(sessionRange(sid));
+      req.onsuccess = () => {
+        const cur = req.result;
+        if (!cur) return;
+        if (!String((cur.value as { fileName?: string }).fileName ?? '').startsWith(DOC_FILE_PREFIX)) cur.delete();
+        cur.continue();
+      };
+      await done(tx);
+    });
     notifyStorageChanged();
   } catch {
     // ignore
@@ -556,15 +580,16 @@ export async function getStorageInfo(): Promise<StorageInfo> {
   }
   try {
     const sid = await ensureSession();
-    const db = await openWorkspaceDb();
-    const sessions = (await reqResult(
-      db.transaction(SESSION_STORE, 'readonly').objectStore(SESSION_STORE).getAll()
-    )) as SessionRecord[];
-    const counts = await countByPrefix(db);
-    for (const v of counts.values()) info.dataBytes += v.bytes;
-    info.dataBytes += (await listCloudCacheBytes(db));
-    info.viewpoints = await reqResult(db.transaction(VIEWPOINT_STORE, 'readonly').objectStore(VIEWPOINT_STORE).count());
-    db.close();
+    const { sessions, counts } = await withWorkspaceDb(async (db) => {
+      const sessions = (await reqResult(
+        db.transaction(SESSION_STORE, 'readonly').objectStore(SESSION_STORE).getAll()
+      )) as SessionRecord[];
+      const counts = await countByPrefix(db);
+      for (const v of counts.values()) info.dataBytes += v.bytes;
+      info.dataBytes += (await listCloudCacheBytes(db));
+      info.viewpoints = await reqResult(db.transaction(VIEWPOINT_STORE, 'readonly').objectStore(VIEWPOINT_STORE).count());
+      return { sessions, counts };
+    });
     const own = counts.get(sid);
     info.ownModels = own?.models ?? 0;
     info.ownBytes = own?.bytes ?? 0;
@@ -583,9 +608,9 @@ export async function getStorageInfo(): Promise<StorageInfo> {
 /** Deletes one closed session's saved models. */
 export async function deleteClosedSession(id: string): Promise<void> {
   try {
-    const db = await openWorkspaceDb();
-    await deleteSessions(db, [id]);
-    db.close();
+    await withWorkspaceDb(async (db) => {
+      await deleteSessions(db, [id]);
+    });
   } catch {
     // ignore
   }
@@ -593,9 +618,9 @@ export async function deleteClosedSession(id: string): Promise<void> {
 
 /** Makes this tab continue a closed session: its mode/state are taken over and the page reloads. */
 export async function restoreClosedSession(id: string): Promise<void> {
-  const db = await openWorkspaceDb();
-  const rec = (await reqResult(db.transaction(SESSION_STORE, 'readonly').objectStore(SESSION_STORE).get(id))) as SessionRecord | undefined;
-  db.close();
+  const rec = await withWorkspaceDb(async (db) => {
+    return (await reqResult(db.transaction(SESSION_STORE, 'readonly').objectStore(SESSION_STORE).get(id))) as SessionRecord | undefined;
+  });
   try {
     sessionStorage.setItem('kubiro_session_id', id);
     sessionStorage.setItem(MODE_SESSION_KEY, rec?.mode || 'custom');
@@ -611,14 +636,14 @@ export async function restoreClosedSession(id: string): Promise<void> {
 export async function clearStoredData(): Promise<void> {
   try {
     const sid = await ensureSession();
-    const db = await openWorkspaceDb();
-    await cleanupOrphans(db, sid, 0);
-    const tx = db.transaction([MODEL_STORE, VIEWPOINT_STORE, CLOUD_STORE], 'readwrite');
-    tx.objectStore(CLOUD_STORE).clear();
-    tx.objectStore(MODEL_STORE).delete(sessionRange(sid));
-    tx.objectStore(VIEWPOINT_STORE).delete(sessionRange(GLOBAL_VIEWPOINTS));
-    await done(tx);
-    db.close();
+    await withWorkspaceDb(async (db) => {
+      await cleanupOrphans(db, sid, 0);
+      const tx = db.transaction([MODEL_STORE, VIEWPOINT_STORE, CLOUD_STORE], 'readwrite');
+      tx.objectStore(CLOUD_STORE).clear();
+      tx.objectStore(MODEL_STORE).delete(sessionRange(sid));
+      tx.objectStore(VIEWPOINT_STORE).delete(sessionRange(GLOBAL_VIEWPOINTS));
+      await done(tx);
+    });
     setWorkspaceMode('empty');
     notifyStorageChanged();
   } catch {
@@ -650,9 +675,9 @@ export interface CloudCacheRecord {
 
 export async function getCloudCached(key: string): Promise<CloudCacheRecord | null> {
   try {
-    const db = await openWorkspaceDb();
-    const rec = (await reqResult(db.transaction(CLOUD_STORE, 'readonly').objectStore(CLOUD_STORE).get(key))) as CloudCacheRecord | undefined;
-    db.close();
+    const rec = await withWorkspaceDb(async (db) => {
+      return (await reqResult(db.transaction(CLOUD_STORE, 'readonly').objectStore(CLOUD_STORE).get(key))) as CloudCacheRecord | undefined;
+    });
     if (!rec || cloudExpired(rec.cachedAt)) return null;
     return { ...rec, buffer: rec.buffer instanceof Uint8Array ? rec.buffer : new Uint8Array(rec.buffer) };
   } catch {
@@ -663,11 +688,11 @@ export async function getCloudCached(key: string): Promise<CloudCacheRecord | nu
 /** Stores (or overwrites) a downloaded file, so there is never more than one version of it. */
 export async function putCloudCached(rec: CloudCacheRecord): Promise<boolean> {
   try {
-    const db = await openWorkspaceDb();
-    const tx = db.transaction(CLOUD_STORE, 'readwrite');
-    tx.objectStore(CLOUD_STORE).put(rec);
-    await done(tx);
-    db.close();
+    await withWorkspaceDb(async (db) => {
+      const tx = db.transaction(CLOUD_STORE, 'readwrite');
+      tx.objectStore(CLOUD_STORE).put(rec);
+      await done(tx);
+    });
     notifyStorageChanged();
     return true;
   } catch {
@@ -717,25 +742,25 @@ export async function listCloudStored(): Promise<CloudStoredItem[]> {
     } else out.set(name, { fileName: name, bytes, expiresAt: at + CLOUD_TTL_MS });
   };
   try {
-    const db = await openWorkspaceDb();
-    const tx = db.transaction([CLOUD_STORE, MODEL_STORE], 'readonly');
-    const walk = (name: string, fn: (v: Record<string, unknown>) => void) =>
-      new Promise<void>((resolve) => {
-        const req = tx.objectStore(name).openCursor();
-        req.onsuccess = () => {
-          const c = req.result;
-          if (!c) return resolve();
-          fn(c.value as Record<string, unknown>);
-          c.continue();
-        };
-        req.onerror = () => resolve();
+    await withWorkspaceDb(async (db) => {
+      const tx = db.transaction([CLOUD_STORE, MODEL_STORE], 'readonly');
+      const walk = (name: string, fn: (v: Record<string, unknown>) => void) =>
+        new Promise<void>((resolve) => {
+          const req = tx.objectStore(name).openCursor();
+          req.onsuccess = () => {
+            const c = req.result;
+            if (!c) return resolve();
+            fn(c.value as Record<string, unknown>);
+            c.continue();
+          };
+          req.onerror = () => resolve();
+        });
+      const len = (v: Record<string, unknown>) => (v.buffer as { byteLength?: number } | undefined)?.byteLength ?? 0;
+      await walk(CLOUD_STORE, (v) => add(String(v.fileName), len(v), Number(v.cachedAt)));
+      await walk(MODEL_STORE, (v) => {
+        if (typeof v.cloudAt === 'number') add(String(v.fileName), len(v), v.cloudAt);
       });
-    const len = (v: Record<string, unknown>) => (v.buffer as { byteLength?: number } | undefined)?.byteLength ?? 0;
-    await walk(CLOUD_STORE, (v) => add(String(v.fileName), len(v), Number(v.cachedAt)));
-    await walk(MODEL_STORE, (v) => {
-      if (typeof v.cloudAt === 'number') add(String(v.fileName), len(v), v.cloudAt);
     });
-    db.close();
   } catch {
     // ignore
   }
@@ -745,20 +770,20 @@ export async function listCloudStored(): Promise<CloudStoredItem[]> {
 /** Deletes a cloud file everywhere: the cache entry and the copies saved with any tab. */
 export async function deleteCloudStored(fileName: string): Promise<void> {
   try {
-    const db = await openWorkspaceDb();
-    const tx = db.transaction([CLOUD_STORE, MODEL_STORE], 'readwrite');
-    for (const name of [CLOUD_STORE, MODEL_STORE]) {
-      const req = tx.objectStore(name).openCursor();
-      req.onsuccess = () => {
-        const c = req.result;
-        if (!c) return;
-        const v = c.value as { fileName?: string; cloudAt?: number };
-        if (v.fileName === fileName && (name === CLOUD_STORE || typeof v.cloudAt === 'number')) c.delete();
-        c.continue();
-      };
-    }
-    await done(tx);
-    db.close();
+    await withWorkspaceDb(async (db) => {
+      const tx = db.transaction([CLOUD_STORE, MODEL_STORE], 'readwrite');
+      for (const name of [CLOUD_STORE, MODEL_STORE]) {
+        const req = tx.objectStore(name).openCursor();
+        req.onsuccess = () => {
+          const c = req.result;
+          if (!c) return;
+          const v = c.value as { fileName?: string; cloudAt?: number };
+          if (v.fileName === fileName && (name === CLOUD_STORE || typeof v.cloudAt === 'number')) c.delete();
+          c.continue();
+        };
+      }
+      await done(tx);
+    });
     notifyStorageChanged();
   } catch {
     // ignore
@@ -823,9 +848,9 @@ export async function listDiskModels(): Promise<string[]> {
   const out: string[] = [];
   try {
     const sid = await ensureSession();
-    const db = await openWorkspaceDb();
-    const all = (await reqResult(db.transaction(MODEL_STORE, 'readonly').objectStore(MODEL_STORE).getAll(sessionRange(sid)))) as Array<{ fileName: string; handle?: unknown }>;
-    db.close();
+    const all = await withWorkspaceDb(async (db) => {
+      return (await reqResult(db.transaction(MODEL_STORE, 'readonly').objectStore(MODEL_STORE).getAll(sessionRange(sid)))) as Array<{ fileName: string; handle?: unknown }>;
+    });
     for (const m of all) if (m.handle) out.push(m.fileName);
   } catch {
     // ignore
@@ -840,31 +865,31 @@ export async function listDiskModels(): Promise<string[]> {
 export async function convertToDiskCopy(fileName: string, storageId: string | undefined, handle: DiskHandle | null): Promise<void> {
   try {
     const sid = await ensureSession();
-    const db = await openWorkspaceDb();
-    const tx = db.transaction([CLOUD_STORE, MODEL_STORE], 'readwrite');
-    const cache = tx.objectStore(CLOUD_STORE).openCursor();
-    cache.onsuccess = () => {
-      const c = cache.result;
-      if (!c) return;
-      if ((c.value as { fileName?: string }).fileName === fileName) c.delete();
-      c.continue();
-    };
-    if (storageId) {
-      const models = tx.objectStore(MODEL_STORE);
-      const get = models.get([sid, storageId]);
-      get.onsuccess = () => {
-        const rec = get.result as Record<string, unknown> | undefined;
-        if (!rec) return;
-        if (handle) {
-          const { cloudAt: _a, cloudRef: _b, ...rest } = rec;
-          void _a;
-          void _b;
-          models.put({ ...rest, buffer: new Uint8Array(0), handle });
-        } else models.delete([sid, storageId]);
+    await withWorkspaceDb(async (db) => {
+      const tx = db.transaction([CLOUD_STORE, MODEL_STORE], 'readwrite');
+      const cache = tx.objectStore(CLOUD_STORE).openCursor();
+      cache.onsuccess = () => {
+        const c = cache.result;
+        if (!c) return;
+        if ((c.value as { fileName?: string }).fileName === fileName) c.delete();
+        c.continue();
       };
-    }
-    await done(tx);
-    db.close();
+      if (storageId) {
+        const models = tx.objectStore(MODEL_STORE);
+        const get = models.get([sid, storageId]);
+        get.onsuccess = () => {
+          const rec = get.result as Record<string, unknown> | undefined;
+          if (!rec) return;
+          if (handle) {
+            const { cloudAt: _a, cloudRef: _b, ...rest } = rec;
+            void _a;
+            void _b;
+            models.put({ ...rest, buffer: new Uint8Array(0), handle });
+          } else models.delete([sid, storageId]);
+        };
+      }
+      await done(tx);
+    });
     notifyStorageChanged();
   } catch {
     // ignore
@@ -875,11 +900,11 @@ export async function convertToDiskCopy(fileName: string, storageId: string | un
 export async function getStoredKind(storageId: string): Promise<'bytes' | 'cloud' | 'disk' | 'none'> {
   try {
     const sid = await ensureSession();
-    const db = await openWorkspaceDb();
-    const rec = (await reqResult(db.transaction(MODEL_STORE, 'readonly').objectStore(MODEL_STORE).get([sid, storageId]))) as
-      | { cloudAt?: number; handle?: unknown }
-      | undefined;
-    db.close();
+    const rec = await withWorkspaceDb(async (db) => {
+      return (await reqResult(db.transaction(MODEL_STORE, 'readonly').objectStore(MODEL_STORE).get([sid, storageId]))) as
+        | { cloudAt?: number; handle?: unknown }
+        | undefined;
+    });
     if (!rec) return 'none';
     if (rec.handle) return 'disk';
     return rec.cloudAt ? 'cloud' : 'bytes';

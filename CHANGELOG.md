@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [1.101.1] - 2026-12-30
+
+### Fixed
+- Closing a file while a clash check is running no longer leaves clashes of the closed file in the list. When nothing else was found, the list says that no check was run instead of showing old results.
+- The browser storage is closed also when reading or writing fails (storage full, private window, a database that answers too late). A connection that stayed open could block the update of the storage in another tab.
+- Saving a viewpoint when the storage is full no longer waits for ever.
+
 ## [1.101.0] - 2026-12-29
 
 ### Added

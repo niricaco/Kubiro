@@ -2329,6 +2329,61 @@ test("closing a file that was a clash target does not hide the clashes of the ot
   })).toBeGreaterThan(0);
 });
 
+for (const [what, files, left] of [
+  ["one of three files", 3, 1],
+  ["one of the two files that clash", 2, 0],
+] as const) {
+  test(`closing ${what} while the clash check runs leaves no clash of the closed file`, async ({ page }) => {
+    await page.setViewportSize({ width: 1400, height: 800 });
+    // shifted in every direction: no two faces lie in one plane, and every file clashes with every other
+    const cube = (x: number) => {
+      const v = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]].map((p) => `v ${p[0] + x} ${p[1] + x} ${p[2] + x}`);
+      const f = ["f 1 2 3 4", "f 5 8 7 6", "f 1 5 6 2", "f 2 6 7 3", "f 3 7 8 4", "f 4 8 5 1"];
+      return Buffer.from([...v, ...f].join("\n"));
+    };
+    const names = ["wall.obj", "column.obj", "beam.obj"].slice(0, files);
+    await page.setInputFiles("input[type=file]", names.map((name, i) => ({ name, mimeType: "text/plain", buffer: cube(i * 0.3) })));
+    await expect(page.getByText(names[files - 1]).first()).toBeVisible({ timeout: 30_000 });
+    const panel = page.getByRole("complementary");
+    await panel.getByRole("button", { name: /^Clash/ }).click();
+    const runButton = page.getByRole("button", { name: /Run clash detection/i }).first();
+    // with several files open the panel proposes one file against another: check all of them against each other
+    for (const i of [0, 1]) await panel.locator('select:has(option[value="all"])').nth(i).selectOption("all");
+    await expect(runButton).toBeEnabled();
+    // The check hands control back when its time slice is over and goes on with a message of its own (the number 0).
+    // A clock that jumps ends the first slice at once, and that message is held: the check stands still half way.
+    await page.evaluate(() => {
+      const post = MessagePort.prototype.postMessage;
+      const now = performance.now.bind(performance);
+      let jump = 0;
+      performance.now = () => now() + (jump += 1000);
+      MessagePort.prototype.postMessage = function (this: MessagePort, ...a: [unknown]) {
+        if (a[0] !== 0) return post.apply(this, a as never);
+        performance.now = now;
+        (window as unknown as { __goOn: () => void }).__goOn = () => {
+          MessagePort.prototype.postMessage = post;
+          post.call(this, 0);
+        };
+      } as never;
+    });
+    await runButton.click();
+    await expect(page.getByRole("button", { name: /Cancel/ }).first()).toBeVisible();
+    await panel.getByRole("button", { name: /^Files/ }).first().click();
+    await page.getByTitle("Remove model").first().click();
+    await expect(page.getByTitle("Remove model")).toHaveCount(files - 1);
+    await page.evaluate(() => (window as unknown as { __goOn: () => void }).__goOn());
+    await panel.getByRole("button", { name: /^Clash/ }).click();
+    await expect(runButton).toBeEnabled({ timeout: 30_000 });
+    const run = (name: string) => page.evaluate((n) => (window as unknown as { kubiro: { run: (n: string) => Promise<unknown> } }).kubiro.run(n), name);
+    const open = ((await run("kubiro.models")) as { id: string }[]).map((m) => m.id);
+    const { clashes } = (await run("kubiro.clashes")) as { clashes: { a: { modelId: string }; b: { modelId: string } }[] };
+    expect(clashes).toHaveLength(left);
+    for (const c of clashes) expect([open.includes(c.a.modelId), open.includes(c.b.modelId)]).toEqual([true, true]);
+    // nothing was checked without the closed file: "not run", not "no clashes"
+    if (left === 0) await expect(page.getByText("No clashes found with current settings!")).toHaveCount(0);
+  });
+}
+
 test("clash markers are merged into a few objects however many clashes there are", async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 800 });
   await page.getByRole("button", { name: "Load Sample Project" }).click();

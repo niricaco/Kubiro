@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { migrateLocalStorage } from '../../src/utils/legacyMigration';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { migrateLegacyDb, migrateLocalStorage } from '../../src/utils/legacyMigration';
 
 const fakeStorage = (init: Record<string, string>): Storage => {
   const m = new Map(Object.entries(init));
@@ -35,5 +35,37 @@ describe('migrateLocalStorage (BIMScope → Kubiro)', () => {
     migrateLocalStorage(s);
     migrateLocalStorage(s);
     expect(s.getItem('kubiro_a')).toBe('1');
+  });
+});
+
+describe('migrateLegacyDb', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('closes the old database when copying fails, and keeps it for the next start', async () => {
+    const storage = fakeStorage({});
+    let closed = 0;
+    let deleted = 0;
+    vi.stubGlobal('localStorage', storage);
+    vi.stubGlobal('indexedDB', {
+      open: () => {
+        const req: Record<string, unknown> = {
+          result: {
+            objectStoreNames: ['user_models'],
+            transaction: () => {
+              throw new Error('InvalidStateError');
+            },
+            close: () => closed++,
+          },
+        };
+        void Promise.resolve().then(() => (req.onsuccess as () => void)());
+        return req;
+      },
+      deleteDatabase: () => deleted++,
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await migrateLegacyDb({ objectStoreNames: { contains: () => true } } as unknown as IDBDatabase);
+    warn.mockRestore();
+    expect(closed).toBe(1);
+    expect(deleted).toBe(0);
+    expect(storage.getItem('kubiro_db_migrated')).toBeNull();
   });
 });

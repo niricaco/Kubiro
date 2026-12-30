@@ -56,29 +56,34 @@ export async function migrateLegacyDb(target: IDBDatabase): Promise<void> {
       localStorage.setItem(DB_MIGRATED_FLAG, '1');
       return;
     }
-    const stores = Array.from(legacy.objectStoreNames).filter((n) => target.objectStoreNames.contains(n));
-    if (stores.length > 0) {
-      const records = await new Promise<Record<string, unknown[]>>((resolve, reject) => {
-        const tx = legacy.transaction(stores, 'readonly');
-        const out: Record<string, unknown[]> = {};
-        for (const n of stores) {
-          const r = tx.objectStore(n).getAll();
-          r.onsuccess = () => (out[n] = r.result);
-        }
-        tx.oncomplete = () => resolve(out);
-        tx.onerror = () => reject(tx.error);
-      });
-      await new Promise<void>((resolve, reject) => {
-        const tx = target.transaction(stores, 'readwrite');
-        for (const n of stores) {
-          const st = tx.objectStore(n);
-          for (const rec of records[n] ?? []) st.put(rec); // put: keeps anything already saved under the new name
-        }
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-      });
+    try {
+      const stores = Array.from(legacy.objectStoreNames).filter((n) => target.objectStoreNames.contains(n));
+      if (stores.length > 0) {
+        const records = await new Promise<Record<string, unknown[]>>((resolve, reject) => {
+          const tx = legacy.transaction(stores, 'readonly');
+          const out: Record<string, unknown[]> = {};
+          for (const n of stores) {
+            const r = tx.objectStore(n).getAll();
+            r.onsuccess = () => (out[n] = r.result);
+          }
+          tx.oncomplete = () => resolve(out);
+          tx.onerror = () => reject(tx.error);
+          tx.onabort = () => reject(tx.error);
+        });
+        await new Promise<void>((resolve, reject) => {
+          const tx = target.transaction(stores, 'readwrite');
+          for (const n of stores) {
+            const st = tx.objectStore(n);
+            for (const rec of records[n] ?? []) st.put(rec); // put: keeps anything already saved under the new name
+          }
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+          tx.onabort = () => reject(tx.error);
+        });
+      }
+    } finally {
+      legacy.close();
     }
-    legacy.close();
     indexedDB.deleteDatabase(LEGACY_DB_NAME);
     localStorage.setItem(DB_MIGRATED_FLAG, '1');
   } catch (e) {

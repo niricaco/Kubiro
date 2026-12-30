@@ -1,4 +1,4 @@
-import { GLOBAL_VIEWPOINTS, openWorkspaceDb, VIEWPOINT_STORE } from './modelStorage';
+import { GLOBAL_VIEWPOINTS, VIEWPOINT_STORE, withWorkspaceDb } from './modelStorage';
 import { ensureSession } from './session';
 import type { SavedViewpoint, SectionPlanesState } from '../types/bim';
 
@@ -10,19 +10,16 @@ async function tx<T>(
 ): Promise<T | undefined> {
   await ensureSession();
   const sid = GLOBAL_VIEWPOINTS;
-  const db = await openWorkspaceDb();
-  return new Promise<T | undefined>((resolve, reject) => {
-    const t = db.transaction(VIEWPOINT_STORE, mode);
-    const req = run(t.objectStore(VIEWPOINT_STORE), sid);
-    t.oncomplete = () => {
-      db.close();
-      resolve(req ? (req.result as T) : undefined);
-    };
-    t.onerror = () => {
-      db.close();
-      reject(t.error);
-    };
-  });
+  return withWorkspaceDb(
+    (db) =>
+      new Promise<T | undefined>((resolve, reject) => {
+        const t = db.transaction(VIEWPOINT_STORE, mode);
+        const req = run(t.objectStore(VIEWPOINT_STORE), sid);
+        t.oncomplete = () => resolve(req ? (req.result as T) : undefined);
+        t.onerror = () => reject(t.error);
+        t.onabort = () => reject(t.error); // storage full: an abort without an error event
+      }),
+  );
 }
 
 /** Viewpoints are shared by all tabs and survive closed sessions. */

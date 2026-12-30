@@ -2427,11 +2427,21 @@ export default function App() {
       const tester = makePairTester(runOptions);
       const res = await runClashDetectionAsync(runOptions, { onProgress: (f) => setClashProgress(Math.round(f * 100)), signal });
       if (!res) return; // cancelled
+      // a file closed while the check was running takes its clashes with it, as it does when it is closed afterwards
+      const open = modelIdsRef.current;
+      const found = res.clashes.filter((c) => open.has(c.modelAId) && open.has(c.modelBId));
+      if (found.length === 0 && models.some((m) => !open.has(m.id))) {
+        setClashes([]);
+        setActiveClashId(null);
+        setClashHasRun(false);
+        clashRunRef.current = null;
+        return;
+      }
       clashRunRef.current = { at: startedAt, modelIds: models.map((m) => m.id), toleranceMm: clashToleranceMm, clearanceMm: clashClearanceMm, truncated: !!res.truncated, tested: tester };
       // a clash keeps the status the user gave it (Approved, Resolved ...) when the check runs again, also after a reload
-      setClashes(res.clashes.map((c) => ({ ...c, status: recalledClashStatus(c) ?? c.status })));
+      setClashes(found.map((c) => ({ ...c, status: recalledClashStatus(c) ?? c.status })));
       setClashHasRun(true);
-      setActiveClashId(res.clashes[0]?.id ?? null);
+      setActiveClashId(found[0]?.id ?? null);
       clashTruncatedRef.current = !!res.truncated;
       if (res.truncated) setErrorMsg(t.error.clashTruncated.replace('{n}', String(MAX_CLASH_RESULTS)));
       // the camera stays where the user put it (e.g. to see whether a clash disappears at a higher tolerance);
