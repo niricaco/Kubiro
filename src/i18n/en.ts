@@ -116,7 +116,7 @@ export const en = {
   search: {
     tab: 'Search',
     placeholder: 'Search: wall, fire=REI60, "load bearing"…',
-    help: 'Matches name, category, level, GlobalId and every property. Several words must all match. name=, type=, level=, guid= or any property name before "=" narrows the search.',
+    help: 'Matches name, category, level, GlobalId, type, material and every property. Several words must all match. name=, type=, material=, level=, guid= or any property name before "=" narrows the search.',
     isolate: 'Show only the results (isolate)',
     count: '{n} matching elements (highlighted in yellow)',
     showing: 'first {n} listed',
@@ -147,7 +147,7 @@ export const en = {
     select: 'Select',
     measure: 'Measure',
     exportQuantities: 'Export quantities (CSV)',
-    quantitiesHeaders: ['File', 'Category', 'Level', 'Name', 'GlobalId', 'Length (m)', 'Width (m)', 'Height (m)', 'Surface area (m²)', 'Volume (m³, closed meshes)', 'Quantities from file'],
+    quantitiesHeaders: ['File', 'Category', 'Level', 'Name', 'GlobalId', 'Length (m)', 'Width (m)', 'Height (m)', 'Surface area (m²)', 'Volume (m³, closed meshes)', 'Quantities from file', 'Type', 'Materials'],
     measureDistance: 'Distance',
     measureAngle: 'Angle',
     measureArea: 'Area',
@@ -302,6 +302,9 @@ export const en = {
   inspector: {
     saveToComputer: 'Save to computer',
     closePanel: 'Close panel',
+    typeName: 'Type:',
+    materials: 'Materials:',
+    ofType: 'type',
     modelsTab: 'Files',
     layersTab: 'Layers',
     clashTab: 'Clash',

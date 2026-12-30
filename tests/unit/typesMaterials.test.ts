@@ -3,6 +3,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { parseIfcFile } from '../../src/engine/ifcParser';
 import { readPropertySetsFromText } from '../../src/engine/ifcText';
 import { indexStepFile } from '../../src/engine/stepText';
+import { elementDetails, quantitiesCsv, quantityRows } from '../../src/cli/queries';
+import { searchElements } from '../../src/utils/elementSearch';
 import { loadModels } from '../../src/cli/loadModel';
 import { elementInfo, listElements, modelInfo } from '../../src/extensions/host';
 import type { LoadedIfcModel } from '../../src/types/bim';
@@ -47,6 +49,18 @@ describe('types and materials of IFC elements', () => {
     expect(a.properties).toEqual([]); // what the type says is not mixed into the element's own properties
     expect(elementInfo(wall(m, 'Wall B')).materials).toEqual(['Steel']);
     expect(modelInfo(m)).toMatchObject({ typeStatus: 'read', materialStatus: 'read' });
+  });
+
+  it('are in the search, the quantities and the details of the command line', () => {
+    expect(searchElements([m], 'material=wool').results.map((r) => r.element.name)).toEqual(['Wall A']);
+    expect(searchElements([m], 'EI 60').total).toBe(2);
+    const lines = quantitiesCsv(quantityRows([m])).split('\r\n');
+    expect(lines[0]).toMatch(/"Quantities from file","Type","Materials"$/); // new columns at the end: the others keep their place
+    expect(lines.find((l) => l.includes('"Wall A"'))).toMatch(/,"Basic Wall: 300","Concrete; Mineral wool"$/);
+    expect(elementDetails(m, wall(m, 'Wall B'))).toMatchObject({
+      materials: ['Steel'],
+      type: { name: 'Basic Wall: 300', propertySets: [{ name: 'Pset_WallCommon', properties: { FireRating: 'EI 60' } }] },
+    });
   });
 
   it('come with the list only when asked for', () => {

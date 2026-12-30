@@ -223,7 +223,9 @@ async function cmdProps(inputs: string[]) {
   if (opt.json) return write(json(d), opt.out);
   const lines = [`${d.ref}  ${d.category}  "${d.name}"`, `  level: ${d.level || '-'}   GlobalId: ${d.globalId || '-'}`];
   if (d.bounds) lines.push(`  bounds: [${d.bounds.min.join(', ')}] - [${d.bounds.max.join(', ')}]  size ${d.bounds.size.join(' × ')} m`);
-  for (const ps of d.propertySets) {
+  if (d.type?.name) lines.push(`  type: ${d.type.name}`);
+  if (d.materials) lines.push(`  materials: ${d.materials.join(', ')}`);
+  for (const ps of [...d.propertySets, ...(d.type?.propertySets ?? []).map((s) => ({ ...s, name: `${s.name} (type)` }))]) {
     lines.push(`  ${ps.name}`);
     for (const [k, v] of Object.entries(ps.properties)) lines.push(`    ${k}: ${v}`);
   }

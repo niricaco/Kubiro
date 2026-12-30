@@ -27,6 +27,8 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ element, unitS
   const { lang, t } = useTranslation();
   const [collapsed, setCollapsed] = useState(false);
 
+  const typeSets = element.typeInfo?.propertySets ?? [];
+
   const dims = useMemo(() => {
     if (element.worldBox.isEmpty()) return null;
     const { min, max } = element.worldBox;
@@ -79,6 +81,20 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ element, unitS
                 <button type="button" onClick={() => go('model')} className={`${linkCls} truncate max-w-[190px]`} data-testid="link-model">{modelName}</button>
               </div>
             )}
+            {element.typeInfo?.name && (
+              <div className="flex justify-between gap-2" data-testid="prop-type">
+                <span className="text-slate-400 shrink-0">{t.inspector.typeName}</span>
+                <span className="text-slate-200 text-right break-words min-w-0">{element.typeInfo.name}</span>
+              </div>
+            )}
+            {!!element.materials?.length && (
+              <div className="flex justify-between gap-2" data-testid="prop-materials">
+                <span className="text-slate-400 shrink-0">{t.inspector.materials}</span>
+                <span className="text-slate-200 text-right break-words min-w-0">
+                  {element.materials.map((m, i) => <span key={i} className="block">{m}</span>)}
+                </span>
+              </div>
+            )}
             <div className="flex justify-between gap-2">
               <span className="text-slate-400">ExpressID</span>
               <span className="font-mono tabular-nums text-slate-200">#{element.expressID}</span>
@@ -102,9 +118,12 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ element, unitS
             )}
           </div>
 
-          {element.propertySets.map((pset, i) => (
-            <div key={i} className="pt-3 border-t border-white/[0.08] space-y-2">
-              <div className="text-xs font-semibold text-slate-200">{pset.name}</div>
+          {[...element.propertySets, ...typeSets].map((pset, i) => (
+            <div key={i} className="pt-3 border-t border-white/[0.08] space-y-2" data-testid={i < element.propertySets.length ? 'prop-set' : 'prop-type-set'}>
+              <div className="text-xs font-semibold text-slate-200">
+                {pset.name}
+                {i >= element.propertySets.length && <span className="font-normal text-slate-400"> ({t.inspector.ofType})</span>}
+              </div>
               <div className="space-y-1.5">
                 {pset.properties.map((p, j) => (
                   <div key={j} className="flex justify-between gap-2 text-xs">

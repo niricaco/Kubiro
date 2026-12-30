@@ -19,17 +19,18 @@ describe('quantityExport', () => {
   it('returns null without meshes and escapes csv', () => {
     expect(meshQuantities([])).toBeNull();
     const csv = quantityCsv(
-      [{ file: 'a"b', category: 'Wall', level: '', name: 'n', globalId: 'g', lengthM: 1.23456789, widthM: null, heightM: 2, surfaceM2: null, volumeM3: null, source: '' }],
+      [{ file: 'a"b', category: 'Wall', level: '', name: 'n', globalId: 'g', lengthM: 1.23456789, widthM: null, heightM: 2, surfaceM2: null, volumeM3: null, source: '', type: '', materials: '' }],
       ['h1'],
     );
     expect(csv).toContain('"a""b"');
     expect(csv).toContain('"1.2346"');
   });
   it('uses ; and decimal comma for Hungarian Excel, CRLF, BOM, and defuses formulas', () => {
-    const row = { file: '=HYPERLINK("x")', category: 'Wall', level: '-1', name: '-2+cmd|x!A1', globalId: '@g', lengthM: 1.5, widthM: null, heightM: 2, surfaceM2: null, volumeM3: null, source: '' };
+    const row = { file: '=HYPERLINK("x")', category: 'Wall', level: '-1', name: '-2+cmd|x!A1', globalId: '@g', lengthM: 1.5, widthM: null, heightM: 2, surfaceM2: null, volumeM3: null, source: '', type: '=1+1', materials: '@Steel' };
     const csv = quantityCsv([row, row], ['a', 'b'], CSV_FORMAT_HU);
     expect(csv.charCodeAt(0)).toBe(0xfeff);
     expect(csv).toContain('"a";"b"\r\n');
     expect(csv).toContain('"\'=HYPERLINK(""x"")";"Wall";"-1";"\'-2+cmd|x!A1";"\'@g";"1,5";"";"2"');
+    expect(csv).toContain('"\'=1+1";"\'@Steel"');
   });
 });

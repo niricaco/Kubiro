@@ -14,6 +14,8 @@ export interface QuantityRow {
   surfaceM2: number | null;
   volumeM3: number | null;
   source: string;
+  type: string;
+  materials: string;
 }
 
 const QTY_NAME = /(length|width|height|depth|thickness|perimeter|area|volume|weight|mass|count)/i;
@@ -98,6 +100,8 @@ function rowFor(model: LoadedIfcModel, el: IfcElementRecord): QuantityRow {
     surfaceM2: q ? q.area : null,
     volumeM3: q ? q.volume : null,
     source: src.join('; '),
+    type: el.typeInfo?.name ?? '',
+    materials: el.materials?.join('; ') ?? '',
   };
 }
 
@@ -128,6 +132,8 @@ export function quantityCsv(rows: QuantityRow[], headers: string[], format: CsvF
         ...[r.file, r.category, r.level, r.name, r.globalId].map(safeText),
         num(r.lengthM), num(r.widthM), num(r.heightM), num(r.surfaceM2), num(r.volumeM3),
         safeText(r.source),
+        safeText(r.type),
+        safeText(r.materials),
       ]
         .map(esc)
         .join(format.sep),

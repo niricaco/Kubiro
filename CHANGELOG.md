@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.105.0] - 2026-12-30
+
+### Added
+- Properties panel: an IFC element shows its type (with the property sets of the type) and its materials, when the file has them. Both can be searched (`type=`, `material=`, or as plain text), are two new columns at the end of the quantities CSV, and are given by `kubiro props` on the command line.
+
 ## [1.104.0] - 2026-12-30
 
 ### Added

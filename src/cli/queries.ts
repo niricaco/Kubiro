@@ -175,14 +175,16 @@ export function findElement(models: LoadedIfcModel[], ref: string): { model: Loa
   return null;
 }
 
+const setsOf = (sets: IfcElementRecord['propertySets']) =>
+  sets.map((ps) => ({ name: ps.name, properties: Object.fromEntries(ps.properties.map((p) => [p.name, p.value])) }));
+
 export function elementDetails(model: LoadedIfcModel, el: IfcElementRecord) {
   return {
     ...rowOf(model, el),
     bounds: boxInfo(model, el.worldBox),
-    propertySets: el.propertySets.map((ps) => ({
-      name: ps.name,
-      properties: Object.fromEntries(ps.properties.map((p) => [p.name, p.value])),
-    })),
+    ...(el.materials ? { materials: [...el.materials] } : {}),
+    ...(el.typeInfo ? { type: { name: el.typeInfo.name, propertySets: setsOf(el.typeInfo.propertySets) } } : {}),
+    propertySets: setsOf(el.propertySets),
   };
 }
 

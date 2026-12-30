@@ -27,6 +27,20 @@ const model = {
 } as unknown as LoadedIfcModel;
 
 describe('element search', () => {
+  it('finds elements by their type, the properties of the type and their materials', () => {
+    const type = { name: 'Külső fal 38', propertySets: [{ name: 'Pset_Type', properties: [{ name: 'AcousticRating', value: 'Rw52' }] }] };
+    const a = Object.assign(el(1, 'A', 'IfcWall', []), { typeInfo: type, materials: ['Vasbeton', 'Kőzetgyapot'] });
+    const b = Object.assign(el(2, 'B', 'IfcWall', []), { typeInfo: type });
+    const typed = { id: 'm', elements: new Map([[1, a], [2, b], [3, el(3, 'C', 'IfcDoor', [])]]) } as unknown as LoadedIfcModel;
+    const found = (q: string) => searchElements([typed], q).results.map((r) => r.element.name);
+    expect(found('kulso')).toEqual(['A', 'B']);
+    expect(found('type=kulso')).toEqual(['A', 'B']);
+    expect(found('acoustic=rw52')).toEqual(['A', 'B']);
+    expect(found('kozetgyapot')).toEqual(['A']);
+    expect(found('material=beton')).toEqual(['A']);
+    expect(found('name=beton')).toEqual([]);
+  });
+
   it('parses plain, key=value and quoted terms', () => {
     expect(parseSearchQuery('wall fire=rei60 "load bearing"')).toEqual([
       { key: null, value: 'wall' },

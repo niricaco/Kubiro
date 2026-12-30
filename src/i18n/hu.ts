@@ -116,7 +116,7 @@ export const hu = {
   search: {
     tab: 'Keresés',
     placeholder: 'Keresés: fal, tuz=REI60, "teherhordó"…',
-    help: 'Név, kategória, szint, GlobalId és minden tulajdonság alapján keres. Több szónak mind egyeznie kell. A „=” előtt name=, type=, level=, guid= vagy bármely tulajdonságnév szűkít.',
+    help: 'Név, kategória, szint, GlobalId, típus, anyag és minden tulajdonság alapján keres. Több szónak mind egyeznie kell. A „=” előtt name=, type=, material=, level=, guid= vagy bármely tulajdonságnév szűkít.',
     isolate: 'Csak a találatok látszanak (izolálás)',
     count: '{n} találat (sárgával kiemelve)',
     showing: 'az első {n} látszik a listában',
@@ -147,7 +147,7 @@ export const hu = {
     select: 'Kijelölés',
     measure: 'Mérés',
     exportQuantities: 'Mennyiségek exportja (CSV)',
-    quantitiesHeaders: ['Fájl', 'Kategória', 'Szint', 'Név', 'GlobalId', 'Hossz (m)', 'Szélesség (m)', 'Magasság (m)', 'Felület (m²)', 'Térfogat (m³, zárt hálóknál)', 'Fájlból származó mennyiségek'],
+    quantitiesHeaders: ['Fájl', 'Kategória', 'Szint', 'Név', 'GlobalId', 'Hossz (m)', 'Szélesség (m)', 'Magasság (m)', 'Felület (m²)', 'Térfogat (m³, zárt hálóknál)', 'Fájlból származó mennyiségek', 'Típus', 'Anyagok'],
     measureDistance: 'Távolság',
     measureAngle: 'Szög',
     measureArea: 'Terület',
@@ -301,6 +301,9 @@ export const hu = {
   },
   inspector: {
     saveToComputer: 'Mentés a gépre',
+    typeName: 'Típus:',
+    materials: 'Anyagok:',
+    ofType: 'típus',
     closePanel: 'Panel bezárása',
     modelsTab: 'Fájlok',
     layersTab: 'Rétegek',

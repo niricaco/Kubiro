@@ -5,7 +5,7 @@ import { yieldNow } from './yieldNow';
  * Property search that works the same for every format (IFC property sets, CAD entity data, mesh properties...).
  *
  * A query is a list of space-separated terms, all of which must match (AND):
- *   wall          plain text: matches name, category, level, GlobalId, or any property name / value
+ *   wall          plain text: matches name, category, level, GlobalId, type, material, or any property name / value (also those of the type)
  *   fire=REI60    "property name contains fire" AND "its value contains REI60"  (":" works too)
  *   "load bearing"   quoted text keeps spaces
  *   =REI60        any property whose value contains REI60
@@ -76,7 +76,9 @@ function matchesTerm(el: IfcElementRecord, term: SearchTerm, cache: SetCache): b
       foldText(el.name).includes(v) ||
       foldText(el.ifcType).includes(v) ||
       foldText(el.storeyName).includes(v) ||
-      foldText(el.globalId).includes(v)
+      foldText(el.globalId).includes(v) ||
+      (el.typeInfo && foldText(el.typeInfo.name).includes(v)) ||
+      el.materials?.some((m) => foldText(m).includes(v))
     ) {
       return true;
     }
@@ -84,10 +86,13 @@ function matchesTerm(el: IfcElementRecord, term: SearchTerm, cache: SetCache): b
     const key = term.key;
     if (key === 'name' && foldText(el.name).includes(term.value)) return true;
     if ((key === 'type' || key === 'category') && foldText(el.ifcType).includes(term.value)) return true;
+    if (key === 'type' && el.typeInfo && foldText(el.typeInfo.name).includes(term.value)) return true;
+    if (key === 'material' && el.materials?.some((m) => foldText(m).includes(term.value))) return true;
     if ((key === 'level' || key === 'storey') && foldText(el.storeyName).includes(term.value)) return true;
     if ((key === 'guid' || key === 'globalid' || key === 'id') && foldText(el.globalId).includes(term.value)) return true;
   }
   for (const ps of el.propertySets) if (setMatches(ps, term, cache)) return true;
+  if (el.typeInfo) for (const ps of el.typeInfo.propertySets) if (setMatches(ps, term, cache)) return true;
   return false;
 }
 
