@@ -98,7 +98,9 @@ test("one undo brings back everything one click removed: all files, all pages of
   await page.setViewportSize({ width: 390, height: 800 });
   await page.setInputFiles("input[type=file]", [cube("a.obj", 0), cube("b.obj", 3), cube("c.obj", 6)]);
   const models = () => run<{ id: string }[]>(page, "kubiro.models").then((l) => l.map((m) => m.id));
-  await expect.poll(async () => (await models()).length, { timeout: 30_000 }).toBe(3);
+  // by name: the sample project shown until the files are open can have as many models
+  const files = () => run<{ fileName: string }[]>(page, "kubiro.models").then((l) => l.map((m) => m.fileName));
+  await expect.poll(files, { timeout: 30_000 }).toEqual(["a.obj", "b.obj", "c.obj"]);
   const before = await models();
   if (!(await page.getByTestId("remove-all").isVisible())) await page.getByTestId("sidebar-reopen").click();
   await page.getByTestId("remove-all").click();
