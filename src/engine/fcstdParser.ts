@@ -520,10 +520,9 @@ export async function fcstdToObject(buffer: Uint8Array, maxObjects = MAX_FCSTD_O
   // Objects FreeCAD hides start hidden here, too, and can be switched on in the tree. Left out are the steps another
   // object is made from (the operands of a cut, the features of a Body): what they became is drawn.
   const steps = new Set(all.flatMap((o) => o.uses));
-  const hidden =
-    shown.length > 0
-      ? all.filter((o) => !o.visible && !steps.has(o.name) && !NO_SHAPE_OF_ITS_OWN.test(o.type) && !o.parentNames.some((p) => bodies.has(p)) && (o.type === 'App::Link' || hasShape(o)))
-      : [];
+  const hiddenOnes =
+    shown.length > 0 ? all.filter((o) => !o.visible && !steps.has(o.name) && !NO_SHAPE_OF_ITS_OWN.test(o.type) && !o.parentNames.some((p) => bodies.has(p))) : [];
+  const hidden = hiddenOnes.filter((o) => o.type === 'App::Link' || hasShape(o));
   const startsHidden = new Set(hidden);
   // the shown ones first, so that the limits are used up by them
   const wanted = [...(shown.length > 0 ? shown : withShape), ...copies, ...hidden];
@@ -533,6 +532,9 @@ export async function fcstdToObject(buffer: Uint8Array, maxObjects = MAX_FCSTD_O
   // What FreeCAD shows and this reader cannot draw is named, so the caller can tell the user: copies of what is not in
   // the file, other objects whose shape is not stored, and shapes that hold no surface or cannot be read.
   const notShown: string[] = [];
+  // the same for the objects FreeCAD hides: they are missing in the tree
+  const hiddenLeftOut = hiddenOnes.filter((o) => o.type !== 'App::Link' && o.shapeFile && !files[o.shapeFile]).map((o) => o.label);
+  const leftOut = (o: FcstdObject) => (startsHidden.has(o) ? hiddenLeftOut : notShown).push(o.label);
   const within = new Set(wanted.map((o) => o.name));
   if (shown.length > 0) {
     for (const o of all) {
@@ -555,7 +557,7 @@ export async function fcstdToObject(buffer: Uint8Array, maxObjects = MAX_FCSTD_O
     // over the limit of drawn objects, the rest is named; so is a copy placed or scaled out of all proportion
     const sound = places?.every((p) => p.matrix.elements.every((v) => Number.isFinite(v) && Math.abs(v) <= MAX_COPY_REACH));
     if (!places || !sound || drawn + places.length > maxObjects) {
-      if (!startsHidden.has(o)) notShown.push(o.label);
+      leftOut(o);
       continue;
     }
     const kind = kindOf(o);
@@ -611,13 +613,13 @@ export async function fcstdToObject(buffer: Uint8Array, maxObjects = MAX_FCSTD_O
       meshes.push(...own);
     }
     if (tooMuch) {
-      if (!startsHidden.has(o)) notShown.push(o.label);
+      leftOut(o);
       continue;
     }
     if (unreadable) {
-      // an object whose shape cannot be read does not stop the others. When no object is marked as shown, every stored
-      // shape is tried, and the sketches among them (lines only) are not counted as missing
-      if (!startsHidden.has(o) && (shown.length > 0 || !o.type.startsWith('Sketcher::'))) notShown.push(o.label);
+      // an object whose shape cannot be read does not stop the others. Among hidden objects, and when no object is marked
+      // as shown and every stored shape is tried, sketches (lines only) are not counted as missing
+      if ((shown.length > 0 && !startsHidden.has(o)) || !o.type.startsWith('Sketcher::')) leftOut(o);
       continue;
     }
     loaded++;
@@ -634,6 +636,7 @@ export async function fcstdToObject(buffer: Uint8Array, maxObjects = MAX_FCSTD_O
   }
   if (loaded === 0) throw new Error('No solid geometry found in this file');
   if (notShown.length > 0) group.userData.notShown = notShown;
+  if (hiddenLeftOut.length > 0) group.userData.hiddenLeftOut = hiddenLeftOut;
   group.userData.materialStatus = all.some((o) => o.material) ? 'read' : 'none';
   // FreeCAD works in millimetres
   group.scale.multiplyScalar(0.001);

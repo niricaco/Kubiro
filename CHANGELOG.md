@@ -4,7 +4,7 @@
 
 ### Added
 - FreeCAD files (`.FCStd`): the properties FreeCAD lists for an object appear in the properties panel by its groups, with units, and work in the search; the material an object is linked to is read as its material.
-- FreeCAD files: objects hidden in FreeCAD are loaded and start hidden. They can be switched on in the tree, and count in nothing until then. The steps another object is made from (operands of a cut, features of a Body) stay out.
+- FreeCAD files: objects hidden in FreeCAD are loaded and start hidden. They can be switched on in the tree, and count in nothing until then. The steps another object is made from (operands of a cut, features of a Body) stay out. Hidden objects that cannot be loaded are named in the message.
 
 ### Changed
 - Every mesh format: objects that share a shape hold its triangles once, so files with many copies need far less memory.
