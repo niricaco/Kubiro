@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { runClashDetection } from '../../src/engine/clashDetection';
 import { listElements } from '../../src/extensions/host';
 import { searchElements } from '../../src/utils/elementSearch';
-import { hidesMoreThanFiles, idsHiddenInFile, withoutHiddenInFile } from '../../src/utils/hiddenInFile';
+import { hiddenInViewpoint, hidesMoreThanFiles, idsHiddenInFile, withoutHiddenInFile } from '../../src/utils/hiddenInFile';
 import { buildQuantityRows } from '../../src/utils/quantityExport';
 import { countPerStorey, countPerType } from '../../src/utils/layerCounts';
 import type { IfcElementRecord, LoadedIfcModel } from '../../src/types/bim';
@@ -53,6 +53,16 @@ describe('elements that their file keeps hidden', () => {
     const ids = new Set(['m:1', 'm:2']);
     expect(listElements(withoutHiddenInFile(models, ids)).map((e) => e.id)).toEqual(['m:1', 'm:3']);
     expect([hidesMoreThanFiles(models, ids), hidesMoreThanFiles(models, new Set(['m:2'])), hidesMoreThanFiles(models, new Set())]).toEqual([true, false, false]);
+  });
+
+  it('an issue brings back what was switched on, as far as its file can say', () => {
+    const models = [model([2, 3])];
+    const about = (n: number) => ({ authoringToolId: `m.FCStd|${n}` });
+    const hides = (vp: Parameters<typeof hiddenInViewpoint>[1]) => [...hiddenInViewpoint(models, vp)];
+    expect(hides({ components: [], hidden: [about(1), about(3)] })).toEqual(['m:1', 'm:3']);
+    expect(hides({ components: [], hidden: [] })).toEqual([]); // made in this window with everything on
+    expect(hides({ components: [about(1)] })).toEqual(['m:2', 'm:3']); // a BCF file that names nothing hidden
+    expect(hides({ components: [about(2)] })).toEqual(['m:3']); // what the issue is about is shown
   });
 
   it('the layer and level lists of the panel leave them out, too', () => {

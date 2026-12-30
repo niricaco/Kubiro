@@ -1,4 +1,6 @@
+import type { BcfComponent, BcfViewpointData } from '../engine/bcf';
 import type { IfcElementRecord, LoadedIfcModel } from '../types/bim';
+import { resolveHiddenKeys } from './hiddenElements';
 
 /** The elements of a model that its file keeps hidden; looked up once per model. */
 const flagged = new WeakMap<Map<number, IfcElementRecord>, readonly IfcElementRecord[]>();
@@ -21,6 +23,20 @@ export function hidesMoreThanFiles(models: LoadedIfcModel[], hiddenIds: Readonly
   const own = idsHiddenInFile(models);
   for (const id of hiddenIds) if (!own.has(id)) return true;
   return false;
+}
+
+const componentKeys = (list: BcfComponent[]): string[] =>
+  list.map((c) => (c.ifcGuid ? `g:${c.ifcGuid}` : c.authoringToolId ? `f:${c.authoringToolId}` : '')).filter(Boolean);
+
+/**
+ * What an issue's view hides. A BCF file that lists nothing hidden cannot say whether parts that a model file hides
+ * were switched on, so those stay as in their file, except the ones the issue is about: they are shown.
+ */
+export function hiddenInViewpoint(models: LoadedIfcModel[], vp: Pick<BcfViewpointData, 'hidden' | 'components'>): Set<string> {
+  if (vp.hidden) return resolveHiddenKeys(models, componentKeys(vp.hidden));
+  const ids = idsHiddenInFile(models);
+  if (ids.size > 0) for (const id of resolveHiddenKeys(models, componentKeys(vp.components))) ids.delete(id);
+  return ids;
 }
 
 /**
