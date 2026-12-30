@@ -48,7 +48,7 @@ import { parseCadFile } from './engine/cadParser';
 import { isImperial, readUnitSystem, writeUnitSystem } from './utils/units';
 import { formatAngle, formatArea } from './utils/measureMath';
 import { fromStoredMeasurement, loadStoredMeasurements, saveStoredMeasurements, toStoredMeasurement, type StoredMeasurement } from './utils/measurementStore';
-import { buildQuantityRows, CSV_FORMAT_EN, CSV_FORMAT_HU, quantityCsv } from './utils/quantityExport';
+import { buildQuantityRowsAsync, CSV_FORMAT_EN, CSV_FORMAT_HU, quantityCsv } from './utils/quantityExport';
 import { clashCsvText } from './utils/csv';
 import { classifyPdf, pdfTitle, parsePdfFile } from './engine/pdfParser';
 import { IssuesPanel, type IssueForm } from './components/IssuesPanel';
@@ -2635,11 +2635,12 @@ export default function App() {
     setClashes((prev) => prev.map((c) => (c.id === clashId ? { ...c, status } : c)));
   };
 
-  const handleExportQuantities = () => {
+  const handleExportQuantities = async () => {
     const csv = quantityCsv(
-      buildQuantityRows(models),
+      await buildQuantityRowsAsync(models),
       [...t.viewport.quantitiesHeaders],
       lang === 'hu' ? CSV_FORMAT_HU : CSV_FORMAT_EN,
+      t.viewport.quantityNotes,
     );
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
     const a = document.createElement('a');

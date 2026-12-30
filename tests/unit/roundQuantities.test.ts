@@ -124,7 +124,7 @@ describe('quantities of round parts', () => {
       expect(byName.get('F')!.roundSides).toBeUndefined();
       expect(rows.get('F')!.volumeM3).toBeCloseTo(EXACT.F, 6);
       expect(byName.get('H')!.roundSides).toBeUndefined();
-      expect(rows.get('H')!.volumeM3).toBeCloseTo(elementQuantities({ meshes: byName.get('H')!.meshes })!.volume, 9);
+      expect(rows.get('H')!.volumeM3).toBeCloseTo(elementQuantities({ meshes: byName.get("H")!.meshes })!.volume!, 9);
     }, 120_000);
   }
 });

@@ -55,6 +55,6 @@ test("the panel shows the type and the materials of an element that has them, an
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export quantities (CSV)" }).click();
   const csv = readFileSync(await (await download).path(), "utf8");
-  expect(csv.split("\r\n")[0]).toMatch(/"Type","Materials"$/);
+  expect(csv.split("\r\n")[0]).toMatch(/"Type","Materials","Note"$/);
   expect(csv).toMatch(/"Wall A".*"Basic Wall: 300","Concrete; Mineral wool"/);
 });

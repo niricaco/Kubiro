@@ -199,6 +199,8 @@ class TriangleTree {
   private readonly order: Int32Array;
   private readonly boxes: Float64Array;
   private readonly inner: number;
+  /** Boxes looked at so far. */
+  looked = 0;
 
   constructor(private readonly soup: TriangleSoup) {
     const { count } = soup;
@@ -224,7 +226,16 @@ class TriangleTree {
       boxes[at + 3 + k] = hi;
     }
     if (node >= this.inner) return;
-    const size = [0, 1, 2].map((k) => boxes[at + 3 + k] - boxes[at + k]);
+    // where the middles are spread most: long slivers side by side all span the region the long way
+    const size = [0, 1, 2].map((k) => {
+      let lo = Infinity, hi = -Infinity;
+      for (let i = from; i < to; i++) {
+        const middle = T[order[i] + 9 + k] + T[order[i] + 12 + k];
+        lo = Math.min(lo, middle);
+        hi = Math.max(hi, middle);
+      }
+      return hi - lo;
+    });
     const k = size[0] >= size[1] && size[0] >= size[2] ? 0 : size[1] >= size[2] ? 1 : 2;
     order.subarray(from, to).sort((p, q) => T[p + 9 + k] + T[p + 12 + k] - T[q + 9 + k] - T[q + 12 + k]);
     const half = (from + to) >> 1;
@@ -242,9 +253,11 @@ class TriangleTree {
   private visit(node: number, from: number, to: number, A: Float64Array, a: number, reach: number, out: number[]): void {
     const { boxes } = this;
     const at = node * 6;
+    this.looked++;
     for (let k = 0; k < 3; k++) if (A[a + 12 + k] + reach < boxes[at + k] || A[a + 9 + k] - reach > boxes[at + 3 + k]) return;
     if (node >= this.inner) {
       const T = this.soup.data;
+      this.looked += to - from;
       for (let i = from; i < to; i++) {
         const b = this.order[i];
         if (
@@ -311,6 +324,7 @@ function elementMinSize(el: IfcElementRecord): number {
 
 /** Set when a question about a pair stayed open because of the limits here. */
 let insideUnsure = false;
+let insideWork = 0;
 
 const _reach = new THREE.Box3();
 const _part = new TriangleSoup();
@@ -555,6 +569,8 @@ const _localRay = new THREE.Ray();
 
 /** Above this many triangles in one mesh the inside of an element is not looked at. */
 const MAX_INSIDE_TRIANGLES = 1_000_000;
+/** At most this many triangles of detailed meshes are gone through for the inside tests of one pair of elements. */
+const MAX_INSIDE_WORK = 60_000_000;
 
 /** How often the ray `_ray` meets a detailed mesh; `left` counts the faces met from behind minus those met from the front. */
 function rayHits(mesh: ElementMesh, n: number, tally: { hits: number; left: number }): void {
@@ -607,6 +623,11 @@ function pointInsideMeshes(point: THREE.Vector3, meshes: ElementMesh[], orUnsure
       return orUnsure;
     }
     if (n > 60000) {
+      insideWork += n;
+      if (insideWork > MAX_INSIDE_WORK) {
+        insideUnsure = true;
+        return orUnsure;
+      }
       const tally = { hits: 0, left: 0 };
       rayHits(mesh, n, tally);
       hits += tally.hits;
@@ -842,6 +863,7 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
     trisB.count = 0;
     if (trisA.count > 0 && !extractTrianglesInBox(itemB.el.meshes, clipBox, trisB, MAX_REGION_TRIANGLES)) partial = true;
     insideUnsure = false;
+    insideWork = 0;
     const A = trisA.data;
     const B = trisB.data;
 
@@ -860,13 +882,14 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
     const compareFrom = function* (start: number, stopAtFirst: boolean): Generator<number, void, void> {
       let stride = 1;
       for (let a = start; a < trisA.count * STRIDE; a += STRIDE * stride) {
+        const lookedBefore = tree?.looked ?? 0;
         tree?.near(A, a, reach, near);
         const candidates = tree ? near.length : trisB.count;
-        work += candidates + 32;
+        work += tree ? 2 * candidates + tree.looked - lookedBefore : candidates; // (what is found is sorted as well)
         if (work > MAX_TRIANGLE_PAIRS) {
           // too much for one pair: go on with fewer and fewer triangles, spread over the rest of the contact
           partial = true;
-          if (stride > 1000) return;
+          if (stride > 10) return;
           stride *= 10;
           work = 0;
         }
@@ -1017,6 +1040,21 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
   });
 
   return { clashes, truncated, partialPairs };
+}
+
+/** Do some of these closed bodies (world triangles, 9 numbers each) go into each other by more than a touch (5 mm)? */
+export function solidsOverlap(bodies: Float64Array[]): boolean {
+  const matrixWorld = new THREE.Matrix4();
+  const elements = new Map<number, IfcElementRecord>();
+  bodies.forEach((body, i) => {
+    // corners far from the origin would lose digits in the 32-bit arrays of a mesh, these stay as they are
+    const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(body, 3));
+    geometry.computeBoundingBox();
+    elements.set(i, { id: `s:${i}`, modelId: 's', expressID: i, ifcType: '', name: '', storeyName: '', meshes: [{ geometry, matrixWorld }], worldBox: new THREE.Box3() } as unknown as IfcElementRecord);
+  });
+  const model = { id: 's', fileName: '', visible: true, group: new THREE.Group(), elements } as unknown as LoadedIfcModel;
+  const all = { kind: 'all' } as const;
+  return runClashDetection({ models: [model], targetA: all, targetB: all, toleranceMm: 0, hiddenTypes: new Set(), hiddenStoreys: new Set(), visibleOnly: false }).length > 0;
 }
 
 /** Synchronous run (tests, small models). */

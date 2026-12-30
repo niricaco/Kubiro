@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { CSV_FORMAT_EN, CSV_FORMAT_HU, csvSafeText, type CsvFormat } from './csv';
+import { solidsOverlap } from '../engine/clashDetection';
 import type { ElementMesh, IfcElementRecord, LoadedIfcModel } from '../types/bim';
+import { bodySize, type BodySize } from './bodySize';
+import { checkSolid, signedVolume, worldTriangles } from './solidCheck';
+import { yieldNow } from './yieldNow';
 
 export interface QuantityRow {
   file: string;
@@ -16,7 +20,14 @@ export interface QuantityRow {
   source: string;
   type: string;
   materials: string;
+  /** Why there is no volume: the surface has gaps, or bodies of the element lie in each other. */
+  note: '' | VolumeNote;
 }
+
+export type VolumeNote = 'open' | 'overlap';
+
+/** What the notes say in the CSV. */
+export type NoteLabels = Record<VolumeNote, string>;
 
 const QTY_NAME = /(length|width|height|depth|thickness|perimeter|area|volume|weight|mass|count)/i;
 const _a = new THREE.Vector3();
@@ -25,6 +36,32 @@ const _c = new THREE.Vector3();
 const _n = new THREE.Vector3();
 const _ab = new THREE.Vector3();
 const _ac = new THREE.Vector3();
+
+/** The volume of the element, or why there is none that means anything. */
+export function solidVolume(T: Float64Array): number | VolumeNote {
+  const solid = checkSolid(T);
+  if (!solid.closed) return 'open';
+  const parts = solid.bodies.map((body) => {
+    const box = new THREE.Box3();
+    for (let i = 0; i < body.length; i += 3) box.expandByPoint(_a.set(body[i], body[i + 1], body[i + 2]));
+    return { body, box, volume: signedVolume(body) };
+  });
+  // most files let the faces look outwards; one that does not has them all inwards
+  const side = parts.reduce((sum, p) => sum + p.volume, 0) < 0 ? -1 : 1;
+  const full = parts.filter((p) => p.volume * side > 0);
+  let volume = full.reduce((sum, p) => sum + p.volume * side, 0);
+  for (const p of parts) {
+    if (p.volume * side > 0) continue;
+    // looks the other way: a hollow when it lies in another body, else a body with its faces turned
+    if (full.some((f) => f.box.containsBox(p.box))) volume += p.volume * side;
+    else {
+      full.push(p);
+      volume -= p.volume * side;
+    }
+  }
+  if (full.length > 1 && solidsOverlap(full.map((p) => p.body))) return 'overlap';
+  return volume;
+}
 
 /** Surface area and volume (m², m³) from the element's meshes. Volume is exact only for closed meshes. */
 export function meshQuantities(meshes: ElementMesh[]): { area: number; volume: number } | null {
@@ -69,47 +106,73 @@ export function roundVolumeFactor(sides: number | undefined): number {
  * round part, not of the polygon it is drawn with. The surface area stays that of the mesh (up to 2 % low on the
  * curved side with 9 sides).
  */
-export function elementQuantities(el: Pick<IfcElementRecord, 'meshes' | 'roundSides'>): { area: number; volume: number } | null {
+export function elementQuantities(el: Pick<IfcElementRecord, 'meshes' | 'roundSides'>, T = worldTriangles(el.meshes)): { area: number; volume: number | null; note: '' | VolumeNote } | null {
   const q = meshQuantities(el.meshes);
   if (!q) return null;
-  return { area: q.area, volume: q.volume * roundVolumeFactor(el.roundSides) };
+  const volume = q.area > 0 ? solidVolume(T) : 0;
+  if (typeof volume !== 'number') return { area: q.area, volume: null, note: volume };
+  // thinner than a hundredth of a millimetre: a surface drawn from both sides, not a body
+  if (q.area > 0 && volume < q.area * 5e-6) return { area: q.area, volume: null, note: 'open' };
+  return { area: q.area, volume: volume * roundVolumeFactor(el.roundSides), note: '' };
+}
+
+/** Length, width and height of an element along its own directions; its box for one without surfaces. */
+function elementSize(el: IfcElementRecord, T: Float64Array): BodySize | null {
+  const own = bodySize(T, el.ifcType);
+  if (own || el.worldBox.isEmpty()) return own;
+  // viewer space is Y-up: horizontal extents are X and Z, height is Y
+  const { x, y, z } = el.worldBox.getSize(new THREE.Vector3());
+  return { length: Math.max(x, z), width: Math.min(x, z), height: y };
 }
 
 function rowFor(model: LoadedIfcModel, el: IfcElementRecord): QuantityRow {
-  const size = new THREE.Vector3();
-  const hasBox = !el.worldBox.isEmpty();
-  if (hasBox) el.worldBox.getSize(size);
-  const q = elementQuantities(el);
+  const T = worldTriangles(el.meshes);
+  const size = elementSize(el, T);
+  const q = elementQuantities(el, T);
   const src: string[] = [];
   for (const ps of el.propertySets) {
     for (const p of ps.properties) {
       if (QTY_NAME.test(p.name) && /^-?[\d.,]+/.test(p.value.trim())) src.push(`${ps.name}.${p.name}=${p.value}`);
     }
   }
-  // viewer space is Y-up: horizontal extents are X and Z, height is Y
-  const horiz = hasBox ? [size.x, size.z].sort((x, y) => y - x) : [null, null];
   return {
     file: model.fileName,
     category: el.ifcType,
     level: el.storeyName,
     name: el.name,
     globalId: el.globalId,
-    lengthM: hasBox ? horiz[0] : null,
-    widthM: hasBox ? horiz[1] : null,
-    heightM: hasBox ? size.y : null,
+    lengthM: size ? size.length : null,
+    widthM: size ? size.width : null,
+    heightM: size ? size.height : null,
     surfaceM2: q ? q.area : null,
     volumeM3: q ? q.volume : null,
     source: src.join('; '),
     type: el.typeInfo?.name ?? '',
     materials: el.materials?.join('; ') ?? '',
+    note: q?.note ?? '',
   };
 }
 
 export function buildQuantityRows(models: LoadedIfcModel[]): QuantityRow[] {
-  const rows: QuantityRow[] = [];
+  return [...quantityRowJob(models)];
+}
+
+function* quantityRowJob(models: LoadedIfcModel[]): Generator<QuantityRow, void, void> {
   for (const m of models) {
     if (!m.visible) continue;
-    for (const el of m.elements.values()) rows.push(rowFor(m, el));
+    for (const el of m.elements.values()) yield rowFor(m, el);
+  }
+}
+
+/** The same rows without holding up the page: a big model takes many seconds. */
+export async function buildQuantityRowsAsync(models: LoadedIfcModel[]): Promise<QuantityRow[]> {
+  const rows: QuantityRow[] = [];
+  let since = performance.now();
+  for (const row of quantityRowJob(models)) {
+    rows.push(row);
+    if (performance.now() - since < 25) continue;
+    await yieldNow();
+    since = performance.now();
   }
   return rows;
 }
@@ -118,7 +181,7 @@ export { CSV_FORMAT_EN, CSV_FORMAT_HU, type CsvFormat };
 
 const safeText = csvSafeText;
 
-export function quantityCsv(rows: QuantityRow[], headers: string[], format: CsvFormat = CSV_FORMAT_EN): string {
+export function quantityCsv(rows: QuantityRow[], headers: string[], format: CsvFormat = CSV_FORMAT_EN, notes: NoteLabels = { open: 'open mesh', overlap: 'overlapping bodies' }): string {
   const num = (v: number | null) => {
     if (v == null) return '';
     const s = String(Math.round(v * 1e4) / 1e4);
@@ -134,6 +197,7 @@ export function quantityCsv(rows: QuantityRow[], headers: string[], format: CsvF
         safeText(r.source),
         safeText(r.type),
         safeText(r.materials),
+        safeText(r.note ? notes[r.note] : ''),
       ]
         .map(esc)
         .join(format.sep),

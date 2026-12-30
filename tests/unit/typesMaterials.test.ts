@@ -55,8 +55,8 @@ describe('types and materials of IFC elements', () => {
     expect(searchElements([m], 'material=wool').results.map((r) => r.element.name)).toEqual(['Wall A']);
     expect(searchElements([m], 'EI 60').total).toBe(2);
     const lines = quantitiesCsv(quantityRows([m])).split('\r\n');
-    expect(lines[0]).toMatch(/"Quantities from file","Type","Materials"$/); // new columns at the end: the others keep their place
-    expect(lines.find((l) => l.includes('"Wall A"'))).toMatch(/,"Basic Wall: 300","Concrete; Mineral wool"$/);
+    expect(lines[0]).toMatch(/"Quantities from file","Type","Materials","Note"$/); // new columns at the end: the others keep their place
+    expect(lines.find((l) => l.includes('"Wall A"'))).toMatch(/,"Basic Wall: 300","Concrete; Mineral wool",""$/);
     expect(elementDetails(m, wall(m, 'Wall B'))).toMatchObject({
       materials: ['Steel'],
       type: { name: 'Basic Wall: 300', propertySets: [{ name: 'Pset_WallCommon', properties: { FireRating: 'EI 60' } }] },

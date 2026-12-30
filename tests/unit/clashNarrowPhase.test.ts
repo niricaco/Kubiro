@@ -249,6 +249,37 @@ describe('detailed meshes', () => {
     expect(ids(1).length).toBeGreaterThan(0);
   });
 
+  it('is not held up by long slivers side by side', () => {
+    /** n slivers along x (or y), side by side in the other direction, on the slope z = y / 2 + lift. */
+    const slivers = (n: number, alongX: boolean, lift: number) => {
+      const P = new Float32Array(n * 9);
+      for (let i = 0; i < n; i++) {
+        const s = i / n, e = (i + 0.9) / n;
+        const corners = alongX ? [[0, s], [1, s], [1, e]] : [[s, 0], [s, 1], [e, 1]];
+        corners.forEach(([x, y], c) => P.set([x, y, y / 2 + lift], i * 9 + c * 3));
+      }
+      return new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(P, 3));
+    };
+    const check = (a: THREE.BufferGeometry, b: THREE.BufferGeometry) => {
+      const job = clashJob({
+        models: [model('a', a, [moved(0, 0, 0)]), model('b', b, [moved(0, 0, 0)])], targetA: { kind: 'model', modelId: 'a' }, targetB: { kind: 'model', modelId: 'b' },
+        toleranceMm: 0, clearanceMm: 0, hiddenTypes: new Set(), hiddenStoreys: new Set(), visibleOnly: false,
+      });
+      const start = performance.now();
+      for (;;) {
+        const r = job.next();
+        if (r.done) return { ...r.value, ms: performance.now() - start };
+      }
+    };
+    // small triangles against slivers: everything is compared
+    const fine = check(new THREE.PlaneGeometry(1, 1, 200, 200).applyMatrix4(new THREE.Matrix4().makeShear(0, 0, 0, 0.5, 0, 0)).translate(0.5, 0.5, 0.27), slivers(200_000, true, 0));
+    expect([fine.clashes.length, fine.partialPairs]).toEqual([0, 0]);
+    // slivers across slivers: every box meets every other one, 40,000 million pairs
+    const crossed = check(slivers(200_000, false, 0.01), slivers(200_000, true, 0));
+    expect([crossed.clashes.length, crossed.partialPairs]).toEqual([0, 1]);
+    expect([fine.ms < 6000, crossed.ms < 6000]).toEqual([true, true]);
+  }, 60_000);
+
   it('says so when a pair is too detailed to be compared fully', () => {
     const sheet = (y: number) => [new THREE.PlaneGeometry(1, 1, 400, 400).rotateX(-Math.PI / 2 + (y === 0 ? 0 : 0.02)), moved(0, y, 0)] as const;
     const job = (gap: number) => {

@@ -203,7 +203,7 @@ export function quantityRows(models: LoadedIfcModel[], f: ElementFilter = {}): Q
 
 export function quantitiesCsv(rows: QuantityRow[], lang: Language = 'en'): string {
   const t = lang === 'hu' ? hu : en;
-  return quantityCsv(rows, [...t.viewport.quantitiesHeaders], lang === 'hu' ? CSV_FORMAT_HU : CSV_FORMAT_EN);
+  return quantityCsv(rows, [...t.viewport.quantitiesHeaders], lang === 'hu' ? CSV_FORMAT_HU : CSV_FORMAT_EN, t.viewport.quantityNotes);
 }
 
 // ---------- clash detection ----------
@@ -334,19 +334,20 @@ export function clashBcf(models: LoadedIfcModel[], clashes: ClashRecord[], versi
 
 /** Totals of the quantity rows per category (or level): element count, surface area and volume. */
 export function quantityTotals(rows: QuantityRow[], by: 'category' | 'level' = 'category') {
-  const acc = new Map<string, { count: number; surfaceM2: number; volumeM3: number; lengthM: number }>();
+  const acc = new Map<string, { count: number; surfaceM2: number; volumeM3: number; lengthM: number; withoutVolume: number }>();
   for (const r of rows) {
     const key = (by === 'level' ? r.level : r.category) || '(none)';
-    const a = acc.get(key) ?? { count: 0, surfaceM2: 0, volumeM3: 0, lengthM: 0 };
+    const a = acc.get(key) ?? { count: 0, surfaceM2: 0, volumeM3: 0, lengthM: 0, withoutVolume: 0 };
     a.count++;
     a.surfaceM2 += r.surfaceM2 ?? 0;
     a.volumeM3 += r.volumeM3 ?? 0;
     a.lengthM += r.lengthM ?? 0;
+    if (r.note) a.withoutVolume++;
     acc.set(key, a);
   }
   return [...acc.entries()]
     .sort((x, y) => y[1].count - x[1].count || x[0].localeCompare(y[0]))
-    .map(([key, a]) => ({ key, count: a.count, surfaceM2: round(a.surfaceM2, 2), volumeM3: round(a.volumeM3, 3), lengthM: round(a.lengthM, 2) }));
+    .map(([key, a]) => ({ key, count: a.count, surfaceM2: round(a.surfaceM2, 2), volumeM3: round(a.volumeM3, 3), lengthM: round(a.lengthM, 2), ...(a.withoutVolume ? { withoutVolume: a.withoutVolume } : {}) }));
 }
 
 // ---------- BCF ----------

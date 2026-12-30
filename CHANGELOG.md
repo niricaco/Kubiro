@@ -5,6 +5,8 @@
 ### Fixed
 - Clash detection: finely divided shapes no longer hide clashes. Only the triangles around the contact are compared, but all of them; where even that is too much, the clash list, the CSV (new last column), the command line and the modules say "not fully checked".
 - Clash detection with a clearance: parts that are merely near no longer count into the depth of a clash. Until now a part that only stood on another one could be listed as a hard clash, and depths were too large.
+- Quantities: length, width and height are taken along the element's own directions. A turned or sloping beam or pipe now has its real length and section, a turned wall or slab its real length and width; until now they were those of the box along the axes of the model.
+- Quantities: a volume is only given for closed bodies. An element whose surface has gaps, or whose bodies lie in each other, has no volume and a note that says why (new last column of the CSV); until now it had a number that meant nothing.
 
 ## [1.106.0] - 2026-12-30
 
