@@ -14,14 +14,35 @@ const textOf = (v: StepValue): string => (v.kind === 'string' || v.kind === 'enu
 const numberOf = (v: StepValue): number | null => (v.kind === 'number' ? v.value : v.kind === 'typed' && v.inner.kind === 'number' ? v.inner.value : null);
 const usable = (f: number | null | undefined): f is number => typeof f === 'number' && Number.isFinite(f) && f !== 0;
 
-/** Reads unit lines by id; every line is read once, a line that leads back to itself has no factor. */
+/**
+ * Reads unit lines by id. A unit made of others waits for those on a list of its own, not on the call stack, so a long chain
+ * is as good as a short one; every unit is worked out once, and one that leads back to itself has no factor.
+ */
 export function createUnitReader(index: StepIndex): (id: number) => IfcUnitInfo | null {
   const b = index.buffer;
   const memo = new Map<number, IfcUnitInfo | null>();
+  const done = new Set<number>();
 
-  const read = (id: number, depth: number): IfcUnitInfo | null => {
+  /** Offsets of the parts of a derived unit; none when there are more than any real one has. */
+  const partsOf = (off: number): number[] => {
+    const parts: number[] = [];
+    refListAt(b, argAt(b, off, 0), parts);
+    return parts.length > MAX_PARTS ? [] : parts.map((part) => index.offsetOf(part));
+  };
+  const measureOf = (off: number) => index.offsetOf(refAt(b, argAt(b, off, 3)));
+
+  /** The units that must be known before this one. */
+  const needs = (id: number): number[] => {
     const off = index.offsetOf(id);
-    if (off < 0 || depth > 8) return null;
+    const type = off < 0 ? '' : typeAt(b, off);
+    if (type === 'IFCDERIVEDUNIT') return partsOf(off).map((p) => (p < 0 ? -1 : refAt(b, argAt(b, p, 0))));
+    const measure = type === 'IFCCONVERSIONBASEDUNIT' ? measureOf(off) : -1;
+    return measure < 0 ? [] : [refAt(b, argAt(b, measure, 1))];
+  };
+
+  const read = (id: number): IfcUnitInfo | null => {
+    const off = index.offsetOf(id);
+    if (off < 0) return null;
     const arg = (n: number) => valueAt(b, argAt(b, off, n));
     const type = textOf(arg(1));
     switch (typeAt(b, off)) {
@@ -33,9 +54,9 @@ export function createUnitReader(index: StepIndex): (id: number) => IfcUnitInfo 
         return { type, name: prefix ? `${prefix} ${base}` : base, ...(usable(factor) ? { factor } : {}), ...(base === 'DEGREE_CELSIUS' ? { offset: 273.15 } : {}) };
       }
       case 'IFCCONVERSIONBASEDUNIT': {
-        const measure = index.offsetOf(refAt(b, argAt(b, off, 3)));
+        const measure = measureOf(off);
         const value = measure < 0 ? null : numberOf(valueAt(b, argAt(b, measure, 0)));
-        const base = measure < 0 ? null : unitOf(refAt(b, argAt(b, measure, 1)), depth + 1);
+        const base = measure < 0 ? null : memo.get(refAt(b, argAt(b, measure, 1)));
         const factor = value !== null && base?.factor !== undefined && base.offset === undefined ? value * base.factor : null;
         return { type, name: textOf(arg(2)), ...(usable(factor) ? { factor } : {}) };
       }
@@ -43,13 +64,11 @@ export function createUnitReader(index: StepIndex): (id: number) => IfcUnitInfo 
       case 'IFCCONTEXTDEPENDENTUNIT':
         return { type, name: textOf(arg(2)) };
       case 'IFCDERIVEDUNIT': {
-        const parts: number[] = [];
-        refListAt(b, argAt(b, off, 0), parts);
-        let factor: number | null = parts.length > 0 && parts.length <= MAX_PARTS ? 1 : null;
+        const parts = partsOf(off);
+        let factor: number | null = parts.length > 0 ? 1 : null;
         const names: string[] = [];
-        for (const part of parts.slice(0, MAX_PARTS)) {
-          const p = index.offsetOf(part);
-          const unit = p < 0 ? null : unitOf(refAt(b, argAt(b, p, 0)), depth + 1);
+        for (const p of parts) {
+          const unit = p < 0 ? null : memo.get(refAt(b, argAt(b, p, 0)));
           const exponent = p < 0 ? null : numberOf(valueAt(b, argAt(b, p, 1)));
           // a difference of temperatures has no zero: K and °C count the same here
           factor = factor !== null && unit?.factor !== undefined && exponent !== null ? factor * unit.factor ** exponent : null;
@@ -65,15 +84,25 @@ export function createUnitReader(index: StepIndex): (id: number) => IfcUnitInfo 
     }
   };
 
-  const unitOf = (id: number, depth = 0): IfcUnitInfo | null => {
-    const known = memo.get(id);
-    if (known !== undefined) return known;
-    memo.set(id, null); // met again on the way down: a circle
-    const unit = read(id, depth);
-    memo.set(id, unit);
-    return unit;
+  return (id) => {
+    if (id < 0) return null;
+    const waiting = memo.has(id) ? [] : [id];
+    while (waiting.length > 0) {
+      const next = waiting[waiting.length - 1];
+      if (!memo.has(next)) {
+        memo.set(next, null); // met again before it is worked out: a circle
+        const missing = needs(next).filter((n) => n >= 0 && !memo.has(n));
+        waiting.push(...missing);
+        if (missing.length > 0) continue;
+      }
+      waiting.pop();
+      if (!done.has(next)) {
+        done.add(next);
+        memo.set(next, read(next));
+      }
+    }
+    return memo.get(id) ?? null;
   };
-  return (id) => (id < 0 ? null : unitOf(id));
 }
 
 /** The units of the project by kind (LENGTHUNIT, AREAUNIT, THERMALTRANSMITTANCEUNIT ...); `project` is the id of its line. */

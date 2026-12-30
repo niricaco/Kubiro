@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseIfcFile } from '../../src/engine/ifcParser';
 import { readPropertySetsFromText } from '../../src/engine/ifcText';
+import { createUnitReader } from '../../src/engine/ifcUnits';
 import { indexStepFile } from '../../src/engine/stepText';
 import { loadModels } from '../../src/cli/loadModel';
 import { elementInfo, listElements, modelInfo } from '../../src/extensions/host';
@@ -160,6 +161,18 @@ describe('stays quick with files made to be slow', () => {
     for (let i = 0; i < n; i++) lines.push(`#${10 + i}=IFCPROPERTYENUMERATEDVALUE('P${i}',$,(IFCLABEL('x')),#1);`);
     lines.push(`#3=IFCPROPERTYSET('p',$,'S',$,(${refs(10, n)}));`, "#4=IFCRELDEFINESBYPROPERTIES('r',$,$,$,(#9),#3);");
     expect(await best(lines)).toBeLessThan(1000);
+  });
+
+  it('a chain of twenty thousand units, the same from whichever end it is read', () => {
+    const n = 20_000;
+    const lines = ['#1=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);'];
+    for (let i = 1; i <= n; i++) lines.push(`#${2 * i}=IFCMEASUREWITHUNIT(IFCLENGTHMEASURE(${i === 1 ? '2.' : '1.'}),#${2 * i - 1});`, `#${2 * i + 1}=IFCCONVERSIONBASEDUNIT($,.LENGTHUNIT.,'u${i}',#${2 * i});`);
+    const index = indexStepFile(new TextEncoder().encode(`DATA;\n${lines.join('\n')}\nENDSEC;\n`));
+    const down = createUnitReader(index);
+    const ids = [2 * n + 1, 2 * n - 19, 21, 3];
+    expect(ids.map((id) => down(id)?.factor)).toEqual([2, 2, 2, 2]);
+    const up = createUnitReader(index);
+    expect([...ids].reverse().map((id) => up(id)?.factor)).toEqual([2, 2, 2, 2]);
   });
 
   it('derived units made of derived units, each named many times', async () => {
