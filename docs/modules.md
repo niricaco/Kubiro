@@ -91,6 +91,17 @@ A missing field means the element has none, and the model tells why: `typeStatus
 `'read'` (the file has such data), `'none'` (searched, the file has none) or `'unsupported'` (not searched: another format, or a
 file that could not be read this way). Older versions have neither field.
 
+Raw property values and predefined types of IFC files (1.110+), for checks such as IDS: `value` of a property is text for display,
+rounded and in the language of the user. Its `data` has what the file says: `{ kind, dataType, value, unit }`. `kind` is `'single'`,
+`'list'`, `'enumerated'`, `'bounded'` (then `value` is `{ lower, upper, setPoint }`) or `'quantity'`; `dataType` is the IFC type in
+capitals (`IFCLABEL`, `IFCLENGTHMEASURE`; a quantity has that of its kind); `value` is not rounded and not converted. `unit` is
+the property's own unit or else that of the project: `{ type, name, factor, offset }`, SI value = `value * factor + (offset ?? 0)`.
+Without `unit` the file states none, without `factor` it does not say how to convert it. `predefinedType` and `objectType` are the
+element's own; those of its type object are `typeInfo.predefinedType` and `typeInfo.elementType`. Kubiro does not merge the two.
+`element(id)` gives all this; `elements({ include: ['properties', 'predefinedType'] })` adds it to the list (read a big model in
+parts, and treat the objects as read-only: elements share them). In `models.list()`, `propertyDataStatus` and
+`predefinedTypeStatus` work like `typeStatus`, `ifcSchema` is the version the file states and `units` are the units of the project.
+
 `?open=<address>` in the address of Kubiro does the same at start. Build the app under a sub-path with
 `VITE_BASE_PATH=/some/path/ npm run build`.
 

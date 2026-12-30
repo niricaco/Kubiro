@@ -29,7 +29,37 @@ export interface PickResult {
 export interface PropertyInfo {
   set: string;
   name: string;
+  /** Text for display: rounded, and in the language of the user. */
   value: string;
+  /**
+   * IFC: the value as the file has it. Left out for kinds without a plain value (tables, references), and for files read
+   * another way (`ModelInfo.propertyDataStatus`). Added in 1.110.
+   */
+  data?: PropertyData;
+}
+
+export type PropertyScalar = string | number | boolean | null;
+
+/** A property value as the file has it: not rounded, not translated, in the unit of the file. */
+export interface PropertyData {
+  kind: 'single' | 'list' | 'enumerated' | 'bounded' | 'quantity';
+  /** IFC type in capitals: IFCLABEL, IFCBOOLEAN, IFCLENGTHMEASURE ... Left out when the file gives none, or several in one list. */
+  dataType?: string;
+  /** null = the file leaves it empty. An IFCLOGICAL is true, false or 'UNKNOWN'. */
+  value: PropertyScalar | PropertyScalar[] | { lower: PropertyScalar; upper: PropertyScalar; setPoint: PropertyScalar };
+  /** The unit the value is in: the property's own, or else that of the project. Left out when the file states neither. */
+  unit?: UnitInfo;
+}
+
+/** In SI units (m, kg, s, K ...) a value is `value * factor + (offset ?? 0)`. */
+export interface UnitInfo {
+  /** LENGTHUNIT, AREAUNIT, THERMALTRANSMITTANCEUNIT ... */
+  type: string;
+  /** Name in the file: "MILLI METRE", "inch" ... */
+  name: string;
+  /** Left out when the file does not say how to convert the unit. */
+  factor?: number;
+  offset?: number;
 }
 
 export interface ElementInfo {
@@ -59,6 +89,13 @@ export interface ElementInfo {
   typeInfo?: TypeInfo;
   /** Names of the assigned materials (at most 256). Left out when it has none; `ModelInfo.materialStatus` tells why. Added in 1.104. */
   materials?: string[];
+  /**
+   * IFC PredefinedType of the element itself (SOLIDWALL, USERDEFINED ...). Its type object may have another one, see
+   * `typeInfo`. Left out when it has none; `ModelInfo.predefinedTypeStatus` tells why. Added in 1.110.
+   */
+  predefinedType?: string;
+  /** IFC ObjectType: says what USERDEFINED stands for. Added in 1.110. */
+  objectType?: string;
 }
 
 /** The type an element is an occurrence of (IFC: IfcWallType, IfcDoorStyle ... through IfcRelDefinesByType). */
@@ -67,6 +104,10 @@ export interface TypeInfo {
   name: string;
   /** The property sets of the type itself. They are not repeated in the `properties` of its elements. */
   properties: PropertyInfo[];
+  /** IFC PredefinedType of the type object. Added in 1.110. */
+  predefinedType?: string;
+  /** IFC ElementType: says what USERDEFINED stands for. Added in 1.110. */
+  elementType?: string;
 }
 
 /**
@@ -77,7 +118,7 @@ export interface TypeInfo {
 export type LinkedDataStatus = 'read' | 'none' | 'unsupported';
 
 /** One element without its properties (fast to list thousands); `element(id)` gives the properties. */
-export type ElementSummary = Omit<ElementInfo, 'properties'>;
+export type ElementSummary = Omit<ElementInfo, 'properties'> & { properties?: PropertyInfo[] };
 
 /** Filter for `models.elements`: all optional, combined with AND. */
 export interface ElementQuery {
@@ -103,9 +144,10 @@ export interface ElementQuery {
   offset?: number;
   /**
    * Adds these to every element that has them (1.104+; older versions ignore it). Not given: the list stays as small as before.
-   * Elements of the same type share one `typeInfo` object: treat it as read-only.
+   * Elements of the same type share one `typeInfo` object, and equal properties one object each: treat them as read-only.
+   * 'properties' (with `data`) and 'predefinedType' (with `objectType`) were added in 1.110. Read a big model in parts then.
    */
-  include?: ('typeInfo' | 'materials')[];
+  include?: ('typeInfo' | 'materials' | 'properties' | 'predefinedType')[];
 }
 
 export interface ModelInfo {
@@ -131,6 +173,14 @@ export interface ModelInfo {
   typeStatus?: LinkedDataStatus;
   /** Do the file's elements have materials (see `ElementInfo.materials`)? Added in Kubiro 1.104: check that it is there. */
   materialStatus?: LinkedDataStatus;
+  /** Do the properties come with `data`? Added in Kubiro 1.110: check that it is there. */
+  propertyDataStatus?: LinkedDataStatus;
+  /** Do elements or their types have a predefined type? Added in Kubiro 1.110: check that it is there. */
+  predefinedTypeStatus?: LinkedDataStatus;
+  /** Version of IFC the file states (IFC2X3, IFC4, IFC4X3_ADD2 ...); left out for other formats. Added in Kubiro 1.110. */
+  ifcSchema?: string;
+  /** Units of the IFC project by kind (LENGTHUNIT, AREAUNIT ...). Added in Kubiro 1.110. */
+  units?: Record<string, UnitInfo>;
 }
 
 export interface CameraInfo {

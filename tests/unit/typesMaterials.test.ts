@@ -44,7 +44,11 @@ describe('types and materials of IFC elements', () => {
 
   it('are given with an element: the type with its properties, the materials of the element or else of its type', () => {
     const a = elementInfo(wall(m, 'Wall A'));
-    expect(a.typeInfo).toEqual({ name: 'Basic Wall: 300', properties: [{ set: 'Pset_WallCommon', name: 'FireRating', value: 'EI 60' }] });
+    expect(a.typeInfo).toEqual({
+      name: 'Basic Wall: 300',
+      properties: [{ set: 'Pset_WallCommon', name: 'FireRating', value: 'EI 60', data: { kind: 'single', dataType: 'IFCLABEL', value: 'EI 60' } }],
+      predefinedType: 'STANDARD',
+    });
     expect(a.materials).toEqual(['Concrete', 'Mineral wool']);
     expect(a.properties).toEqual([]); // what the type says is not mixed into the element's own properties
     expect(elementInfo(wall(m, 'Wall B')).materials).toEqual(['Steel']);
@@ -110,7 +114,7 @@ describe('types and materials of IFC elements', () => {
 #111=IFCRELASSOCIATESMATERIAL('r3',#5,$,$,(#35),#110);
 ${base.slice(at)}`;
     const read = await readPropertySetsFromText(indexStepFile(new TextEncoder().encode(text)), 'en');
-    expect([...read.typeOf]).toEqual([[35, { name: '', propertySets: [] }]]);
+    expect([...read.typeOf]).toEqual([[35, { name: '', propertySets: [], predefinedType: 'STANDARD' }]]);
     expect(read.materialsOf.size).toBe(0);
   });
 

@@ -1,14 +1,17 @@
 // What the IFC loader reads straight from the file text (see stepText.ts): the property sets of every element and
 // the name / GlobalId / object type of an element. The results are the same as reading the lines through web-ifc,
 // at a fraction of the time, and identical properties and property sets are stored once.
-import type { IfcPropertyItem, IfcPropertySetInfo, IfcTypeInfo } from '../types/bim';
+import type { IfcPropertyItem, IfcPropertySetInfo, IfcScalar, IfcTypeInfo, IfcUnitInfo, IfcValueData } from '../types/bim';
 import type { Language } from '../i18n/LanguageContext';
+import { readTypePredefined } from './ifcPredefined';
+import { createUnitReader, readProjectUnits } from './ifcUnits';
 import { argAt, rawLineAt, refAt, refListAt, stringAt, typeAt, valueAt, type StepIndex, type StepValue } from './stepText';
 
 const bytesOf = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));
 const REL_DEFINES = bytesOf('IFCRELDEFINESBYPROPERTIES');
 const REL_TYPE = bytesOf('IFCRELDEFINESBYTYPE');
 const REL_MATERIAL = bytesOf('IFCRELASSOCIATESMATERIAL');
+const PROJECT = bytesOf('IFCPROJECT');
 
 /** Is the keyword at `off` exactly `name` (upper case in the file, as the standard requires)? */
 function isKeyword(b: Uint8Array, off: number, name: Uint8Array): boolean {
@@ -64,6 +67,65 @@ function valueArgOf(type: string): number {
   }
 }
 
+/** The values of these quantities have no type of their own in the file: it follows from the kind of the quantity. */
+const QUANTITY_TYPE: Record<string, string> = {
+  IFCQUANTITYLENGTH: 'IFCLENGTHMEASURE', IFCQUANTITYAREA: 'IFCAREAMEASURE', IFCQUANTITYVOLUME: 'IFCVOLUMEMEASURE',
+  IFCQUANTITYWEIGHT: 'IFCMASSMEASURE', IFCQUANTITYCOUNT: 'IFCCOUNTMEASURE', IFCQUANTITYTIME: 'IFCTIMEMEASURE', IFCQUANTITYNUMBER: 'IFCNUMERICMEASURE',
+};
+
+function scalarOf(v: StepValue): { value: IfcScalar; type?: string } {
+  switch (v.kind) {
+    case 'string':
+      return { value: v.value };
+    case 'number':
+      return { value: Number.isFinite(v.value) ? v.value : null };
+    case 'enum':
+      return { value: v.value === 'T' ? true : v.value === 'F' ? false : v.value === 'U' ? 'UNKNOWN' : v.value };
+    case 'typed':
+      return { value: v.inner.kind === 'typed' ? null : scalarOf(v.inner).value, type: v.type.toUpperCase() };
+    default:
+      return { value: null };
+  }
+}
+
+/** The value of a property or quantity line as the file has it; null for kinds without one (tables, references ...). */
+function valueDataAt(index: StepIndex, off: number, type: string, unitOf: (id: number) => IfcUnitInfo | null, enumUnitOf: (id: number) => IfcUnitInfo | null): IfcValueData | null {
+  const b = index.buffer;
+  const arg = (n: number) => valueAt(b, argAt(b, off, n));
+  const several = (parts: ReturnType<typeof scalarOf>[]) => {
+    const types = new Set(parts.filter((p) => p.value !== null).map((p) => p.type));
+    const [only] = types;
+    return types.size === 1 && only ? { dataType: only } : {};
+  };
+  const withUnit = (at: number, n: number) => {
+    const unit = unitOf(refAt(b, argAt(b, at, n)));
+    return unit ? { unit } : {};
+  };
+  switch (type) {
+    case 'IFCPROPERTYSINGLEVALUE': {
+      const one = scalarOf(arg(2));
+      return { kind: 'single', ...(one.type ? { dataType: one.type } : {}), value: one.value, ...withUnit(off, 3) };
+    }
+    case 'IFCPROPERTYLISTVALUE':
+    case 'IFCPROPERTYENUMERATEDVALUE': {
+      const list = arg(2);
+      const parts = list.kind === 'list' ? list.items.map(scalarOf) : [];
+      const isList = type === 'IFCPROPERTYLISTVALUE';
+      // the unit of an enumerated value stands in the enumeration it is chosen from
+      const unit = isList ? unitOf(refAt(b, argAt(b, off, 3))) : enumUnitOf(refAt(b, argAt(b, off, 3)));
+      return { kind: isList ? 'list' : 'enumerated', ...several(parts), value: parts.map((p) => p.value), ...(unit ? { unit } : {}) };
+    }
+    case 'IFCPROPERTYBOUNDEDVALUE': {
+      const [upper, lower, setPoint] = [scalarOf(arg(2)), scalarOf(arg(3)), scalarOf(arg(5))];
+      return { kind: 'bounded', ...several([upper, lower, setPoint]), value: { lower: lower.value, upper: upper.value, setPoint: setPoint.value }, ...withUnit(off, 4) };
+    }
+    default: {
+      const dataType = QUANTITY_TYPE[type];
+      return dataType ? { kind: 'quantity', dataType, value: scalarOf(arg(3)).value, ...withUnit(off, 2) } : null;
+    }
+  }
+}
+
 export interface TextPropertySets {
   byElement: Map<number, IfcPropertySetInfo[]>;
   /** Relations read. */
@@ -72,6 +134,10 @@ export interface TextPropertySets {
   typeOf: Map<number, IfcTypeInfo>;
   /** Material names of every element that has some, its own or those of its type. */
   materialsOf: Map<number, readonly string[]>;
+  /** Units of the project by kind. */
+  units: Record<string, IfcUnitInfo>;
+  /** Was any property value read with its data? */
+  hasPropertyData: boolean;
 }
 
 /** Kinds of material line that lead to one other line: the argument that names it (-1: a material itself, its name is argument 0). */
@@ -139,6 +205,7 @@ export async function readPropertySetsFromText(
   index: StepIndex,
   lang: Language,
   pause?: (fraction: number) => Promise<void>,
+  schema = 'IFC4',
 ): Promise<TextPropertySets> {
   const b = index.buffer;
   const byElement = new Map<number, IfcPropertySetInfo[]>();
@@ -146,6 +213,20 @@ export async function readPropertySetsFromText(
   const itemById = new Map<number, { item: IfcPropertyItem | null; no: number }>();
   const sets = new Map<string, IfcPropertySetInfo>(); // identical sets -> one object
   const setById = new Map<number, IfcPropertySetInfo | null>();
+  const unitOf = createUnitReader(index);
+  const enumUnits = new Map<number, IfcUnitInfo | null>();
+  /** The unit of an IfcPropertyEnumeration. Read once: it stands behind the list of values, and many properties share one. */
+  const enumUnitOf = (id: number): IfcUnitInfo | null => {
+    let unit = enumUnits.get(id);
+    if (unit === undefined) {
+      const off = index.offsetOf(id);
+      unit = off < 0 ? null : unitOf(refAt(b, argAt(b, off, 2)));
+      enumUnits.set(id, unit);
+    }
+    return unit;
+  };
+  let units: Record<string, IfcUnitInfo> = {};
+  let hasPropertyData = false;
   const refs: number[] = [];
   let relations = 0;
   let last = typeof performance !== 'undefined' ? performance.now() : 0;
@@ -164,7 +245,9 @@ export async function readPropertySetsFromText(
       if (name) {
         const arg = valueArgOf(type);
         const value = arg < 0 ? '—' : formatStepValue(valueAt(b, argAt(b, off, arg)), lang, arg === 3);
-        item = { name, value };
+        const data = valueDataAt(index, off, type, unitOf, enumUnitOf);
+        if (data) hasPropertyData = true;
+        item = data ? { name, value, data } : { name, value };
       }
       entry = { item, no: items.size };
       items.set(key, entry);
@@ -217,7 +300,7 @@ export async function readPropertySetsFromText(
         // IfcTypeObject: GlobalId, OwnerHistory, Name, Description, ApplicableOccurrence, HasPropertySets
         const own: number[] = [];
         refListAt(b, argAt(b, off, 5), own);
-        info = { name: stringAt(b, argAt(b, off, 2)) ?? '', propertySets: [...new Set(own)].map(setOf).filter((s) => s !== null) };
+        info = { name: stringAt(b, argAt(b, off, 2)) ?? '', propertySets: [...new Set(own)].map(setOf).filter((s) => s !== null), ...readTypePredefined(index, off, schema) };
       }
       types.set(id, info);
     }
@@ -235,6 +318,7 @@ export async function readPropertySetsFromText(
       last = performance.now();
     }
     const off = offsets[k];
+    if (b[off + 3] === 80 /* P */ && isKeyword(b, off, PROJECT)) units = readProjectUnits(index, index.ids[k], unitOf);
     if (b[off + 3] !== 82 /* R */) continue;
     if (isKeyword(b, off, REL_TYPE)) {
       const typeId = refAt(b, argAt(b, off, 5));
@@ -286,7 +370,7 @@ export async function readPropertySetsFromText(
     const names = materialsOf.has(eid) ? undefined : materialsOf.get(typeId);
     if (names) materialsOf.set(eid, names);
   }
-  return { byElement, relations, typeOf, materialsOf };
+  return { byElement, relations, typeOf, materialsOf, units, hasPropertyData };
 }
 
 export interface TextElementHeader {

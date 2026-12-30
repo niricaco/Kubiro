@@ -15,6 +15,7 @@ import { yieldNow } from '../utils/yieldNow';
 import { BatchGeometryView } from './batchGeometry';
 import { installBatchCulling, spatialOrder } from '../utils/batchCulling';
 import { createStepIndexer, type StepIndex } from './stepText';
+import { readPredefinedType } from './ifcPredefined';
 import { createRoundBodyTest, readElementHeader, readPropertySetsFromText, type TextPropertySets } from './ifcText';
 import {
   createIfcApi,
@@ -618,7 +619,7 @@ async function parseIfcThrough(
           if (failure) throw failure;
           onProgress?.({ percent: 28 + Math.round(fraction * 16), stage: t.loading.readingProps, detail: `${Math.round(fraction * 100).toLocaleString(locale)} %` });
           await yieldToMain();
-        });
+        }, known.schema);
         psetLookup = linked.byElement;
       } catch {
         // whatever the text reader tripped over must not stop the file from opening: the engine reads it instead
@@ -668,6 +669,7 @@ async function parseIfcThrough(
     storeyCounts.set(st.name, { name: st.name, elevation: st.elevation, count: 0 });
   }
 
+  let hasPredefinedType = false;
   // the engine draws a circle as a polygon of one side less than the setting (9, 13 or 19 sides)
   const isRoundBody = stepIndex ? createRoundBodyTest(stepIndex) : null;
   const roundSides = known.circleSegments - 1;
@@ -757,7 +759,14 @@ async function parseIfcThrough(
       elementMeshes.push(mesh);
     }
 
+    let predefinedType: string | undefined;
+    try {
+      if (stepIndex) predefinedType = readPredefinedType(stepIndex, expressID, schema);
+    } catch {
+      // an unreadable line: the element has none
+    }
     const typeInfo = linked?.typeOf.get(expressID);
+    if (predefinedType || typeInfo?.predefinedType) hasPredefinedType = true;
     const materials = linked?.materialsOf.get(expressID);
     const record: IfcElementRecord = {
       id: `${modelId}:${expressID}`,
@@ -773,6 +782,8 @@ async function parseIfcThrough(
       worldBox: new THREE.Box3(),
       propertySets: psetLookup.get(expressID) ?? [],
       ...(typeInfo ? { typeInfo } : {}),
+      ...(predefinedType ? { predefinedType } : {}),
+      ...(header?.objectType ? { objectType: header.objectType } : {}),
       ...(materials ? { materials } : {}),
     };
     try {
@@ -929,6 +940,9 @@ async function parseIfcThrough(
     storeys: Array.from(storeyCounts.values()).filter((s) => s.count > 0),
     rawBuffer: buffer.byteLength <= 64 * 1024 * 1024 ? buffer : undefined,
     typeStatus: linked ? (linked.typeOf.size > 0 ? 'read' : 'none') : 'unsupported',
+    propertyDataStatus: linked ? (linked.hasPropertyData ? 'read' : 'none') : 'unsupported',
+    predefinedTypeStatus: linked ? (hasPredefinedType ? 'read' : 'none') : 'unsupported',
+    ...(linked && Object.keys(linked.units).length > 0 ? { units: linked.units } : {}),
     materialStatus: linked ? (linked.materialsOf.size > 0 ? 'read' : 'none') : 'unsupported',
     georef,
     north,

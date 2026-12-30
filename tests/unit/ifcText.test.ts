@@ -4,7 +4,11 @@ import { buildPropertySetLookup, getIfcApi, parseIfcFile } from '../../src/engin
 import { createRoundBodyTest, readElementHeader, readPropertySetsFromText } from '../../src/engine/ifcText';
 import { argAt, decodeStepString, indexStepFile, createStepIndexer, refListAt, stringAt, typeAt } from '../../src/engine/stepText';
 import { buildSampleIfcModels } from '../../src/engine/sampleIfcModels';
+import type { IfcPropertySetInfo } from '../../src/types/bim';
 import { readFileSync } from 'node:fs';
+
+/** Names and texts only: the raw values (`data`) come from the file text alone, propertyData.test.ts checks them. */
+const texts = (sets: IfcPropertySetInfo[] | undefined) => sets?.map((s) => ({ name: s.name, properties: s.properties.map(({ data: _data, ...shown }) => shown) }));
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const HEAD = `ISO-10303-21;
@@ -125,8 +129,8 @@ describe('IFC properties read from the file text', () => {
   it('match what web-ifc returns line by line, for every kind of value', async () => {
     const { viaApi, viaText } = await lookups(enc(TRICKY));
     expect([...viaText.keys()].sort()).toEqual([...viaApi.keys()].sort());
-    expect(viaText.get(100)).toEqual(viaApi.get(100));
-    expect(viaText.get(101)).toEqual(viaApi.get(101));
+    expect(texts(viaText.get(100))).toEqual(viaApi.get(100));
+    expect(texts(viaText.get(101))).toEqual(viaApi.get(101));
     const a = viaText.get(100)![0].properties;
     const val = (n: string) => a.find((p) => p.name === n)?.value;
     expect(val('Quote')).toBe("it's; #9=here");
@@ -137,7 +141,7 @@ describe('IFC properties read from the file text', () => {
     expect(val('Null')).toBe('—');
     expect(val('Utf8 árvíztűrő')).toBe('tükörfúrógép');
     expect(val('SameLine')).toBe('two on a line');
-    expect(viaText.get(100)![1]).toEqual({ name: 'Qto_A', properties: [
+    expect(texts(viaText.get(100))![1]).toEqual({ name: 'Qto_A', properties: [
       { name: 'Len', value: '12.346' }, { name: 'Area', value: '7' }, { name: 'Vol', value: '0.125' }, { name: 'Weight', value: '100.500' }, { name: 'Count', value: '3' },
     ] });
   });
@@ -155,8 +159,8 @@ describe('IFC properties read from the file text', () => {
 ${TAIL}`;
     const ix = indexStepFile(enc(src));
     const sets = (await readPropertySetsFromText(ix, 'en')).byElement.get(9)!;
-    expect(sets[0].properties).toEqual([{ name: 'Enum', value: 'A, B' }, { name: 'List', value: 'one, 2.500' }, { name: 'Logical', value: 'Unknown' }]);
-    expect(sets[1].properties).toEqual([{ name: 'Time', value: '60' }]);
+    expect(texts(sets)![0].properties).toEqual([{ name: 'Enum', value: 'A, B' }, { name: 'List', value: 'one, 2.500' }, { name: 'Logical', value: 'Unknown' }]);
+    expect(texts(sets)![1].properties).toEqual([{ name: 'Time', value: '60' }]);
   });
 
   it('match web-ifc on the sample project and on the fixtures', async () => {
@@ -166,7 +170,7 @@ ${TAIL}`;
     for (const buffer of buffers) {
       const { viaApi, viaText } = await lookups(buffer);
       expect([...viaText.keys()].sort((x, y) => x - y)).toEqual([...viaApi.keys()].sort((x, y) => x - y));
-      for (const [id, list] of viaApi) expect(viaText.get(id)).toEqual(list);
+      for (const [id, list] of viaApi) expect(texts(viaText.get(id))).toEqual(list);
       sets += viaApi.size;
     }
     expect(sets).toBeGreaterThan(20);
@@ -273,7 +277,7 @@ describe('lines that are not closed', () => {
     }
     expect(performance.now() - t0).toBeLessThan(1500); // 40 ms here; more than 10 s when every line is read to the end of the file
     expect(sets.length).toBe(4000);
-    expect(sets[7]).toEqual({ name: 'P', properties: [{ name: 'N7', value: 'v' }] });
+    expect(texts(sets)![7]).toEqual({ name: 'P', properties: [{ name: 'N7', value: 'v' }] });
     expect(readElementHeader(ix, 13)).toEqual({ type: 'IFCWALL', globalId: 'w', name: '', objectType: '' });
   });
   it('one shape shared by many elements is looked at once', () => {
@@ -303,7 +307,7 @@ ${TAIL}`);
     const viaApi = (await buildPropertySetLookup(api, modelID, undefined, 'en')).get(9);
     api.CloseModel(modelID);
     const viaText = (await readPropertySetsFromText(indexStepFile(buf), 'en')).byElement.get(9);
-    expect(viaText).toEqual(viaApi);
+    expect(texts(viaText)).toEqual(viaApi);
     expect(viaText!.flatMap((s) => s.properties.map((p) => p.value))).toEqual(['1.500', '0AF', '\u0449', '22.500']);
   });
   it('the code page counts from where it is given: Hungarian letters of ISO 8859-2', () => {

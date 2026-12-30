@@ -27,6 +27,32 @@ export interface IfcPropertyItem {
   value: string;
   /** Value has a counterpart in the left sidebar: clicking it opens and flashes that entry. */
   link?: 'type' | 'model' | 'storey';
+  /** IFC only: the value as the file has it, unrounded, with its type and the unit it names for itself. */
+  data?: IfcValueData;
+}
+
+/** A unit: value in SI units (metres, kilograms, seconds ...) = value * factor + offset. */
+export interface IfcUnitInfo {
+  /** Kind of the unit as IFC names it: LENGTHUNIT, AREAUNIT, THERMALTRANSMITTANCEUNIT ... */
+  type: string;
+  /** Name in the file: "MILLI METRE", "SQUARE_METRE", "inch" ... */
+  name: string;
+  /** Left out when the file does not say how to convert it. */
+  factor?: number;
+  /** Only for scales with another zero (degrees Celsius: 273.15). */
+  offset?: number;
+}
+
+export type IfcScalar = string | number | boolean | null;
+
+export interface IfcValueData {
+  /** One value, a list, the chosen entries of an enumeration, a range, or a quantity. */
+  kind: 'single' | 'list' | 'enumerated' | 'bounded' | 'quantity';
+  /** IFC type of the value in capitals (IFCLABEL, IFCLENGTHMEASURE ...); left out when the file gives none or several. */
+  dataType?: string;
+  value: IfcScalar | IfcScalar[] | { lower: IfcScalar; upper: IfcScalar; setPoint: IfcScalar };
+  /** The unit the property names for itself; without it the unit of the project counts. */
+  unit?: IfcUnitInfo;
 }
 
 export interface IfcPropertySetInfo {
@@ -68,6 +94,9 @@ export interface ElementMesh {
 export interface IfcTypeInfo {
   name: string;
   propertySets: IfcPropertySetInfo[];
+  predefinedType?: string;
+  /** What a USERDEFINED predefined type stands for. */
+  elementType?: string;
 }
 
 /** 'read': the file links such data to elements; 'none': it was looked for and there is none; 'unsupported': not looked for. */
@@ -100,6 +129,10 @@ export interface IfcElementRecord {
    * factor, which the quantities make up for (see utils/quantityExport).
    */
   roundSides?: number;
+  /** IFC: the PredefinedType of the element itself (SOLIDWALL, USERDEFINED ...), not that of its type object. */
+  predefinedType?: string;
+  /** IFC: ObjectType as the file has it; says what a USERDEFINED predefined type stands for. */
+  objectType?: string;
   /**
    * The file keeps this element hidden (its loader sets it). It is hidden when the model is opened, and as long as it
    * is hidden it does not count in clash detection, quantities, search and module lists (see utils/hiddenInFile).
@@ -215,6 +248,11 @@ export interface LoadedIfcModel {
   rawBuffer?: Uint8Array;
   /** Were type objects / materials found? Left out by loaders that do not look for them (see LinkedDataStatus). */
   typeStatus?: LinkedDataStatus;
+  /** Data types and raw values of the properties, and the predefined types of the elements or their types. */
+  propertyDataStatus?: LinkedDataStatus;
+  predefinedTypeStatus?: LinkedDataStatus;
+  /** Units of an IFC project by kind (LENGTHUNIT ...). */
+  units?: Record<string, IfcUnitInfo>;
   materialStatus?: LinkedDataStatus;
   storageId?: string;
 }
