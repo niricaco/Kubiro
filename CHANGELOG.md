@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.101.6] - 2026-12-30
+
+### Fixed
+- Opening a file right after a reload, while the files of the last visit are still coming back: the new file joins them and the view shows them all. Before, the earlier files were left out of the view until the next reload, and the camera of the last visit could stand inside the new model.
+
 ## [1.101.5] - 2026-12-30
 
 ### Security

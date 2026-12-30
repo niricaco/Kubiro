@@ -968,7 +968,7 @@ export default function App() {
   useEffect(() => {
     let active = true;
     const startEpoch = loadEpochRef.current;
-    (async () => {
+    const started = (async () => {
       try {
         const mode = getWorkspaceMode();
         workspaceModeRef.current = mode;
@@ -1033,6 +1033,10 @@ export default function App() {
         if (active) applyRestoredState();
       }
     })();
+    // A file opened while the user's own files are still coming back joins them: it waits, instead of ending the restore
+    // (which left those files out of the view, and the camera of the earlier session on the new one). The sample project
+    // is different: a file of the user replaces it at once.
+    if (getWorkspaceMode() === 'custom') openQueueRef.current = started.then(waitForPaint).catch(() => undefined);
     return () => {
       active = false;
     };
