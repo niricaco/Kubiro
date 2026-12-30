@@ -2,7 +2,6 @@ import fs from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { lnk } from "../helpers/lnk";
 import { afterFraming, cameraAtRest, openApp, reloadApp } from "./camera";
-import { writeFileSync } from "node:fs";
 
 // Requires a production build (`npm run build`); see playwright.config.ts.
 const main = (page: Page) => page.getByRole("main");
@@ -3738,13 +3737,21 @@ test("the first view frames a model by its own size: a 100 mm part fills the vie
   expect(part.dist, "a 100 mm part is looked at from a short distance").toBeLessThan(0.6);
 });
 
-test("a file that fails stays named when another open follows right after it", async ({ page }, testInfo) => {
-  const bad = testInfo.outputPath("broken.ifc");
-  writeFileSync(bad, "ISO-10303-21;\nHEADER;" + "x".repeat(5000));
+test("a file that fails stays named when another open follows right after it", async ({ page }) => {
   await page.waitForSelector("canvas", { timeout: 30_000 });
   // the second open arrives while the first one is still loading, and waits for it
-  await page.setInputFiles("input[type=file] >> nth=0", ["tests/fixtures/two-boxes.obj", bad]);
-  await page.setInputFiles("input[type=file] >> nth=0", "tests/fixtures/storeys.ifc");
+  // (both in one step: on a busy machine a second call of the test could come after the first open had ended)
+  await page.evaluate(([obj, ifc]) => {
+    const input = document.querySelector<HTMLInputElement>("input[type=file]")!;
+    const open = (...files: File[]) => {
+      const dt = new DataTransfer();
+      for (const f of files) dt.items.add(f);
+      input.files = dt.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    open(new File([obj], "two-boxes.obj"), new File(["ISO-10303-21;\nHEADER;" + "x".repeat(5000)], "broken.ifc"));
+    open(new File([ifc], "storeys.ifc"));
+  }, ["tests/fixtures/two-boxes.obj", "tests/fixtures/storeys.ifc"].map((f) => fs.readFileSync(f, "utf8")));
   await expect(page.getByText("storeys.ifc").first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("two-boxes.obj").first()).toBeVisible();
   await expect(page.locator("div.fixed.inset-0.z-50.backdrop-blur-sm")).toHaveCount(0, { timeout: 30_000 });

@@ -9,6 +9,8 @@
 
 ## [1.102.0] - 2026-12-30
 
+No release of its own: published with 1.103.0.
+
 ### Added
 - Undo after removing a file: for ten seconds a bar offers to put back what the last click removed (one file, all pages of a PDF, or all files), in its old place, with its visibility and colours, its measurements, the clashes it was part of, and its saved copy.
 
