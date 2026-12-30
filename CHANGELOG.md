@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.101.7] - 2026-12-30
+
+### Fixed
+- Full screen: Esc pressed within a second after it was switched on brings the header and the panel back. Before, they could stay hidden until Esc was pressed again. Switching it off before the browser had entered full screen no longer leaves the browser in it.
+
 ## [1.101.6] - 2026-12-30
 
 ### Fixed

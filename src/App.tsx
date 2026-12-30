@@ -1440,26 +1440,41 @@ export default function App() {
   const splitRowsRef = useRef(splitRows);
   splitRowsRef.current = splitRows;
   const [refitSeq, setRefitSeq] = useState(0);
-  // the browser reports every full screen change a moment after we asked for it: a late report of an earlier change
-  // must not undo the toggle that came after it (pressing Shift+F again quickly)
   const headerFade = useScrollFade<HTMLDivElement>();
-  const lastZenToggleRef = useRef(0);
-  const toggleZen = useCallback((on?: boolean) => {
-    lastZenToggleRef.current = performance.now();
-    setZen((z) => {
-      const next = on ?? !z;
-      try {
-        if (next && !document.fullscreenElement) void document.documentElement.requestFullscreen?.().catch(() => undefined);
-        if (!next && document.fullscreenElement) void document.exitFullscreen?.().catch(() => undefined);
-      } catch {
-        // the layout still goes distraction-free
-      }
-      return next;
+  // The browser reports a full screen change a moment after we asked for it. A report of an exit that we asked for says
+  // nothing new, and must not undo a toggle that came after it (pressing Shift+F again quickly); any other exit is the
+  // user's own (Esc), however soon it comes after the start.
+  const ownFsExitsRef = useRef(0);
+  const zenRef = useRef(zen);
+  zenRef.current = zen;
+  const leaveFullscreen = useCallback(() => {
+    if (!document.fullscreenElement || !document.exitFullscreen) return;
+    ownFsExitsRef.current++;
+    document.exitFullscreen().catch(() => {
+      ownFsExitsRef.current = 0; // it had ended already: no report of ours will come
     });
   }, []);
+  const toggleZen = useCallback((on?: boolean) => {
+    const next = on ?? !zenRef.current;
+    zenRef.current = next;
+    setZen(next);
+    try {
+      if (!next) leaveFullscreen();
+      else if (!document.fullscreenElement) {
+        void document.documentElement
+          .requestFullscreen?.()
+          .then(() => {
+            if (!zenRef.current) leaveFullscreen(); // switched off again before the browser got there
+          })
+          .catch(() => undefined);
+      }
+    } catch {
+      // the layout still goes distraction-free
+    }
+  }, [leaveFullscreen]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'Escape' && zen && !document.fullscreenElement) setZen(false);
+      if (e.code === 'Escape' && zenRef.current) toggleZen(false);
       else if (e.code === 'KeyF' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !activeWorkspaceRef.current) {
         const tag = (document.activeElement?.tagName || '').toLowerCase();
         if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') toggleZen();
@@ -1467,7 +1482,9 @@ export default function App() {
     };
     // the browser's own Esc leaves full screen: follow it
     const onFs = () => {
-      if (!document.fullscreenElement && performance.now() - lastZenToggleRef.current > 700) setZen(false);
+      if (document.fullscreenElement) ownFsExitsRef.current = 0;
+      else if (ownFsExitsRef.current > 0) ownFsExitsRef.current--;
+      else setZen(false);
     };
     window.addEventListener('keydown', onKey);
     document.addEventListener('fullscreenchange', onFs);
