@@ -583,9 +583,9 @@ export async function parseMeshFile(
       });
     }
 
-    // a reader that hands over a ready object may give its parts property sets and materials; what a mesh file itself
+    // a reader that hands over a ready object may give its parts property sets and materials and mark them as hidden; what a mesh file itself
     // writes into userData (glTF extras) is not taken for that
-    const own = options?.object ? (m.userData as { propertySets?: IfcPropertySetInfo[]; materials?: string[] }) : undefined;
+    const own = options?.object ? (m.userData as { propertySets?: IfcPropertySetInfo[]; materials?: string[]; hiddenInFile?: boolean }) : undefined;
 
     elements.set(expressID, {
       id: `${modelId}:${expressID}`,
@@ -609,6 +609,7 @@ export async function parseMeshFile(
         ...(own?.propertySets ?? []),
       ],
       ...(own?.materials?.length ? { materials: own.materials } : {}),
+      ...(own?.hiddenInFile ? { hiddenInFile: true as const } : {}),
     });
 
     const placement: PendingPlacement = {
