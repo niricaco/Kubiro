@@ -2523,10 +2523,10 @@ export default function App() {
   useEffect(() => {
     const gone = (f: ClashTargetFilter) =>
       (f.kind === 'model' && !models.some((m) => m.id === f.modelId)) ||
-      (f.kind === 'layer' && !models.some((m) => { for (const el of m.elements.values()) if (el.ifcType === f.ifcType) return true; return false; }));
+      (f.kind === 'layer' && !countedModels.some((m) => { for (const el of m.elements.values()) if (el.ifcType === f.ifcType) return true; return false; }));
     if (gone(clashTargetA)) setClashTargetA({ kind: 'all' });
     if (gone(clashTargetB)) setClashTargetB({ kind: 'all' });
-  }, [models, clashTargetA, clashTargetB]);
+  }, [models, countedModels, clashTargetA, clashTargetB]);
 
   const [clashProgress, setClashProgress] = useState<number | null>(null);
   const clashCancelRef = useRef<{ cancelled: boolean } | null>(null);
@@ -3258,6 +3258,7 @@ export default function App() {
           onTabChange={setActiveTab}
           onClose={() => setInspectorOpen(false)}
           models={models}
+          countedModels={countedModels}
           alignToSharedOrigin={alignToSharedOrigin}
           onToggleAlignSharedOrigin={() => setAlignToSharedOrigin((v) => !v)}
           onOpenFilePicker={() => void openFilePicker()}

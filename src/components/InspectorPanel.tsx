@@ -1,3 +1,4 @@
+import { countPerStorey, countPerType } from '../utils/layerCounts';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -56,6 +57,8 @@ interface InspectorPanelProps {
 
   // Models
   models: LoadedIfcModel[];
+  /** The same models without what their files keep hidden (see utils/hiddenInFile): layers and levels are counted from these. */
+  countedModels: LoadedIfcModel[];
   alignToSharedOrigin: boolean;
   onToggleAlignSharedOrigin: () => void;
   onOpenFilePicker: () => void;
@@ -353,6 +356,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     onTabChange,
     onClose,
     models,
+    countedModels,
     alignToSharedOrigin,
     onToggleAlignSharedOrigin,
     onOpenFilePicker,
@@ -460,42 +464,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
   const [renameDraft, setRenameDraft] = React.useState('');
 
   // Aggregate layers across all loaded models
-  const aggregatedTypes = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const m of models) {
-      for (const el of m.elements.values()) {
-        counts.set(el.ifcType, (counts.get(el.ifcType) ?? 0) + 1);
-      }
-    }
-    return Array.from(counts.entries())
-      .map(([ifcType, count]) => ({
-        ifcType,
-        label: getIfcCategoryLabel(ifcType, lang),
-        count,
-        visible: !hiddenTypes.has(ifcType),
-      }))
-      .sort((a, b) => b.count - a.count);
-  }, [models, hiddenTypes, lang]);
+  const aggregatedTypes = useMemo(
+    () => countPerType(countedModels).map((c) => ({ ...c, label: getIfcCategoryLabel(c.ifcType, lang), visible: !hiddenTypes.has(c.ifcType) })),
+    [countedModels, hiddenTypes, lang],
+  );
 
-  const aggregatedStoreys = useMemo(() => {
-    const map = new Map<string, { name: string; elevation: number; count: number }>();
-    for (const m of models) {
-      for (const el of m.elements.values()) {
-        const stMeta = m.storeys.find((s) => s.name === el.storeyName);
-        const existing = map.get(el.storeyName);
-        if (existing) {
-          existing.count += 1;
-        } else {
-          map.set(el.storeyName, {
-            name: el.storeyName,
-            elevation: stMeta?.elevation ?? 999,
-            count: 1,
-          });
-        }
-      }
-    }
-    return Array.from(map.values()).sort((a, b) => a.elevation - b.elevation);
-  }, [models]);
+  const aggregatedStoreys = useMemo(() => countPerStorey(countedModels), [countedModels]);
 
 
   /** Marks a row as a navigation target; the flashed one scrolls into view. */

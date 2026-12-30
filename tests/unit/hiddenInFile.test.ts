@@ -5,6 +5,7 @@ import { listElements } from '../../src/extensions/host';
 import { searchElements } from '../../src/utils/elementSearch';
 import { hidesMoreThanFiles, idsHiddenInFile, withoutHiddenInFile } from '../../src/utils/hiddenInFile';
 import { buildQuantityRows } from '../../src/utils/quantityExport';
+import { countPerStorey, countPerType } from '../../src/utils/layerCounts';
 import type { IfcElementRecord, LoadedIfcModel } from '../../src/types/bim';
 
 /** Three cubes in a row, each 0.4 m into the next; the file hides those in `hidden`. */
@@ -52,6 +53,18 @@ describe('elements that their file keeps hidden', () => {
     const ids = new Set(['m:1', 'm:2']);
     expect(listElements(withoutHiddenInFile(models, ids)).map((e) => e.id)).toEqual(['m:1', 'm:3']);
     expect([hidesMoreThanFiles(models, ids), hidesMoreThanFiles(models, new Set(['m:2'])), hidesMoreThanFiles(models, new Set())]).toEqual([true, false, false]);
+  });
+
+  it('the layer and level lists of the panel leave them out, too', () => {
+    const models = [model([3])];
+    models[0].elements.get(1)!.ifcType = 'Wall';
+    models[0].elements.get(3)!.ifcType = 'Origin';
+    const lists = (ids: Set<string>) => {
+      const m = withoutHiddenInFile(models, ids);
+      return [countPerType(m).map((c) => `${c.ifcType} ${c.count}`), countPerStorey(m).map((c) => `${c.name} ${c.count}`)];
+    };
+    expect(lists(idsHiddenInFile(models))).toEqual([['Wall 1', 'Feature 1'], ['A 2']]);
+    expect(lists(new Set())).toEqual([['Wall 1', 'Feature 1', 'Origin 1'], ['A 2', 'B 1']]);
   });
 
   it('models without such elements are passed on as they are', () => {
