@@ -2,23 +2,30 @@
 import { unzipSync } from 'fflate';
 
 /** An unzipSync: pass the very copy of the unpacker that will unpack the file, so both read its directory alike. */
-export type ZipLister = (zip: Uint8Array, opts: { filter: (f: { originalSize: number }) => boolean }) => unknown;
+export type ZipLister = (zip: Uint8Array, opts: { filter: (f: { size: number; originalSize: number; compression?: number }) => boolean }) => unknown;
 
 /**
- * The most bytes unpacking `zip` can produce: the sum of the sizes its directory records. The unpacker (fflate) gives
- * every entry a buffer of exactly its recorded size and never writes past it, so an entry that holds more than it
- * records is cut there: this sum is a true upper bound, not only what the file claims. Nothing is unpacked here.
- * Throws when the bytes are not a zip.
+ * What the directory of `zip` says: the number of entries, and the most bytes unpacking it can produce. The unpacker
+ * (fflate) gives a compressed entry a buffer of exactly its recorded size and never writes past it, and copies an entry
+ * stored without compression in its stored length; so such an entry is counted with the larger of its two sizes, and the
+ * sum is a true upper bound, not only what the file claims. Nothing is unpacked here. Throws when the bytes are not a zip.
  */
-export function zipUnpackedBound(zip: Uint8Array, unzip: ZipLister = unzipSync): number {
-  let total = 0;
+export function zipDirectory(zip: Uint8Array, unzip: ZipLister = unzipSync): { bytes: number; entries: number } {
+  let bytes = 0;
+  let entries = 0;
   unzip(zip, {
     filter: (f) => {
-      total += f.originalSize;
+      bytes += f.compression === 8 ? f.originalSize : Math.max(f.size, f.originalSize);
+      entries++;
       return false;
     },
   });
-  return total;
+  return { bytes, entries };
+}
+
+/** The most bytes unpacking `zip` can produce (see zipDirectory). */
+export function zipUnpackedBound(zip: Uint8Array, unzip: ZipLister = unzipSync): number {
+  return zipDirectory(zip, unzip).bytes;
 }
 
 /** True when `zip` unpacks to at most `maxBytes`. A file that is not a readable zip is left to its loader to refuse. */
