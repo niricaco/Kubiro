@@ -672,7 +672,7 @@ export async function parseMeshFile(
   const notShown = options?.object?.userData?.notShown;
   if (Array.isArray(notShown) && notShown.length > 0) {
     const names = notShown.slice(0, 5).map((n) => String(n).slice(0, 60)).join(', ') + (notShown.length > 5 ? ', …' : '');
-    notices.push(t.error.partsNotShown.replace('{file}', fileName).replace('{n}', String(notShown.length)).replace('{names}', names));
+    notices.push(t.error.partsNotShown.replace('{file}', () => fileName).replace('{n}', String(notShown.length)).replace('{names}', () => names));
   }
   return { model, modelOffset: appliedOffset, notice: notices.length ? notices.join(' ') : undefined };
 }

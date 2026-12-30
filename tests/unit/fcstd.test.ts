@@ -154,8 +154,10 @@ describe('FreeCAD documents', () => {
     const { zipSync, strToU8 } = await import('fflate');
     const box = unzipSync(fixture)['Box.Shape.brp'];
     const three = zipSync({
-      'Document.xml': strToU8(documentOf([1, 2, 3].map((i) => ['Part::Box', `B${i}`, `Box ${i}`, true, 'Box.Shape.brp']))),
-      'Box.Shape.brp': box,
+      'Document.xml': strToU8(documentOf([1, 2, 3].map((i) => ['Part::Box', `B${i}`, `Box ${i}`, true, `B${i}.brp`]))),
+      'B1.brp': box,
+      'B2.brp': box,
+      'B3.brp': box,
     });
     const group = await fcstdToObject(three, 2);
     expect(group.children.map((c) => c.name)).toEqual(['Box 1', 'Box 2']);
@@ -164,4 +166,73 @@ describe('FreeCAD documents', () => {
     for (let i = 0; i < 100_000; i++) many[`e${i}`] = new Uint8Array(0);
     await expect(fcstdToObject(zipSync(many, { level: 0 }))).rejects.toThrow(/too large/);
   }, 60_000);
+  it('reads a shape file once however many objects name it, and lets timers run while many parts load', async () => {
+    const { zipSync, strToU8 } = await import('fflate');
+    const box = unzipSync(fixture)['Box.Shape.brp'];
+    const same = zipSync({
+      'Document.xml': strToU8(documentOf([1, 2, 3].map((i) => ['Part::Box', `B${i}`, `Box ${i}`, true, 'Box.Shape.brp']))),
+      'Box.Shape.brp': box,
+    });
+    const group = await fcstdToObject(same);
+    expect(group.children.map((c) => c.name)).toEqual(['Box 1', 'Box 2', 'Box 3']);
+    expect(group.userData.notShown).toBeUndefined();
+    const [first, second] = group.children as THREE.Mesh[];
+    expect(second.geometry).toBe(first.geometry);
+    expect(second.material).not.toBe(first.material);
+
+    const n = 600;
+    const parts: Record<string, Uint8Array> = {
+      'Document.xml': strToU8(documentOf(Array.from({ length: n }, (_, i) => ['Part::Box', `B${i}`, `Box ${i}`, true, `B${i}.brp`]))),
+    };
+    for (let i = 0; i < n; i++) parts[`B${i}.brp`] = box;
+    let ticks = 0;
+    const timer = setInterval(() => ticks++, 10);
+    const many = await fcstdToObject(zipSync(parts));
+    clearInterval(timer);
+    expect(many.children.length).toBe(n);
+    expect(ticks).toBeGreaterThan(0);
+  }, 120_000);
+
+  it('counts an entry stored without compression in the length it is copied in', async () => {
+    const { zipSync, strToU8 } = await import('fflate');
+    const { zipUnpackedBound } = await import('../../src/utils/zipLimit');
+    const zip = zipSync({ 'Document.xml': strToU8('<Document/>'), a: new Uint8Array(1_000_000) }, { level: 0 });
+    expect(zipUnpackedBound(zip)).toBe(1_000_011);
+    // the directory may record a smaller unpacked size than the stored length, and name the same bytes many times
+    const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+    const end = zip.length - 22;
+    const dirAt = view.getUint32(end + 16, true);
+    const records: Uint8Array[] = [];
+    for (let p = dirAt; p < end; ) {
+      const len = 46 + view.getUint16(p + 28, true) + view.getUint16(p + 30, true) + view.getUint16(p + 32, true);
+      records.push(zip.slice(p, p + len));
+      p += len;
+    }
+    const list = [records[0]];
+    for (let i = 0; i < 10; i++) {
+      const r = records[1].slice();
+      new DataView(r.buffer).setUint32(24, 0, true);
+      r[46] = 65 + i;
+      list.push(r);
+    }
+    const dirLen = list.reduce((s, r) => s + r.length, 0);
+    const out = new Uint8Array(dirAt + dirLen + 22);
+    out.set(zip.subarray(0, dirAt));
+    let at = dirAt;
+    for (const r of list) {
+      out.set(r, at);
+      at += r.length;
+    }
+    const tail = zip.slice(end);
+    const tailView = new DataView(tail.buffer);
+    tailView.setUint16(8, list.length, true);
+    tailView.setUint16(10, list.length, true);
+    tailView.setUint32(12, dirLen, true);
+    out.set(tail, at);
+    expect(zipUnpackedBound(out)).toBe(10_000_011);
+    // what is really unpacked stays within the bound
+    const unpacked = Object.values(unzipSync(out)).reduce((s, f) => s + f.byteLength, 0);
+    expect(unpacked).toBeLessThanOrEqual(zipUnpackedBound(out));
+    expect(unpacked).toBeGreaterThan(1_000_011);
+  });
 });

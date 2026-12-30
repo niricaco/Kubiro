@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { strFromU8, unzipSync } from 'fflate';
 import { cadSolidsToObject } from './occtConverter';
+import { zipDirectory } from '../utils/zipLimit';
 
 /**
  * FreeCAD documents (.FCStd): a zip with `Document.xml` (the objects and their properties) and one OpenCascade BREP file
@@ -242,10 +243,8 @@ const kindOf = (o: FcstdObject): string => {
  * shape is loaded.
  */
 export async function fcstdToObject(buffer: Uint8Array, maxObjects = MAX_FCSTD_OBJECTS): Promise<THREE.Group> {
-  let total = 0;
-  let entries = 0;
-  unzipSync(buffer, { filter: (f) => ((total += f.originalSize), entries++, false) });
-  if (total > MAX_UNPACKED_BYTES || entries > MAX_ENTRIES) throw new Error('This FreeCAD file is too large to open.');
+  const directory = zipDirectory(buffer);
+  if (directory.bytes > MAX_UNPACKED_BYTES || directory.entries > MAX_ENTRIES) throw new Error('This FreeCAD file is too large to open.');
   const files = unzipSync(buffer);
   const doc = files['Document.xml'];
   if (!doc) throw new Error('This is not a FreeCAD document (Document.xml is missing).');
@@ -274,12 +273,27 @@ export async function fcstdToObject(buffer: Uint8Array, maxObjects = MAX_FCSTD_O
       notShown.push(o.label);
     }
   }
+  const parts = new Map<string, THREE.Group | null>();
   let loaded = 0;
+  let lastBreath = performance.now();
   for (const o of chosen) {
-    let part: THREE.Group;
-    try {
-      part = await cadSolidsToObject(files[o.shapeFile!], 'brp');
-    } catch {
+    // a file with thousands of parts takes seconds: let the page draw and answer in between
+    if (performance.now() - lastBreath > 50) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      lastBreath = performance.now();
+    }
+    // a shape file is read once, however many objects name it: the others get the same triangles with a look of their own
+    let part = parts.get(o.shapeFile!);
+    if (part === undefined) {
+      try {
+        part = await cadSolidsToObject(files[o.shapeFile!], 'brp');
+        part.updateMatrixWorld(true);
+      } catch {
+        part = null;
+      }
+      parts.set(o.shapeFile!, part);
+    }
+    if (!part) {
       // an object whose shape cannot be read does not stop the others. When no object is marked as shown, every stored
       // shape is tried, and the sketches among them (lines only) are not counted as missing
       if (shown.length > 0 || !o.type.startsWith('Sketcher::')) notShown.push(o.label);
@@ -287,7 +301,9 @@ export async function fcstdToObject(buffer: Uint8Array, maxObjects = MAX_FCSTD_O
     }
     loaded++;
     const kind = kindOf(o);
-    const meshes = part.children.filter((c): c is THREE.Mesh => (c as THREE.Mesh).isMesh);
+    const meshes = part.children
+      .filter((c): c is THREE.Mesh => (c as THREE.Mesh).isMesh)
+      .map((c) => new THREE.Mesh(c.geometry, (c.material as THREE.Material).clone()));
     const look = looks.get(o.name);
     if (look) applyLook(meshes, look);
     meshes.forEach((m, i) => {
@@ -296,7 +312,6 @@ export async function fcstdToObject(buffer: Uint8Array, maxObjects = MAX_FCSTD_O
       m.userData.freecadObject = o.name;
     });
     // the part group carries the Z-up to Y-up rotation of the reader: keep it on each mesh
-    part.updateMatrixWorld(true);
     for (const m of meshes) {
       m.applyMatrix4(part.matrixWorld);
       group.add(m);
