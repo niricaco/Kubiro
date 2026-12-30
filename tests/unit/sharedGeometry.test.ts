@@ -32,9 +32,9 @@ describe('objects that share one geometry', () => {
     expect(centre(bolts[7]) - centre(bolts[0])).toBeCloseTo(35, 4);
     expect(new Set(bolts.map((e) => e.renderInstances[0].baseColorHex)).size).toBe(2);
     // each element reads its own whole shape (measuring, clash detection, quantities)
-    for (const e of [bolts[0], bolts[n - 1]]) {
-      expect(e.meshes![0].geometry.getAttribute('position').count).toBe(sphere);
-      expect(e.meshes![0].geometry.getIndex()!.count).toBe(shape.getIndex()!.count);
+    for (const e of [bolts[0]!, bolts[n - 1]!]) {
+      expect(e.meshes[0]!.geometry.getAttribute('position')!.count).toBe(sphere);
+      expect(e.meshes[0]!.geometry.getIndex()!.count).toBe(shape.getIndex()!.count);
     }
   });
 });
