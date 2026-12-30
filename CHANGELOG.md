@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.107.1] - 2026-12-30
+
+### Fixed
+- Quantities: a tilted wall, slab or roof plate of one thickness has its own sizes in its own plane. A wall of 6 x 3 x 0.2 m that leans over is 6, 3 and 0.2; until now its length and height were those of its shadow in plan and its rise. Upright walls, level slabs and parts that are not plates of one thickness are measured as before.
+
 ## [1.107.0] - 2026-12-30
 
 ### Fixed

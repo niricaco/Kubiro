@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bodySize } from '../../src/utils/bodySize';
 import { loadModels } from '../../src/cli/loadModel';
-import { buildQuantityRows, elementQuantities } from '../../src/utils/quantityExport';
+import { buildQuantityRows, elementQuantities, solidVolume } from '../../src/utils/quantityExport';
 import { worldTriangles } from '../../src/utils/solidCheck';
 import type { ElementMesh } from '../../src/types/bim';
 
@@ -13,7 +13,9 @@ const placed = (plan: number, slope: number, at: [number, number, number] = [12.
   new THREE.Matrix4().makeRotationY(plan * rad).multiply(new THREE.Matrix4().makeRotationZ(slope * rad)).setPosition(...at);
 const mesh = (geometry: THREE.BufferGeometry, matrixWorld = new THREE.Matrix4()): ElementMesh => ({ geometry, matrixWorld }) as ElementMesh;
 const size = (g: THREE.BufferGeometry, m: THREE.Matrix4, kind: string) => {
-  const s = bodySize(worldTriangles([mesh(g, m)]), kind)!;
+  const T = worldTriangles([mesh(g, m)]);
+  const volume = solidVolume(T);
+  const s = bodySize(T, kind, typeof volume === 'number' ? volume : null)!;
   return [s.length, s.width, s.height].map((v) => Math.round(v * 1000) / 1000);
 };
 const quantities = (...meshes: ElementMesh[]) => {
@@ -42,13 +44,45 @@ describe('sizes along the own directions of an element', () => {
   });
 
   it('a wall is measured in plan along its own direction, its height is vertical', () => {
-    for (const [plan, slope] of PLACES) {
-      const c = Math.cos(slope * rad), s = Math.sin(slope * rad);
-      const expected = [6 * c + 3 * s, 0.2, 6 * s + 3 * c].map((v) => Math.round(v * 1000) / 1000);
-      expect(size(wall, placed(plan, slope), 'IFCWALL'), `${plan} ${slope}`).toEqual(expected);
-    }
     expect(size(wall, placed(45, 0), 'IFCWALLSTANDARDCASE')).toEqual([6, 0.2, 3]);
     expect(size(new THREE.BoxGeometry(8, 0.2, 5), placed(20, 0), 'IFCSLAB')).toEqual([8, 5, 0.2]);
+  });
+
+  const tipped = (x: number, y: number, z: number) => {
+    const c = Math.cos(35 * rad), s = Math.sin(35 * rad);
+    return [x * c + y * s, z, x * s + y * c].map((v) => Math.round(v * 1000) / 1000);
+  };
+  /** Turned in plan, leaned over sideways, and turned in its own plane. */
+  const leaned = (plan: number, lean: number, turn = 0) =>
+    placed(plan, 0).multiply(new THREE.Matrix4().makeRotationX(lean * rad)).multiply(new THREE.Matrix4().makeRotationZ(turn * rad));
+
+  it('a tilted plate has its own sizes', () => {
+    for (const m of [placed(0, 0), leaned(0, 35), leaned(45, 35), leaned(20, 40, 15), leaned(0, 1.5)]) expect(size(wall, m, 'IFCWALL')).toEqual([6, 0.2, 3]);
+    // leaned over by more than 45 degrees it lies rather than stands
+    expect(size(wall, leaned(30, 60), 'IFCWALL')).toEqual([6, 3, 0.2]);
+    const slab = new THREE.BoxGeometry(6, 0.2, 3);
+    for (const m of [placed(0, 0), placed(0, 35), placed(45, 35), leaned(0, 35), leaned(20, 30, 10)]) expect(size(slab, m, 'IFCSLAB')).toEqual([6, 3, 0.2]);
+    expect(size(slab, leaned(30, 60), 'IFCSLAB')).toEqual([6, 0.2, 3]);
+  });
+
+  it('upright walls, also with a sloping top or tipped up in their own plane, stay measured in plan and vertically', () => {
+    const shape = new THREE.Shape([[0, 0], [6, 0], [6, 5], [0, 2]].map(([x, y]) => new THREE.Vector2(x, y)));
+    const g = new THREE.ExtrudeGeometry(shape, { depth: 0.2, bevelEnabled: false });
+    expect(size(g, placed(30, 0), 'IFCWALL')).toEqual([6, 0.2, 5]);
+    expect(size(wall, placed(30, 35), 'IFCWALL')).toEqual(tipped(6, 3, 0.2));
+  });
+
+  it('what is not surely a plate keeps the sizes in plan', () => {
+    /** The plan sizes of a slab x long, y thick, z wide, tipped up by 35 degrees along its length. */
+    const lying = (x: number, y: number, z: number) => tipped(x, y, z).sort((a, b) => b - a);
+    const sorted = (g: THREE.BufferGeometry) => size(g, placed(0, 35), 'IFCSLAB').sort((a, b) => b - a);
+    expect(sorted(new THREE.BoxGeometry(6, 2, 3))).toEqual(lying(6, 2, 3)); // a block
+    // thinner in the middle: two thicknesses
+    const at = (y: number) => [[0, 0], [6, 0], [6, y], [4, y], [4, 0.2], [2, 0.2], [2, y], [0, y]].map(([u, v]) => new THREE.Vector2(u - 3, v - 0.2));
+    const stepped = new THREE.ExtrudeGeometry(new THREE.Shape(at(0.4)), { depth: 3, bevelEnabled: false });
+    expect(sorted(stepped)).toEqual(lying(6, 0.4, 3));
+    // an open one has no volume to tell by
+    expect(sorted(without(new THREE.BoxGeometry(6, 0.2, 3), 0))).toEqual(lying(6, 0.2, 3));
   });
 
   it('pipes have their length whatever their direction, columns their height', () => {
@@ -83,10 +117,10 @@ describe('sizes along the own directions of an element', () => {
       for (let i = 0; i < n; i++) T.set([0, 0, 0, ...at(i), ...at(i + 1)], i * 9);
       return T;
     };
-    bodySize(disc(1000, 5, 5), 'IFCSLAB');
+    bodySize(disc(1000, 5, 5), 'IFCSLAB', null);
     const round = disc(40_000, 5, 5), oval = disc(40_000, 5, 3, 0.4);
     const start = performance.now();
-    const sizes = [bodySize(round, 'IFCSLAB')!, bodySize(oval, 'IFCSLAB')!];
+    const sizes = [bodySize(round, 'IFCSLAB', null)!, bodySize(oval, 'IFCSLAB', null)!];
     const ms = performance.now() - start;
     expect([sizes[0].length, sizes[0].width]).toEqual([10, 10]);
     expect(sizes[1].length).toBeCloseTo(10, 3);
@@ -114,7 +148,7 @@ describe('sizes along the own directions of an element', () => {
         const len = Math.hypot(T[i] - T[j], T[i + 2] - T[j + 2]);
         least = Math.min(least, area((T[i] - T[j]) / len, (T[i + 2] - T[j + 2]) / len));
       }
-      const s = bodySize(T, 'IFCSLAB')!;
+      const s = bodySize(T, 'IFCSLAB', null)!;
       const got = s.length * s.width;
       expect(Math.abs(got / least - 1) < 1e-9 || Math.abs(got / area(1, 0) - 1) < 1e-9, `${got} ${least}`).toBe(true);
       expect(got).toBeLessThanOrEqual(area(1, 0) + 1e-9);

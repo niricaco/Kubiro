@@ -11,7 +11,7 @@ type V3 = [number, number, number];
 const BARS = /BEAM|MEMBER|SEGMENT|REINFORCINGBAR|TENDON|IFCRAIL$/;
 /** The same, but the size along the axis is their height. */
 const POSTS = /COLUMN|PILE/;
-/** Parts that stand or lie: the height is always vertical, length and width are taken in plan. */
+/** Parts that stand or lie: the height is vertical, length and width are taken in plan (tilted plates: in their own plane). */
 const UPRIGHT = /WALL|SLAB|ROOF|COVERING|PLATE|DOOR|WINDOW|SPACE|FOOTING|STAIR|RAMP|SITE|BUILDING|RAILING|PROXY$/;
 /** Any other part this many times longer than it is thick is a bar too. */
 const BAR_RATIO = 4;
@@ -113,7 +113,11 @@ function mainAxis(T: Float64Array): V3 | null {
       C[0] += w * x * x; C[1] += w * y * y; C[2] += w * z * z; C[3] += w * x * y; C[4] += w * x * z; C[5] += w * y * z;
     }
   }
-  // Jacobi rotations
+  return largestDirection(C);
+}
+
+/** Eigenvector of the largest eigenvalue of a symmetric matrix given as xx yy zz xy xz yz (Jacobi rotations). */
+function largestDirection(C: number[]): V3 {
   const A = [[C[0], C[3], C[4]], [C[3], C[1], C[5]], [C[4], C[5], C[2]]];
   const V = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
   for (let round = 0; round < 30; round++) {
@@ -199,8 +203,49 @@ function measureBar(T: Float64Array, axis: V3): Bar {
   return alongAxis(T, best);
 }
 
-/** The size of an element from its world triangles (Y is up). `kind` is its category (IFC class or the like). */
-export function bodySize(T: Float64Array, kind: string): BodySize | null {
+/**
+ * A tilted plate of one thickness in its own plane, or null when the closed body is not surely one, or is upright or
+ * level within a degree (then it is measured in plan). One thickness: the area of a face times the thickness is the
+ * volume, which a tapered, curved, stepped or hollowed body does not pass. Kubiro Cloud measures by the same rule.
+ */
+function tiltedPlate(T: Float64Array, volume: number): BodySize | null {
+  const C = [0, 0, 0, 0, 0, 0];
+  const normals: V3[] = [];
+  for (let i = 0; i < T.length; i += 9) {
+    const ux = T[i + 3] - T[i], uy = T[i + 4] - T[i + 1], uz = T[i + 5] - T[i + 2];
+    const vx = T[i + 6] - T[i], vy = T[i + 7] - T[i + 1], vz = T[i + 8] - T[i + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    const len = Math.hypot(x, y, z);
+    if (len < 1e-18) continue;
+    normals.push([x, y, z]);
+    C[0] += (x * x) / len; C[1] += (y * y) / len; C[2] += (z * z) / len; C[3] += (x * y) / len; C[4] += (x * z) / len; C[5] += (y * z) / len;
+  }
+  if (normals.length === 0) return null;
+  const d = largestDirection(C);
+  const rise = Math.abs(d[1]);
+  if (rise >= Math.cos(Math.PI / 180) || rise <= Math.sin(Math.PI / 180)) return null;
+  // a normal is twice as long as its triangle is large, and both faces count
+  const face = normals.reduce((sum, n) => sum + Math.abs(n[0] * d[0] + n[1] * d[1] + n[2] * d[2]), 0) / 4;
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < T.length; i += 3) {
+    const h = T[i] * d[0] + T[i + 1] * d[1] + T[i + 2] * d[2];
+    lo = Math.min(lo, h);
+    hi = Math.max(hi, h);
+  }
+  const thick = hi - lo;
+  if (thick > Math.sqrt(face) / 3 || Math.abs(face * thick - volume) > 0.02 * volume) return null;
+  const [p, q] = alongAxis(T, d).across;
+  const [long, short] = p.size >= q.size ? [p, q] : [q, p];
+  if (rise >= Math.SQRT1_2) return { length: long.size, width: short.size, height: thick };
+  const [side, up] = long.rise > short.rise + 1e-6 ? [short, long] : [long, short];
+  return { length: side.size, width: thick, height: up.size };
+}
+
+/**
+ * The size of an element from its world triangles (Y is up). `kind` is its category (IFC class or the like), `volume`
+ * that of the closed body, null when it is not surely closed.
+ */
+export function bodySize(T: Float64Array, kind: string, volume: number | null): BodySize | null {
   if (T.length === 0) return null;
   const type = kind.toUpperCase();
   const known = BARS.test(type) || POSTS.test(type);
@@ -215,6 +260,8 @@ export function bodySize(T: Float64Array, kind: string): BodySize | null {
       return { length: bar.long, width: side.size, height: up.size };
     }
   }
+  const plate = volume !== null && volume > 0 ? tiltedPlate(T, volume) : null;
+  if (plate) return plate;
   let lo = Infinity, hi = -Infinity;
   const plan: [number, number][] = [];
   for (let i = 0; i < T.length; i += 3) {

@@ -117,8 +117,8 @@ export function elementQuantities(el: Pick<IfcElementRecord, 'meshes' | 'roundSi
 }
 
 /** Length, width and height of an element along its own directions; its box for one without surfaces. */
-function elementSize(el: IfcElementRecord, T: Float64Array): BodySize | null {
-  const own = bodySize(T, el.ifcType);
+function elementSize(el: IfcElementRecord, T: Float64Array, volume: number | null): BodySize | null {
+  const own = bodySize(T, el.ifcType, volume);
   if (own || el.worldBox.isEmpty()) return own;
   // viewer space is Y-up: horizontal extents are X and Z, height is Y
   const { x, y, z } = el.worldBox.getSize(new THREE.Vector3());
@@ -127,8 +127,8 @@ function elementSize(el: IfcElementRecord, T: Float64Array): BodySize | null {
 
 function rowFor(model: LoadedIfcModel, el: IfcElementRecord): QuantityRow {
   const T = worldTriangles(el.meshes);
-  const size = elementSize(el, T);
   const q = elementQuantities(el, T);
+  const size = elementSize(el, T, q && q.volume !== null ? q.volume / roundVolumeFactor(el.roundSides) : null);
   const src: string[] = [];
   for (const ps of el.propertySets) {
     for (const p of ps.properties) {
