@@ -28,7 +28,7 @@
 
 **Kubiro** is a fast, modern BIM viewer that runs 100% locally (WebAssembly `web-ifc` + Three.js WebGL). Your `.ifc` files (IFC2X3, IFC4 and IFC4X3) **never leave your computer** — no cloud upload, no sign-up, no license lock-in.
 
-> The user interface supports both English and Hungarian (it starts in Hungarian when that is the first language of your browser, else in English), with an instant language switcher in the top bar (see [ROADMAP.md](./ROADMAP.md)).
+> The user interface supports both English (default) and Hungarian with an instant language switcher in the top bar (see [ROADMAP.md](./ROADMAP.md)).
 
 ## Install (every platform and device)
 
