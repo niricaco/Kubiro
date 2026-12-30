@@ -668,5 +668,11 @@ export async function parseMeshFile(
   const notices: string[] = [];
   if (invalidTriangles > 0) notices.push(t.error.meshInvalid.replace('{file}', fileName).replace('{n}', invalidTriangles.toLocaleString(lang === 'hu' ? 'hu-HU' : 'en-US')));
   if (refused.length > 0) notices.push(t.error.meshExternalSkipped.replace('{file}', fileName).replace('{n}', String(new Set(refused).size)));
+  // a reader that hands over a ready object names the parts of the file it could not draw
+  const notShown = options?.object?.userData?.notShown;
+  if (Array.isArray(notShown) && notShown.length > 0) {
+    const names = notShown.slice(0, 5).map((n) => String(n).slice(0, 60)).join(', ') + (notShown.length > 5 ? ', …' : '');
+    notices.push(t.error.partsNotShown.replace('{file}', () => fileName).replace('{n}', String(notShown.length)).replace('{names}', () => names));
+  }
   return { model, modelOffset: appliedOffset, notice: notices.length ? notices.join(' ') : undefined };
 }
