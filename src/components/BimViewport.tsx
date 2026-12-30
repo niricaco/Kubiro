@@ -1,4 +1,5 @@
 import { boxFitDistance } from '../utils/cameraFit';
+import { wheelZoomSpeed, ZOOM_SPEED } from '../utils/wheelZoom';
 import { detectSoftwareGl } from '../utils/softwareGl';
 import { makeGridMaterial } from '../utils/gridMaterial';
 import React, { useEffect, useRef, useState } from 'react';
@@ -641,7 +642,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     // CAD style mouse: middle-drag pans, Shift (or Ctrl) + middle-drag orbits (OrbitControls swaps PAN to rotate with a
     // modifier); left-drag still orbits, so touchpads keep working as before. Clicks stay free for the active tool.
     controls.mouseButtons.MIDDLE = THREE.MOUSE.PAN;
-    controls.zoomSpeed = 1.35;
+    controls.zoomSpeed = ZOOM_SPEED;
     controls.panSpeed = 1.15;
     controls.rotateSpeed = 0.9;
     controls.minDistance = 0.15;
@@ -3049,6 +3050,13 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       if (want !== dist) controls.target.copy(camera.position).addScaledVector(fwd, want);
     };
     renderer.domElement.addEventListener('wheel', retargetToContent, { passive: true, capture: true });
+    // Before the controls see the event: they move the camera at once, so what they did can only be told from here.
+    const beforeWheel = new THREE.Vector3();
+    const onWheelFirst = (e: WheelEvent) => {
+      beforeWheel.copy(camera.position);
+      controls.zoomSpeed = wheelZoomSpeed(e);
+    };
+    renderer.domElement.addEventListener('wheel', onWheelFirst, { passive: true, capture: true });
     renderer.domElement.addEventListener('pointerdown', retargetToContent, { capture: true });
 
     // Orbit zoom would stall at minDistance: keep going by moving camera and target together ("dolly through").
@@ -3065,8 +3073,10 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     // Safety net for zooming in over empty space: when a wheel step leaves the camera exactly where it was (pivot
     // clamped, controls stalled), dolly along the cursor ray ourselves and take the target along.
     const onWheelStall = (e: WheelEvent) => {
+      controls.zoomSpeed = ZOOM_SPEED;
       if (e.deltaY >= 0 || stateRef.current.navMode === 'walk') return;
-      const before = camera.position.clone();
+      const before = beforeWheel.clone();
+      if (camera.position.distanceToSquared(before) > 1e-10) return; // the controls moved it: nothing is stuck
       const cx = e.clientX;
       const cy = e.clientY;
       window.setTimeout(() => {

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Fixed
+- Zooming in with the mouse wheel: every notch zooms by the same amount, however fast the wheel is turned and however busy the computer is. A step meant for a stuck camera was also taken when the camera was moving. A notch now zooms a little more by itself, so the usual pace of zooming in stays about the same, and zooming out is as fast as zooming in; touchpads and pinching are unchanged.
+
 ## [1.101.1] - 2026-12-30
 
 ### Fixed

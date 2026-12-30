@@ -3101,6 +3101,43 @@ test("wheel zoom in over a model never jumps back out", async ({ page }) => {
   expect(prev).toBeGreaterThan(0.5);
 });
 
+test("a wheel notch zooms by the same amount whether the wheel is turned slowly or fast", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 30_000 });
+  await afterFraming(page);
+  const canvas = main(page).locator("canvas").first();
+  /** Five notches over the middle of the model, from the same view every time; returns where the camera ends. */
+  const turn = async (deltaY: number, pause: number) => {
+    await page.evaluate((v) => (window as unknown as { kubiro: { run: (n: string, a: object) => Promise<unknown> } }).kubiro.run("kubiro.setCamera", v), view);
+    await cameraAtRest(page);
+    await canvas.evaluate(async (c, a) => {
+      const r = c.getBoundingClientRect();
+      for (let i = 0; i < 5; i++) {
+        c.dispatchEvent(new WheelEvent("wheel", { deltaY: a.deltaY, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, bubbles: true, cancelable: true }));
+        if (a.pause) await new Promise((done) => setTimeout(done, a.pause));
+      }
+    }, { deltaY, pause });
+    await cameraAtRest(page);
+    return canvas.evaluate((c) => c.dataset.camPos!.split(",").map(Number));
+  };
+  // The camera looks at the surface under the pointer, so that the zoom has no reason to look for another point to aim at.
+  const position = await canvas.evaluate((c) => c.dataset.camPos!.split(",").map(Number));
+  const target = await canvas.evaluate(async (c) => {
+    const r = c.getBoundingClientRect();
+    const k = (window as unknown as { kubiro: { run: (n: string, a: object) => Promise<{ point: number[] }> } }).kubiro;
+    return (await k.run("kubiro.pick", { x: r.x + r.width / 2, y: r.y + r.height / 2, snap: false })).point;
+  });
+  const view = { position, target };
+  const apart = (a: number[], b: number[]) => Math.hypot(...a.map((v, i) => v - b[i]));
+  for (const deltaY of [-100, 100]) {
+    const slow = await turn(deltaY, 150);
+    const travelled = apart(view.position, slow);
+    expect(travelled).toBeGreaterThan(0.5);
+    expect(apart(await turn(deltaY, 0), slow), `fast and slow end at the same place (${deltaY})`).toBeLessThan(travelled * 0.02);
+  }
+});
+
 test("wheel zoom in with the cursor over empty space always moves the camera", async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 800 });
   await page.setInputFiles("input[type=file]", "tests/fixtures/storeys.ifc");
@@ -3281,7 +3318,8 @@ test("orthographic projection: zooming out keeps going (the perspective distance
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   let last = await dist();
   for (let round = 0; round < 4; round++) {
-    for (let i = 0; i < 15; i++) {
+    // as far in one round as 15 notches used to go; more would reach the end of the scale (10 000 km) before the last round
+    for (let i = 0; i < 9; i++) {
       await page.mouse.wheel(0, 300);
       await page.waitForTimeout(40);
     }
