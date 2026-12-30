@@ -93,15 +93,17 @@ function reqResult<T>(r: IDBRequest<T>): Promise<T> {
 }
 
 let initPromise: Promise<void> | null = null;
+let initTried = false;
 
 /** Opens the DB for the current tab's session; first call per page also migrates old data and cleans up. */
 export function openWorkspaceDb(): Promise<IDBDatabase> {
   return openWorkspaceDbRaw().then(async (db) => {
+    const init = (initPromise ??= initSessionData(db));
     try {
-      initPromise ??= initSessionData(db);
-      await initPromise;
+      await init;
       return db;
     } catch (e) {
+      if (initPromise === init) initPromise = null; // a passing fault (storage full, busy) must not last until the page is reloaded
       db.close();
       throw e;
     }
@@ -119,15 +121,18 @@ export async function withWorkspaceDb<T>(fn: (db: IDBDatabase) => Promise<T>): P
 }
 
 async function initSessionData(db: IDBDatabase): Promise<void> {
+  // what another session left is taken over only while the page starts: a later try finds a tab that is already in use
+  const starting = !initTried;
+  initTried = true;
   const sid = await ensureSession();
   // One-time copy of data saved under the old app name (BIMScope) into the legacy stores
   await migrateLegacyDb(db);
   await claimLegacyData(db, sid);
-  await copySession(db, getDuplicatedFrom(), sid);
+  if (starting) await copySession(db, getDuplicatedFrom(), sid);
   await mergeViewpointsToGlobal(db);
   await cleanupOrphans(db, sid);
   await purgeExpiredCloud(db);
-  if (isFreshTab()) await adoptLastClosedSession(db, sid);
+  if (starting && isFreshTab()) await adoptLastClosedSession(db, sid);
   sessionReady = true;
   await touchSession(db, await ensureSession());
   window.setInterval(() => flushSessionMeta(), HEARTBEAT_MS);

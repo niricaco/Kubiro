@@ -5,6 +5,7 @@ type Failure = 'none' | 'throw' | 'error' | 'abort';
 let failure: Failure;
 let opened: number;
 let closed: number;
+let rows: Record<string, unknown[]>;
 
 /** The database's own calls answer after the caller has set its handlers, like the real one. */
 const later = (fn: () => void) => void Promise.resolve().then(fn);
@@ -26,11 +27,20 @@ function connection() {
         later(() => (failure === 'error' ? (r.onerror as (() => void) | undefined)?.() : failure === 'none' && (r.onsuccess as (() => void) | undefined)?.()));
         return r;
       };
-      tx.objectStore = () => ({
-        getAll: () => request([]),
+      const cursor = (list: unknown[]) => {
+        const r: Record<string, unknown> = { error: tx.error };
+        const step = (i: number) => {
+          r.result = i < list.length ? { value: list[i], delete: () => undefined, continue: () => step(i + 1) } : null;
+          later(() => ((failure === 'none' ? r.onsuccess : failure === 'error' ? r.onerror : undefined) as (() => void) | undefined)?.());
+        };
+        step(0);
+        return r;
+      };
+      tx.objectStore = (name: string) => ({
+        getAll: () => request(rows[name] ?? []),
         get: () => request(undefined),
         count: () => request(0),
-        openCursor: () => request(null),
+        openCursor: () => cursor(rows[name] ?? []),
         put: () => request(undefined),
         delete: () => request(undefined),
         clear: () => request(undefined),
@@ -54,6 +64,7 @@ beforeEach(() => {
   failure = 'none';
   opened = 0;
   closed = 0;
+  rows = {};
   answer = null;
   holdAnswer = false;
   vi.stubGlobal('localStorage', memory());
@@ -128,6 +139,41 @@ describe('connections to the browser database', () => {
         closed = opened;
       }
       expect(bad).toEqual([]);
+    });
+  }
+
+  it('a fault while the session is prepared is over with the next call', async () => {
+    const store = await import('../../src/utils/modelStorage');
+    const rec = { key: 'k', fileName: 'a', version: '1', buffer: new Uint8Array(1), cachedAt: 1, size: 1 };
+    failure = 'error';
+    expect(await store.putCloudCached(rec)).toBe(false);
+    failure = 'none';
+    expect(await store.putCloudCached(rec)).toBe(true);
+    expect(closed).toBe(opened);
+  });
+
+  for (const [when, first, taken] of [
+    ['takes over the last closed session while the page starts', 'none', 1],
+    ['takes over nothing when the storage works only later: the tab is in use by then', 'error', 0],
+  ] as const) {
+    it(when, async () => {
+      const adopted: string[] = [];
+      vi.doMock('../../src/utils/session', async (original) => ({
+        ...(await original<object>()),
+        ensureSession: async () => 'mine',
+        isFreshTab: () => true,
+        liveSessionIds: async () => new Set(['mine']),
+        pickOrphans: () => [],
+        adoptSession: async (id: string) => (adopted.push(id), true),
+      }));
+      rows = { sessions: [{ sessionId: 'old', lastSeen: 1 }], models_s: [{ sessionId: 'old', id: 'a' }] };
+      const store = await import('../../src/utils/modelStorage');
+      failure = first;
+      await store.prepareSession();
+      failure = 'none';
+      await store.prepareSession();
+      vi.doUnmock('../../src/utils/session');
+      expect(adopted).toHaveLength(taken);
     });
   }
 
