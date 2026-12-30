@@ -102,7 +102,7 @@ element's own; those of its type object are `typeInfo.predefinedType` and `typeI
 parts, and treat the objects as read-only: elements share them). In `models.list()`, `propertyDataStatus` and
 `predefinedTypeStatus` work like `typeStatus`, `ifcSchema` is the version the file states and `units` are the units of the project.
 
-Attributes, classifications and part relations of IFC files (1.111+): `attributes` has the plain attributes that are filled in
+Attributes, classifications and part relations of IFC files (1.110+): `attributes` has the plain attributes that are filled in
 (`GlobalId`, `Name`, `Description`, `ObjectType`, `LongName`, `Tag`), `classifications` the references as
 `{ system, code, name, parentCodes }` (those of the type object are in `typeInfo.classifications`), and `partOf` what the element is
 a direct part of: `{ relation, id, type, name }`, `relation` being `'aggregates'`, `'nests'`, `'group'`, `'container'` (in a storey or space),

@@ -96,11 +96,11 @@ export interface ElementInfo {
   predefinedType?: string;
   /** IFC ObjectType: says what USERDEFINED stands for. Added in 1.110. */
   objectType?: string;
-  /** Plain IFC attributes that are filled in. `Name` is that of the file, while `name` is never empty. Added in 1.111. */
+  /** Plain IFC attributes that are filled in. `Name` is that of the file, while `name` is never empty. Added in 1.110. */
   attributes?: IfcAttributes;
-  /** Classification references of the element itself; those of its type are in `typeInfo`. Added in 1.111. */
+  /** Classification references of the element itself; those of its type are in `typeInfo`. Added in 1.110. */
   classifications?: Classification[];
-  /** What the element is a direct part of; look the whole up with `models.object(id)` to go further up. Added in 1.111. */
+  /** What the element is a direct part of; look the whole up with `models.object(id)` to go further up. Added in 1.110. */
   partOf?: PartOf[];
 }
 
@@ -175,7 +175,7 @@ export interface TypeInfo {
   predefinedType?: string;
   /** IFC ElementType: says what USERDEFINED stands for. Added in 1.110. */
   elementType?: string;
-  /** Classification references of the type object. Added in 1.111. */
+  /** Classification references of the type object. Added in 1.110. */
   classifications?: Classification[];
 }
 
@@ -214,7 +214,7 @@ export interface ElementQuery {
   /**
    * Adds these to every element that has them (1.104+; older versions ignore it). Not given: the list stays as small as before.
    * Elements of the same type share one `typeInfo` object, and equal properties one object each: treat them as read-only.
-   * 'attributes', 'classifications' and 'partOf' were added in 1.111.
+   * 'attributes', 'classifications' and 'partOf' were added in 1.110.
    * 'properties' (with `data`) and 'predefinedType' (with `objectType`) were added in 1.110. Read a big model in parts then.
    */
   include?: ('typeInfo' | 'materials' | 'properties' | 'predefinedType' | 'attributes' | 'classifications' | 'partOf')[];
@@ -247,11 +247,11 @@ export interface ModelInfo {
   propertyDataStatus?: LinkedDataStatus;
   /** Do elements or their types have a predefined type? Added in Kubiro 1.110: check that it is there. */
   predefinedTypeStatus?: LinkedDataStatus;
-  /** Were attributes, and objects without a shape, read? 'read' or 'unsupported'. Added in Kubiro 1.111: check that it is there. */
+  /** Were attributes, and objects without a shape, read? 'read' or 'unsupported'. Added in Kubiro 1.110: check that it is there. */
   attributeStatus?: LinkedDataStatus;
-  /** Do objects or their types have classification references? Added in Kubiro 1.111: check that it is there. */
+  /** Do objects or their types have classification references? Added in Kubiro 1.110: check that it is there. */
   classificationStatus?: LinkedDataStatus;
-  /** Are objects parts of others? Added in Kubiro 1.111: check that it is there. */
+  /** Are objects parts of others? Added in Kubiro 1.110: check that it is there. */
   partOfStatus?: LinkedDataStatus;
   /** Version of IFC the file states (IFC2X3, IFC4, IFC4X3_ADD2 ...); left out for other formats. Added in Kubiro 1.110. */
   ifcSchema?: string;
@@ -463,10 +463,10 @@ export interface ModelsApi {
   /**
    * Objects of the open IFC files, also those without a shape, which `elements` does not list: storeys, spaces, groups,
    * assemblies ... Other formats have none; `ModelInfo.attributeStatus` tells a file that could not be read this way.
-   * Added in Kubiro 1.111: optional, check that it exists.
+   * Added in Kubiro 1.110: optional, check that it exists.
    */
   objects?(query?: ObjectQuery): ObjectInfo[];
-  /** One object with its properties. Added in Kubiro 1.111: optional, check that it exists. */
+  /** One object with its properties. Added in Kubiro 1.110: optional, check that it exists. */
   object?(id: string): ObjectInfo | null;
   /**
    * The triangles of one element, in viewer space, as a copy the module may keep or change. null for an element without

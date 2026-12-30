@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.110.0] - 2026-12-30
+
+### Added
+- Modules can read more of an IFC file: property values as the file has them (not rounded, with their IFC type and unit), predefined types, attributes, classifications, what an element is a part of, and objects without a shape such as spaces, storeys and groups. See docs/modules.md.
+
 ## [1.108.2] - 2026-12-30
 
 ### Changed
