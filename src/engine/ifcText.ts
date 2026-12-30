@@ -74,56 +74,61 @@ export interface TextPropertySets {
   materialsOf: Map<number, readonly string[]>;
 }
 
-/** Per kind of material line: the argument that leads on to other lines, or -1 for a material itself (its name is argument 0). */
-const MATERIAL_ARG: Record<string, number> = {
+/** Kinds of material line that lead to one other line: the argument that names it (-1: a material itself, its name is argument 0). */
+const MATERIAL_ONE: Record<string, number> = {
   IFCMATERIAL: -1,
-  IFCMATERIALLIST: 0,
   IFCMATERIALLAYERSETUSAGE: 0,
-  IFCMATERIALLAYERSET: 0,
   IFCMATERIALLAYER: 0,
   IFCMATERIALLAYERWITHOFFSETS: 0,
   IFCMATERIALPROFILESETUSAGE: 0,
   IFCMATERIALPROFILESETUSAGETAPERING: 0,
-  IFCMATERIALPROFILESET: 2,
   IFCMATERIALPROFILE: 2,
   IFCMATERIALPROFILEWITHOFFSETS: 2,
-  IFCMATERIALCONSTITUENTSET: 2,
   IFCMATERIALCONSTITUENT: 2,
 };
+/** Kinds that hold a list of layers, profiles, constituents or materials: the argument with the list. */
+const MATERIAL_MANY: Record<string, number> = { IFCMATERIALLIST: 0, IFCMATERIALLAYERSET: 0, IFCMATERIALPROFILESET: 2, IFCMATERIALCONSTITUENTSET: 2 };
+/** An element shows at most this many material names: no real one comes near, a file made to be slow would. */
+const MAX_MATERIALS = 256;
 
 /** The names of the materials a material line stands for (layers, profiles, constituents), each once, in file order. */
 function createMaterialReader(index: StepIndex): (id: number) => readonly string[] {
   const b = index.buffer;
   const memo = new Map<number, readonly string[]>();
-  const collect = (id: number, into: Set<string>, depth: number): void => {
-    const off = index.offsetOf(id);
-    if (off < 0 || depth > 5) return;
-    const arg = MATERIAL_ARG[typeAt(b, off)];
-    if (arg === undefined) return;
-    if (arg < 0) {
-      const name = stringAt(b, argAt(b, off, 0));
-      if (name) into.add(name);
-      return;
+  // a list is followed once on the way down (a set of layers holds no other set), so the work stays in line with the file size
+  const read = (id: number, inList: boolean): readonly string[] => {
+    for (let step = 0; step < 5; step++) {
+      const off = index.offsetOf(id);
+      if (off < 0) return [];
+      const type = typeAt(b, off);
+      const one = MATERIAL_ONE[type];
+      if (one === -1) {
+        const name = stringAt(b, argAt(b, off, 0));
+        return name ? [name] : [];
+      }
+      if (one !== undefined) {
+        id = refAt(b, argAt(b, off, one));
+        continue;
+      }
+      const many = MATERIAL_MANY[type];
+      if (many === undefined || inList) return [];
+      let names = memo.get(id);
+      if (!names) {
+        const list: number[] = [];
+        refListAt(b, argAt(b, off, many), list);
+        const set = new Set<string>();
+        for (const ref of new Set(list)) {
+          for (const name of read(ref, true)) set.add(name);
+          if (set.size >= MAX_MATERIALS) break;
+        }
+        names = [...set];
+        memo.set(id, names);
+      }
+      return names;
     }
-    const at = argAt(b, off, arg);
-    const one = refAt(b, at);
-    if (one >= 0) {
-      collect(one, into, depth + 1);
-      return;
-    }
-    const list: number[] = [];
-    if (refListAt(b, at, list)) for (const ref of list) collect(ref, into, depth + 1);
+    return [];
   };
-  return (id) => {
-    let names = memo.get(id);
-    if (!names) {
-      const set = new Set<string>();
-      collect(id, set, 0);
-      names = [...set];
-      memo.set(id, names);
-    }
-    return names;
-  };
+  return (id) => read(id, false);
 }
 
 /**
@@ -212,7 +217,7 @@ export async function readPropertySetsFromText(
         // IfcTypeObject: GlobalId, OwnerHistory, Name, Description, ApplicableOccurrence, HasPropertySets
         const own: number[] = [];
         refListAt(b, argAt(b, off, 5), own);
-        info = { name: stringAt(b, argAt(b, off, 2)) ?? '', propertySets: own.map(setOf).filter((s) => s !== null) };
+        info = { name: stringAt(b, argAt(b, off, 2)) ?? '', propertySets: [...new Set(own)].map(setOf).filter((s) => s !== null) };
       }
       types.set(id, info);
     }
@@ -220,6 +225,7 @@ export async function readPropertySetsFromText(
   };
   const materialNames = createMaterialReader(index);
   const materialsOf = new Map<number, readonly string[]>();
+  const gathered = new Map<number, Set<string>>();
 
   const { count, offsets } = index;
   const members: number[] = [];
@@ -247,7 +253,16 @@ export async function readPropertySetsFromText(
       if (names.length === 0 || !refListAt(b, argAt(b, off, 4), members)) continue;
       for (const eid of members) {
         const before = materialsOf.get(eid);
-        materialsOf.set(eid, before ? [...new Set([...before, ...names])] : names);
+        if (!before) materialsOf.set(eid, names);
+        else if (before !== names) {
+          // a second assignment: from here on the names are gathered in a set, turned into a list once at the end
+          let all = gathered.get(eid);
+          if (!all) gathered.set(eid, (all = new Set(before)));
+          for (const name of names) {
+            if (all.size >= MAX_MATERIALS) break;
+            all.add(name);
+          }
+        }
       }
       continue;
     }
@@ -265,6 +280,7 @@ export async function readPropertySetsFromText(
       else byElement.set(eid, [set]);
     }
   }
+  for (const [eid, names] of gathered) materialsOf.set(eid, [...names]);
   // an element without materials of its own has those of its type
   for (const [eid, typeId] of typeIdOf) {
     const names = materialsOf.has(eid) ? undefined : materialsOf.get(typeId);

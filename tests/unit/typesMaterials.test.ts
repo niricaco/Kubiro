@@ -99,4 +99,54 @@ ${base.slice(at)}`;
     expect([...read.typeOf]).toEqual([[35, { name: '', propertySets: [] }]]);
     expect(read.materialsOf.size).toBe(0);
   });
+
+  describe('stays quick with files made to be slow', () => {
+    const refs = (from: number, n: number, step = 1) => Array.from({ length: n }, (_, i) => `#${from + i * step}`).join(',');
+    /** Reads the lines and gives the best time of three: a busy machine must not fail the test. */
+    const read = async (lines: string[]) => {
+      const index = indexStepFile(new TextEncoder().encode(`DATA;\n${lines.join('\n')}\nENDSEC;\n`));
+      let best = Infinity;
+      let result!: Awaited<ReturnType<typeof readPropertySetsFromText>>;
+      for (let i = 0; i < 3; i++) {
+        const start = performance.now();
+        result = await readPropertySetsFromText(index, 'en');
+        best = Math.min(best, performance.now() - start);
+      }
+      return { ...result, best };
+    };
+
+    it('a list of a hundred references to itself', async () => {
+      const r = await read([`#1=IFCMATERIALLIST((${Array(100).fill('#1').join(',')}));`, `#2=IFCRELASSOCIATESMATERIAL('r',$,$,$,(#9),#1);`]);
+      expect(r.materialsOf.size).toBe(0);
+      expect(r.best).toBeLessThan(200);
+    });
+
+    it('lists that hold lists, six levels of ten', async () => {
+      const lines = Array.from({ length: 10 }, (_, i) => `#${100 + i}=IFCMATERIAL('M${i}',$,$);`);
+      for (let level = 1; level <= 6; level++) for (let i = 0; i < 10; i++) lines.push(`#${100 + level * 10 + i}=IFCMATERIALLIST((${refs(90 + level * 10, 10)}));`);
+      lines.push(`#1=IFCRELASSOCIATESMATERIAL('r',$,$,$,(#9),#160);`, `#2=IFCRELASSOCIATESMATERIAL('r',$,$,$,(#8),#110);`);
+      const r = await read(lines);
+      expect(r.materialsOf.get(8)).toHaveLength(10);
+      expect(r.best).toBeLessThan(200);
+    });
+
+    it('twenty thousand assignments to one element', async () => {
+      const lines: string[] = [];
+      for (let i = 0; i < 20_000; i++) lines.push(`#${100_000 + i}=IFCMATERIAL('M${i}',$,$);`, `#${200_000 + i}=IFCRELASSOCIATESMATERIAL('r',$,$,$,(#9),#${100_000 + i});`);
+      const r = await read(lines);
+      expect(r.materialsOf.get(9)).toHaveLength(256);
+      expect(r.best).toBeLessThan(200);
+    });
+
+    it('a type that names the same property set over and over', async () => {
+      const r = await read([
+        `#1=IFCPROPERTYSINGLEVALUE('A',$,IFCLABEL('x'),$);`,
+        `#2=IFCPROPERTYSET('p',$,'P',$,(#1));`,
+        `#3=IFCWALLTYPE('t',$,'T',$,$,(${Array(5000).fill('#2').join(',')}),$,$,$,.STANDARD.);`,
+        `#4=IFCRELDEFINESBYTYPE('r',$,$,$,(#9),#3);`,
+      ]);
+      expect(r.typeOf.get(9)?.propertySets).toHaveLength(1);
+      expect(r.best).toBeLessThan(200);
+    });
+  });
 });
