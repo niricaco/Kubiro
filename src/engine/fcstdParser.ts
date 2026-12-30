@@ -12,6 +12,10 @@ import { cadSolidsToObject } from './occtConverter';
 
 /** The most an FCStd file may unpack to. */
 const MAX_UNPACKED_BYTES = 512 * 1024 * 1024;
+/** The deepest nesting of groups that is followed. */
+const MAX_GROUP_DEPTH = 32;
+/** Kinds of object that only hold or describe others: they have nothing of their own to draw. */
+const NO_SHAPE_OF_ITS_OWN = /^(App::(DocumentObjectGroup|Part|Origin|Line|Plane|Point|TextDocument|VarSet|Annotation\w*|MaterialObject\w*|FeaturePython|GeometryPython)|Spreadsheet::|Sketcher::|TechDraw::|Materials?::|Image::)/;
 /** The most entries a list of face colours may have; a longer one is not used. */
 const MAX_LOOK_ENTRIES = 1_000_000;
 
@@ -24,6 +28,8 @@ export interface FcstdObject {
   visible: boolean;
   shapeFile: string | null;
   parents: string[];
+  /** Labels of every group above this one, the outermost first (nested groups); empty when it sits in none. */
+  groupPath: string[];
   /** Internal names of the objects whose Group holds this one. */
   parentNames: string[];
 }
@@ -108,6 +114,7 @@ export function readFcstdObjects(documentXml: string, guiXml = ''): FcstdObject[
       visible: vis ? vis === 'true' : guiVisible.get(name) ?? true,
       shapeFile,
       parents: [],
+      groupPath: [],
       parentNames: [],
     });
   }
@@ -115,6 +122,15 @@ export function readFcstdObjects(documentXml: string, guiXml = ''): FcstdObject[
   for (const o of out) {
     o.parentNames = parentOf.get(o.name) ?? [];
     o.parents = o.parentNames.map((p) => labelOf.get(p) ?? p);
+  }
+  // the groups above an object, through its first parent each time; a file may name groups in a circle, so every group
+  // is passed once and the walk has an end
+  for (const o of out) {
+    const seen = new Set<string>([o.name]);
+    for (let p: string | undefined = o.parentNames[0]; p !== undefined && !seen.has(p) && seen.size <= MAX_GROUP_DEPTH; p = parentOf.get(p)?.[0]) {
+      seen.add(p);
+      o.groupPath.unshift(labelOf.get(p) ?? p);
+    }
   }
   return out;
 }
@@ -240,23 +256,38 @@ export async function fcstdToObject(buffer: Uint8Array): Promise<THREE.Group> {
   const chosen = shown.length > 0 ? shown : withShape;
 
   const group = new THREE.Group();
+  // What FreeCAD shows and this reader cannot draw is named, so the caller can tell the user: linked copies (App::Link)
+  // and other objects whose shape is not stored in the file, and shapes that hold no surface or cannot be read.
+  const notShown: string[] = [];
+  const within = new Set(chosen.map((o) => o.name));
+  if (shown.length > 0) {
+    for (const o of all) {
+      if (!o.visible || within.has(o.name) || NO_SHAPE_OF_ITS_OWN.test(o.type)) continue;
+      if (o.parentNames.some((p) => bodies.has(p))) continue;
+      // a shape that is stored and empty has nothing in it to show
+      if (o.shapeFile && files[o.shapeFile]) continue;
+      notShown.push(o.label);
+    }
+  }
   let loaded = 0;
   for (const o of chosen) {
     let part: THREE.Group;
     try {
       part = await cadSolidsToObject(files[o.shapeFile!], 'brp');
     } catch {
-      continue; // an object whose shape cannot be read (a sketch, an empty result) does not stop the others
+      // an object whose shape cannot be read does not stop the others. When no object is marked as shown, every stored
+      // shape is tried, and the sketches among them (lines only) are not counted as missing
+      if (shown.length > 0 || !o.type.startsWith('Sketcher::')) notShown.push(o.label);
+      continue;
     }
     loaded++;
-    const level = o.parents[0];
     const kind = kindOf(o);
     const meshes = part.children.filter((c): c is THREE.Mesh => (c as THREE.Mesh).isMesh);
     const look = looks.get(o.name);
     if (look) applyLook(meshes, look);
     meshes.forEach((m, i) => {
       m.name = meshes.length > 1 ? `${o.label} ${i + 1}` : o.label;
-      m.userData.assemblyPath = level ? [level, kind] : [kind];
+      m.userData.assemblyPath = [...o.groupPath, kind];
       m.userData.freecadObject = o.name;
     });
     // the part group carries the Z-up to Y-up rotation of the reader: keep it on each mesh
@@ -267,6 +298,7 @@ export async function fcstdToObject(buffer: Uint8Array): Promise<THREE.Group> {
     }
   }
   if (loaded === 0) throw new Error('No solid geometry found in this file');
+  if (notShown.length > 0) group.userData.notShown = notShown;
   // FreeCAD works in millimetres
   group.scale.multiplyScalar(0.001);
   group.updateMatrixWorld(true);

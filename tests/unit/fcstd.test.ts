@@ -85,4 +85,69 @@ describe('FreeCAD documents', () => {
     }
     expect(readFcstdLooks(gui, {}).size).toBe(0);
   }, 30_000);
+  /** A document in the layout FreeCAD writes: [type, name, label, visible, shape file, members of its Group]. */
+  const documentOf = (objects: [string, string, string, boolean, string | null, string[]?][]) =>
+    `<Document SchemaVersion="4"><Objects Count="${objects.length}">${objects.map(([t, n], i) => `<Object type="${t}" name="${n}" id="${i + 1}"/>`).join('')}</Objects><ObjectData Count="${objects.length}">${objects
+      .map(
+        ([, n, l, v, f, g]) =>
+          `<Object name="${n}"><Properties><Property name="Label" type="App::PropertyString"><String value="${l}"/></Property><Property name="Visibility" type="App::PropertyBool"><Bool value="${v}"/></Property>${f ? `<Property name="Shape" type="Part::PropertyPartShape"><Part file="${f}"/></Property>` : ''}${g ? `<Property name="Group" type="App::PropertyLinkList"><LinkList count="${g.length}">${g.map((m) => `<Link value="${m}"/>`).join('')}</LinkList></Property>` : ''}</Properties></Object>`,
+      )
+      .join('')}</ObjectData></Document>`;
+
+  it('names the shown objects it cannot draw instead of leaving them out without a word', async () => {
+    const { zipSync, strToU8 } = await import('fflate');
+    const box = unzipSync(fixture)['Box.Shape.brp'];
+    const file = zipSync({
+      'Document.xml': strToU8(
+        documentOf([
+          ['Part::Box', 'Box', 'Plate', true, 'Box.Shape.brp'],
+          ['App::Link', 'Link', 'Copy of plate', true, null],
+          ['Part::Feature', 'Bad', 'Broken shape', true, 'Bad.Shape.brp'],
+          ['Part::Feature', 'Gone', 'Shape not stored', true, 'Gone.Shape.brp'],
+          ['App::Link', 'Link001', 'Hidden copy', false, null],
+          ['Part::Feature', 'Empty', 'Empty result', true, 'Empty.Shape.brp'],
+          ['App::DocumentObjectGroup', 'Group', 'Folder', true, null, ['Box']],
+          ['Spreadsheet::Sheet', 'Sheet', 'Sizes', true, null],
+        ]),
+      ),
+      'Box.Shape.brp': box,
+      'Bad.Shape.brp': strToU8('this is not a shape'),
+      'Empty.Shape.brp': new Uint8Array(0),
+    });
+    const group = await fcstdToObject(file);
+    expect(group.children.map((c) => c.name)).toEqual(['Plate']);
+    // hidden objects, folders, tables and empty results are not something FreeCAD shows either
+    expect(group.userData.notShown).toEqual(['Copy of plate', 'Shape not stored', 'Broken shape']);
+    // a file where everything is drawn says nothing
+    expect((await fcstdToObject(fixture)).userData.notShown).toBeUndefined();
+  }, 30_000);
+
+  it('keeps the whole chain of nested groups, and a circle of groups has an end', async () => {
+    const objs = readFcstdObjects(
+      documentOf([
+        ['Part::Box', 'Box', 'Plate', true, 'Box.Shape.brp'],
+        ['App::DocumentObjectGroup', 'Inner', 'Frame', true, null, ['Box']],
+        ['App::DocumentObjectGroup', 'Outer', 'Hall', true, null, ['Inner']],
+        ['Part::Box', 'Loose', 'Loose', true, 'L.brp'],
+        ['App::DocumentObjectGroup', 'A', 'A', true, null, ['B']],
+        ['App::DocumentObjectGroup', 'B', 'B', true, null, ['A', 'B']],
+      ]),
+    );
+    const path = (n: string) => objs.find((o) => o.name === n)!.groupPath;
+    expect(path('Box')).toEqual(['Hall', 'Frame']);
+    expect(path('Loose')).toEqual([]);
+    expect(path('A')).toEqual(['B']);
+    const { zipSync, strToU8 } = await import('fflate');
+    const nested = zipSync({
+      'Document.xml': strToU8(
+        documentOf([
+          ['Part::Box', 'Box', 'Plate', true, 'Box.Shape.brp'],
+          ['App::DocumentObjectGroup', 'Inner', 'Frame', true, null, ['Box']],
+          ['App::DocumentObjectGroup', 'Outer', 'Hall', true, null, ['Inner']],
+        ]),
+      ),
+      'Box.Shape.brp': unzipSync(fixture)['Box.Shape.brp'],
+    });
+    expect((await fcstdToObject(nested)).children[0].userData.assemblyPath).toEqual(['Hall', 'Frame', 'Box']);
+  }, 30_000);
 });
