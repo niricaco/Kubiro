@@ -12,11 +12,13 @@ for (const width of [1366, 1440, 1536, 1600]) {
     await open(page, width, "/?lang=hu");
     await page.setInputFiles("input[type=file]", "tests/fixtures/two-boxes.obj");
     await expect(page.getByTestId("export-quantities")).toBeAttached({ timeout: 30_000 });
-    const cut = await page.evaluate(() =>
-      [...document.querySelectorAll("header *")]
+    // the commit in the version label is wider or narrower from build to build: take a wide one
+    const cut = await page.evaluate(() => {
+      for (const el of document.querySelectorAll("header a span")) if (!el.children.length) el.textContent = el.textContent!.replace(/· \w{7} ·/, "· ddddddd ·");
+      return [...document.querySelectorAll("header *")]
         .filter((el) => /auto|hidden|scroll/.test(getComputedStyle(el).overflowX) && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1)
-        .map((el) => `${el.tagName} ${el.scrollWidth}>${el.clientWidth}`),
-    );
+        .map((el) => `${el.tagName} ${el.scrollWidth}>${el.clientWidth}`);
+    });
     expect(cut).toEqual([]);
   });
 }

@@ -6,7 +6,7 @@
 - Modules window: the modules say that they are in development, and the fields for own links are in a closed "Advanced" part.
 
 ### Fixed
-- Header: with a model open, the buttons on the right were cut off in a window 1440 px wide.
+- Header: with a model open, the buttons on the right were cut off in a window 1440 px wide. Below 1600 px the header now shows the version number only; point at it to see the build and its date.
 
 ## [1.108.1] - 2026-12-30
 
