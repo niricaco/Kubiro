@@ -117,7 +117,7 @@ describe('FreeCAD documents', () => {
     const group = await fcstdToObject(file);
     expect(group.children.map((c) => c.name)).toEqual(['Plate']);
     // hidden objects, folders, tables and empty results are not something FreeCAD shows either
-    expect(group.userData.notShown).toEqual(['Copy of plate', 'Shape not stored', 'Broken shape']);
+    expect(group.userData.notShown).toEqual(['Shape not stored', 'Broken shape', 'Copy of plate']);
     // a file where everything is drawn says nothing
     expect((await fcstdToObject(fixture)).userData.notShown).toBeUndefined();
   }, 30_000);
@@ -234,5 +234,79 @@ describe('FreeCAD documents', () => {
     const unpacked = Object.values(unzipSync(out)).reduce((s, f) => s + f.byteLength, 0);
     expect(unpacked).toBeLessThanOrEqual(zipUnpackedBound(out));
     expect(unpacked).toBeGreaterThan(1_000_011);
+  });
+  it('draws linked copies where FreeCAD draws them', async () => {
+    // tests/fixtures/links.FCStd is written by FreeCAD (scripts/make-fcstd-links.py); the boxes are what FreeCAD gives
+    // for each object, in its own millimetres and axes: [x0, y0, z0, x1, y1, z1]
+    const expected: Record<string, number[]> = {
+      Plate: [100, 0, 0, 140, 20, 5],
+      'Plain copy': [-20, 50, 0, 0, 90, 5], // turned by 90 degrees; the place of the plate itself does not count
+      'Copy with transform': [100, 0, 30, 140, 20, 35], // set to follow the plate
+      Row: [0, -160, 0, 40, -80, 5], // three copies in a row
+      'Copy of copy': [0, 0, 60, 40, 20, 65],
+      'Scaled copy': [0, 200, 0, 80, 240, 10], // twice the size
+    };
+    const group = await fcstdToObject(new Uint8Array(readFileSync('tests/fixtures/links.FCStd')));
+    expect(group.userData.notShown).toBeUndefined();
+    const boxes = new Map<string, THREE.Box3>();
+    for (const c of group.children) {
+      const label = c.name.replace(/ \d+$/, '');
+      const box = boxes.get(label) ?? new THREE.Box3();
+      box.union(new THREE.Box3().setFromObject(c));
+      boxes.set(label, box);
+    }
+    expect([...boxes.keys()].sort()).toEqual(Object.keys(expected).sort());
+    for (const [label, [x0, y0, z0, x1, y1, z1]] of Object.entries(expected)) {
+      const b = boxes.get(label)!;
+      // the viewer works in metres with Y up: FreeCAD's (x, y, z) is (x, z, -y) there
+      const got = [b.min.x, -b.max.z, b.min.y, b.max.x, -b.min.z, b.max.y].map((v) => +(v * 1000).toFixed(2) + 0);
+      expect(got, label).toEqual([x0, y0, z0, x1, y1, z1]);
+    }
+    expect(group.children.filter((c) => c.name.startsWith('Row ')).length).toBe(3);
+    // the hidden helper stays out, and the elements of the row are not drawn a second time
+    expect(group.children.length).toBe(8);
+  }, 30_000);
+
+  it('does not follow copies in a circle, copies of another file or more copies than the limit', async () => {
+    const { fcstdPlacer } = await import('../../src/engine/fcstdParser');
+    const base = { label: '', ifcType: '', visible: true, parents: [], groupPath: [], parentNames: [] };
+    const link = (name: string, target: string, elements: string[] = []) => ({ ...base, name, type: 'App::Link', shapeFile: null, link: { target, transform: true, scale: [1, 1, 1] as [number, number, number], elements, count: elements.length } });
+    const box = { ...base, name: 'Box', type: 'Part::Box', shapeFile: 'b.brp' };
+    // a row whose every element is the row itself: the work has an end
+    const all = [box, link('A', 'B'), link('B', 'A'), link('Out', ''), link('Ok', 'Box'), link('Self', '', ['Self', 'Self', 'Self', 'Self'])];
+    const started = performance.now();
+    const placer = fcstdPlacer(all, (o) => !!o.shapeFile, 1000);
+    const copies = (name: string) => placer.copiesOf(all.find((o) => o.name === name)!);
+    expect(copies('A')).toBeNull();
+    expect(copies('Out')).toBeNull();
+    expect(copies('Self')).toBeNull();
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(fcstdPlacer(all, (o) => !!o.shapeFile, 1000).copiesOf(all[4])!.length).toBe(1);
+  });
+  it('names the copies that would cost more triangles than the limit and draws the rest', async () => {
+    // a box has 12 triangles; the plate itself is free, each further drawing of it counts
+    const group = await fcstdToObject(new Uint8Array(readFileSync('tests/fixtures/links.FCStd')), undefined, 50);
+    expect(group.userData.notShown).toEqual(['Row']);
+    expect(group.children.map((c) => c.name)).toEqual(['Plate', 'Plain copy', 'Copy with transform', 'Copy of copy', 'Scaled copy']);
+  }, 30_000);
+
+  it('names a copy placed or scaled out of all proportion, and the model keeps its size', async () => {
+    const { zipSync, strToU8 } = await import('fflate');
+    const prop = (name: string, value: string) => `<Property name="${name}">${value}</Property>`;
+    const copy = (name: string, placement: string, scale = '1') =>
+      `<Object name="${name}"><Properties>${prop('Label', `<String value="${name}"/>`)}${prop('Visibility', '<Bool value="true"/>')}${prop('LinkedObject', '<XLink file="" stamp="" name="Box"/>')}${prop('Placement', `<PropertyPlacement ${placement} Q0="0" Q1="0" Q2="0" Q3="1"/>`)}${prop('ScaleVector', `<PropertyVector valueX="${scale}" valueY="1" valueZ="1"/>`)}</Properties></Object>`;
+    const names = ['Far', 'Huge', 'Near'];
+    const doc = `<Document><Objects><Object type="Part::Box" name="Box" id="1"/>${names.map((n, i) => `<Object type="App::Link" name="${n}" id="${i + 2}"/>`).join('')}</Objects><ObjectData><Object name="Box"><Properties>${prop('Label', '<String value="Plate"/>')}${prop('Visibility', '<Bool value="true"/>')}${prop('Shape', '<Part file="Box.Shape.brp"/>')}</Properties></Object>${copy('Far', 'Px="1e308" Py="0" Pz="0"')}${copy('Huge', 'Px="0" Py="0" Pz="0"', '1e30')}${copy('Near', 'Px="0" Py="500" Pz="0"')}</ObjectData></Document>`;
+    const group = await fcstdToObject(zipSync({ 'Document.xml': strToU8(doc), 'Box.Shape.brp': unzipSync(fixture)['Box.Shape.brp'] }));
+    expect(group.userData.notShown).toEqual(['Far', 'Huge']);
+    expect(group.children.map((c) => c.name)).toEqual(['Plate', 'Near']);
+    const size = new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3());
+    expect(Number.isFinite(size.length())).toBe(true);
+    expect(size.length()).toBeLessThan(10);
+  }, 30_000);
+
+  it('cuts a label of any length to one that can be shown', () => {
+    const long = 'x'.repeat(5000);
+    expect(readFcstdObjects(documentOf([['Part::Box', 'Box', long, true, 'b.brp']]))[0].label.length).toBe(200);
   });
 });

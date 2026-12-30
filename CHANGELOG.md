@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.108.1] - 2026-12-30
+
+### Added
+- Groundwork for files with hidden parts: elements that a file reader marks with `hiddenInFile` start hidden. They stay in the tree, and until they are switched on there they are left out of clash detection, quantities, search, the layer and level lists and the lists that modules read; the command line leaves them out. No reader marks elements yet; FreeCAD files are to be the first.
+
+## [1.108.0] - 2026-12-30
+
+### Added
+- FreeCAD files (`.FCStd`): linked copies (`App::Link`) are drawn where FreeCAD draws them, also scaled copies, copies of copies and rows of copies. Still named in the message instead of drawn: a copy of an object in another file or of a folder, and an array that keeps its copies in a list.
+
+### Changed
+- FreeCAD files: shapes drawn more than once may add at most 10 million triangles per file, and a copy placed or scaled out of all proportion is not drawn; what is left out is named in the message. Labels are kept to 200 characters.
+
 ## [1.107.2] - 2026-12-30
 
 ### Fixed
