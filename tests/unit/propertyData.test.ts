@@ -15,7 +15,7 @@ const load = async (lines: string, change = (s: string) => s, lang: 'en' | 'hu' 
   const at = base.lastIndexOf('ENDSEC;');
   return (await parseIfcFile(new TextEncoder().encode(change(base.slice(0, at) + lines + base.slice(at))), 'data.ifc', 1, null, false, undefined, lang)).model;
 };
-const wall = (m: LoadedIfcModel, name: string) => elementInfo([...m.elements.values()].find((e) => e.name === name)!, m.units);
+const wall = (m: LoadedIfcModel, name: string) => elementInfo([...m.elements.values()].find((e) => e.name === name)!, m);
 
 const UNIT_LINES = `#200=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);
 #201=IFCSIUNIT(*,.AREAUNIT.,.MILLI.,.SQUARE_METRE.);

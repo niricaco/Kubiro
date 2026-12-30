@@ -7,8 +7,9 @@ import { KUBIRO_EXTENSION_API_VERSION } from './api';
 import { kvStore } from '../utils/kvStore';
 import { deliverFile } from '../utils/exportFile';
 import { SUPPORTED_NAME_RE } from '../utils/cloudLink';
+import { ifcObjectOf } from '../engine/ifcObjects';
 import { unitTypeOf } from '../engine/ifcUnits';
-import type { ClashRecord, IfcClassificationInfo, IfcElementRecord, IfcFileObjects, IfcObjectData, IfcPropertySetInfo, IfcValueData, LoadedIfcModel } from '../types/bim';
+import type { ClashRecord, IfcClassificationInfo, IfcElementRecord, IfcObjectData, IfcPropertySetInfo, IfcValueData, LoadedIfcModel } from '../types/bim';
 
 /** What the viewport fills in: the public viewport API, with one shared list of pointer interceptors. */
 export type HostViewport = Omit<ViewportApi, 'setPointerInterceptor' | 'setClickInterceptor'> & {
@@ -120,19 +121,18 @@ const attributesOf = (o: IfcObjectData): IfcAttributes => ({
   ...(o.tag ? { Tag: o.tag } : {}),
 });
 
-const partOfOf = (modelId: string, list: NonNullable<IfcObjectData['partOf']>, all: IfcFileObjects): PartOf[] =>
+const partOfOf = (m: ObjectSource, list: NonNullable<IfcObjectData['partOf']>): PartOf[] =>
   list.map(({ relation, id }) => {
-    const whole = all.objects.get(id);
-    return { relation, id: `${modelId}:${id}`, type: whole?.type ?? '', name: whole?.name ?? '' };
+    const whole = ifcObjectOf(m, id);
+    return { relation, id: `${m.id}:${id}`, type: whole?.type ?? '', name: whole?.name ?? '' };
   });
 
 /** An object of an IFC file as modules see it. */
 function objectInfo(m: ObjectSource, id: number, withProperties: boolean): ObjectInfo | null {
-  const all = m.ifcObjects;
-  const o = all?.objects.get(id);
-  if (!all || !o) return null;
+  const o = ifcObjectOf(m, id);
+  if (!o) return null;
   const el = m.elements.get(id);
-  const more = el ?? all.withoutShape.get(id);
+  const more = el ?? m.ifcObjects?.others.get(id);
   return {
     id: `${m.id}:${id}`,
     modelId: m.id,
@@ -144,7 +144,7 @@ function objectInfo(m: ObjectSource, id: number, withProperties: boolean): Objec
     ...(more?.materials ? { materials: [...more.materials] } : {}),
     ...(more?.predefinedType ? { predefinedType: more.predefinedType } : {}),
     ...(o.classifications ? { classifications: o.classifications.map(classificationOf) } : {}),
-    ...(o.partOf ? { partOf: partOfOf(m.id, o.partOf, all) } : {}),
+    ...(o.partOf ? { partOf: partOfOf(m, o.partOf) } : {}),
   };
 }
 type ObjectSource = Pick<LoadedIfcModel, 'id' | 'visible' | 'elements' | 'units' | 'ifcObjects'>;
@@ -165,33 +165,37 @@ export function listObjects(models: readonly ObjectSource[], q: ObjectQuery = {}
   if (!(limit > 0)) return out;
   for (const m of models) {
     if (!m.ifcObjects || (q.modelId && m.id !== q.modelId) || (q.visibleOnly !== false && !m.visible)) continue;
-    for (const [id, o] of m.ifcObjects.objects) {
-      if (types && !types.has(o.type)) continue;
-      if (q.hasShape !== undefined && m.elements.has(id) !== q.hasShape) continue;
-      if (skip > 0) {
-        skip--;
-        continue;
+    for (const [hasShape, ids] of [[true, m.elements.keys()], [false, m.ifcObjects.others.keys()]] as const) {
+      if (q.hasShape !== undefined && q.hasShape !== hasShape) continue;
+      for (const id of ids) {
+        if (types && !types.has(ifcObjectOf(m, id)?.type ?? '')) continue;
+        if (skip > 0) {
+          skip--;
+          continue;
+        }
+        const info = objectInfo(m, id, withProperties);
+        if (info) out.push(info);
+        if (out.length >= limit) return out;
       }
-      const info = objectInfo(m, id, withProperties);
-      if (info) out.push(info);
-      if (out.length >= limit) return out;
     }
   }
   return out;
 }
 
 /** Attributes, classifications and wholes of an element, as far as asked for. */
-function describedInfo(el: IfcElementRecord, all: IfcFileObjects | undefined, want: { attributes: boolean; classifications: boolean; partOf: boolean }) {
-  const o = all?.objects.get(el.expressID);
-  if (!all || !o) return {};
+function describedInfo(el: IfcElementRecord, m: ObjectSource | undefined, want: { attributes: boolean; classifications: boolean; partOf: boolean }) {
+  const o = m && ifcObjectOf(m, el.expressID);
+  if (!o) return {};
   return {
     ...(want.attributes ? { attributes: attributesOf(o) } : {}),
     ...(want.classifications && o.classifications ? { classifications: o.classifications.map(classificationOf) } : {}),
-    ...(want.partOf && o.partOf ? { partOf: partOfOf(el.modelId, o.partOf, all) } : {}),
+    ...(want.partOf && o.partOf ? { partOf: partOfOf(m, o.partOf) } : {}),
   };
 }
 
-export function elementInfo(el: IfcElementRecord, units?: Units, ifc?: IfcFileObjects): ElementInfo {
+/** `m`: the model of the element, for what the element does not hold itself (units, and what else its file says of it). */
+export function elementInfo(el: IfcElementRecord, m?: ObjectSource): ElementInfo {
+  const units = m?.units;
   return {
     id: el.id,
     modelId: el.modelId,
@@ -205,7 +209,7 @@ export function elementInfo(el: IfcElementRecord, units?: Units, ifc?: IfcFileOb
     ...(el.typeInfo ? { typeInfo: typeInfoOf(el.typeInfo, units) } : {}),
     ...(el.materials ? { materials: [...el.materials] } : {}),
     ...predefinedOf(el),
-    ...describedInfo(el, ifc, { attributes: true, classifications: true, partOf: true }),
+    ...describedInfo(el, m, { attributes: true, classifications: true, partOf: true }),
   };
 }
 
@@ -326,7 +330,7 @@ export function listElements(models: LoadedIfcModel[], q: ElementQuery = {}): El
       }
       if (withMaterials && el.materials) added.materials = [...el.materials];
       if (withPredefined) Object.assign(added, predefinedOf(el));
-      if (described) Object.assign(added, describedInfo(el, m.ifcObjects, want));
+      if (described) Object.assign(added, describedInfo(el, m, want));
       if (withProperties) {
         added.properties = el.propertySets.flatMap((ps) => {
           let infos = sets.get(ps);
@@ -922,7 +926,7 @@ export class ExtensionManager {
           const [modelId, rest] = [id.slice(0, id.lastIndexOf(':')), id.slice(id.lastIndexOf(':') + 1)];
           const m = d.models().find((x) => x.id === modelId);
           const el = m?.elements.get(Number(rest)) ?? (m?.pickEntity ? m.pickEntity(Number(rest)) : null);
-          return el ? elementInfo(el, m?.units, m?.ifcObjects) : null;
+          return el ? elementInfo(el, m) : null;
         },
         elements: (q = {}) => listElements(d.models(), q),
         objects: (q = {}) => listObjects(d.models(), q),

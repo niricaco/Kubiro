@@ -1,6 +1,6 @@
 // What an IFC file says of its objects besides shape and properties: the plain attributes, the classification references and
 // what each object is a part of. Also covers objects without a shape (storeys, spaces, groups, assemblies ...).
-import type { IfcClassificationInfo, IfcObjectData, IfcPartOf, IfcPartRelation } from '../types/bim';
+import type { IfcClassificationInfo, IfcElementRecord, IfcFileObjects, IfcObjectData, IfcPartOf, IfcPartRelation } from '../types/bim';
 import { argAt, refAt, refListAt, stringAt, typeAt, type StepIndex } from './stepText';
 
 /** Relations that make one object a part of another: the argument with the whole, the argument with the part or parts. */
@@ -93,16 +93,28 @@ export async function readIfcObjects(index: StepIndex, pause?: () => Promise<voi
   const b = index.buffer;
   const { count, offsets, ids } = index;
   const objects = new Map<number, IfcObjectData>();
-  const partOf = new Map<number, IfcPartOf[]>();
-  const classes = new Map<number, IfcClassificationInfo[]>();
+  const partOf = new Map<number, readonly IfcPartOf[]>();
+  const classes = new Map<number, readonly IfcClassificationInfo[]>();
   const classification = createClassificationReader(index);
   const members: number[] = [];
   let last = performance.now();
 
-  const add = <T>(map: Map<number, T[]>, id: number, value: T, same: (a: T) => boolean) => {
+  // most objects have one entry, the same as their neighbours: they share the list until a second entry comes
+  const add = <T>(map: Map<number, readonly T[]>, id: number, alone: readonly T[], same: (a: T) => boolean) => {
     const list = map.get(id);
-    if (!list) map.set(id, [value]);
-    else if (list.length < MAX_LINKS && !list.some(same)) list.push(value);
+    if (!list) map.set(id, alone);
+    else if (list.length < MAX_LINKS && !list.some(same)) {
+      if (list.length === 1) map.set(id, [list[0], alone[0]]);
+      else (list as T[]).push(alone[0]);
+    }
+  };
+  const known = new Map<string, string>();
+  /** One string for texts that many objects have in common (class, object type). */
+  const shared = (s: string): string => {
+    const first = known.get(s);
+    if (first !== undefined) return first;
+    if (known.size < 10_000) known.set(s, s);
+    return s;
   };
 
   for (let k = 0; k < count; k++) {
@@ -121,13 +133,14 @@ export async function readIfcObjects(index: StepIndex, pause?: () => Promise<voi
         const at = argAt(b, off, parts);
         members.length = 0;
         if (!refListAt(b, at, members)) members.push(refAt(b, at)); // an opening is named directly, not in a list
-        const link: IfcPartOf = { relation, id };
+        const link: IfcPartOf[] = [{ relation, id }];
         for (const member of members) if (member >= 0 && member !== id) add(partOf, member, link, (l) => l.id === id && l.relation === relation);
       } else if (type === 'IFCRELASSOCIATESCLASSIFICATION') {
         const info = classification(refAt(b, argAt(b, off, 5)));
         members.length = 0;
         if (!info || !refListAt(b, argAt(b, off, 4), members)) continue;
-        for (const member of members) add(classes, member, info, (c) => c === info);
+        const alone = [info];
+        for (const member of members) add(classes, member, alone, (c) => c === info);
       }
       continue;
     }
@@ -141,11 +154,11 @@ export async function readIfcObjects(index: StepIndex, pause?: () => Promise<voi
     const tag = args.tag < 0 ? undefined : text(args.tag);
     const objectType = text(4);
     objects.set(ids[k], {
-      type,
+      type: shared(type),
       globalId: stringAt(b, argAt(b, off, 0)) ?? '',
       ...(name ? { name } : {}),
       ...(description ? { description } : {}),
-      ...(objectType ? { objectType } : {}),
+      ...(objectType ? { objectType: shared(objectType) } : {}),
       ...(longName ? { longName } : {}),
       ...(tag ? { tag } : {}),
     });
@@ -164,4 +177,27 @@ export async function readIfcObjects(index: StepIndex, pause?: () => Promise<voi
     hasParts = true;
   }
   return { objects, ofTypes, hasClassifications: classes.size > 0, hasParts };
+}
+
+/** What the file says of an element beyond its record; null when that is nothing. */
+export function beyondRecord(o: IfcObjectData, el: IfcElementRecord): Partial<IfcObjectData> | null {
+  const more: Partial<IfcObjectData> = {
+    ...(o.type !== el.ifcType.toUpperCase() ? { type: o.type } : {}),
+    ...(o.globalId !== el.globalId ? { globalId: o.globalId } : {}),
+    ...((o.name ?? '') !== el.name ? { name: o.name ?? '' } : {}),
+    ...(o.description ? { description: o.description } : {}),
+    ...(o.longName ? { longName: o.longName } : {}),
+    ...(o.tag ? { tag: o.tag } : {}),
+    ...(o.classifications ? { classifications: o.classifications } : {}),
+    ...(o.partOf ? { partOf: o.partOf } : {}),
+  };
+  return Object.keys(more).length > 0 ? more : null;
+}
+
+/** The object with this express id as the file describes it. */
+export function ifcObjectOf(m: { elements: ReadonlyMap<number, IfcElementRecord>; ifcObjects?: IfcFileObjects }, id: number): IfcObjectData | null {
+  if (!m.ifcObjects) return null;
+  const el = m.elements.get(id);
+  if (!el) return m.ifcObjects.others.get(id) ?? null;
+  return { type: el.ifcType.toUpperCase(), globalId: el.globalId, name: el.name, ...(el.objectType ? { objectType: el.objectType } : {}), ...m.ifcObjects.ofElements.get(id) };
 }

@@ -77,10 +77,13 @@ export interface IfcObjectData {
 
 /** Everything an IFC file says of its objects that the viewer itself does not need: for modules, see src/extensions. */
 export interface IfcFileObjects {
-  /** Every object of the file by express id, with a shape or without. */
-  objects: ReadonlyMap<number, IfcObjectData>;
-  /** Properties, types, materials and predefined types of the objects without a shape (elements have their own). */
-  withoutShape: ReadonlyMap<number, { propertySets: IfcPropertySetInfo[]; typeInfo?: IfcTypeInfo; materials?: readonly string[]; predefinedType?: string }>;
+  /** Objects without a shape by express id. */
+  others: ReadonlyMap<number, IfcObjectData & { propertySets: IfcPropertySetInfo[]; typeInfo?: IfcTypeInfo; materials?: readonly string[]; predefinedType?: string }>;
+  /**
+   * Elements of the viewer: only what their record does not already hold, and only for those that have something more. A `type`,
+   * `name` or `globalId` here is the one of the file where the record has another (an empty name, a class shown as another).
+   */
+  ofElements: ReadonlyMap<number, Partial<IfcObjectData>>;
   hasClassifications: boolean;
   hasParts: boolean;
 }

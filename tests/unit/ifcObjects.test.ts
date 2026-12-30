@@ -35,7 +35,7 @@ const LINES = `#100=IFCELEMENTASSEMBLY('${guid(100)}',#5,'Frame',$,$,$,$,'F-1',$
 
 describe('what an IFC file says of its objects', () => {
   let m: LoadedIfcModel;
-  const wall = (name: string) => elementInfo([...m.elements.values()].find((e) => e.name === name)!, m.units, m.ifcObjects);
+  const wall = (name: string) => elementInfo([...m.elements.values()].find((e) => e.name === name)!, m);
   beforeAll(async () => {
     m = await load(LINES, (s) => s.replace("'Wall A',$,$,#14,#22,$,$)", "'Wall A','Outside','Brick',#14,#22,'T-7',$)"));
   });
@@ -76,6 +76,18 @@ describe('what an IFC file says of its objects', () => {
     expect(all.some((o) => /^IFCREL|PROPERTYSET/.test(o.type))).toBe(false);
     expect([...listObjects([m], { limit: 2 }), ...listObjects([m], { offset: 2 })]).toEqual(all);
     expect(findObject([m], `${m.id}:9999`)).toBeNull();
+  });
+
+  it('keeps apart what the file says and what the viewer shows: an empty name, a class shown as another', async () => {
+    const x = await load('', (s) => s.replace("'Wall A',$,$,#14", "$,$,$,#14").replace("IFCWALL('3ZvctVUKr0kugbFTf53O9L',#5,'Wall B',$,$,#32", "IFCFLOWSEGMENT('3ZvctVUKr0kugbFTf53O9L',#5,'Pipe',$,'IfcPipeSegment',#32"));
+    const list = listElements([x], { include: ['attributes'] });
+    const a = list.find((e) => e.guid === '3YvctVUKr0kugbFTf53O9L')!;
+    const b = list.find((e) => e.guid === '3ZvctVUKr0kugbFTf53O9L')!;
+    expect(a.name).not.toBe('');
+    expect(a.attributes).not.toHaveProperty('Name');
+    expect(b.type).toBe('IFCPIPESEGMENT');
+    expect(findObject([x], b.id)).toMatchObject({ type: 'IFCFLOWSEGMENT', attributes: { Name: 'Pipe', ObjectType: 'IfcPipeSegment' } });
+    expect(listObjects([x], { types: ['IfcFlowSegment'] })).toHaveLength(1);
   });
 
   it('adds them to the list of elements only when asked for', () => {

@@ -16,7 +16,7 @@ import { yieldNow } from '../utils/yieldNow';
 import { BatchGeometryView } from './batchGeometry';
 import { installBatchCulling, spatialOrder } from '../utils/batchCulling';
 import { createStepIndexer, type StepIndex } from './stepText';
-import { readIfcObjects, type IfcObjects } from './ifcObjects';
+import { beyondRecord, readIfcObjects, type IfcObjects } from './ifcObjects';
 import { readPredefinedType } from './ifcPredefined';
 import { createRoundBodyTest, readElementHeader, readPropertySetsFromText, type TextPropertySets } from './ifcText';
 import {
@@ -808,20 +808,28 @@ async function parseIfcThrough(
       const type = linked.types.get(id);
       if (type) type.classifications = list;
     }
-    const withoutShape: Map<number, NonNullable<ReturnType<IfcFileObjects['withoutShape']['get']>>> = new Map();
-    for (const id of described.objects.keys()) {
-      if (elements.has(id)) continue;
+    const others = new Map<number, NonNullable<ReturnType<IfcFileObjects['others']['get']>>>();
+    const ofElements = new Map<number, NonNullable<ReturnType<IfcFileObjects['ofElements']['get']>>>();
+    for (const [id, object] of described.objects) {
+      const el = elements.get(id);
+      if (el) {
+        if (object.objectType) el.objectType = object.objectType; // the shared string
+        const more = beyondRecord(object, el);
+        if (more) ofElements.set(id, more);
+        continue;
+      }
       const typeInfo = linked.typeOf.get(id);
       const materials = linked.materialsOf.get(id);
       const predefinedType = readPredefinedType(stepIndex, id, schema);
-      withoutShape.set(id, {
+      others.set(id, {
+        ...object,
         propertySets: linked.byElement.get(id) ?? [],
         ...(typeInfo ? { typeInfo } : {}),
         ...(materials ? { materials } : {}),
         ...(predefinedType ? { predefinedType } : {}),
       });
     }
-    ifcObjects = { objects: described.objects, withoutShape, hasClassifications: described.hasClassifications, hasParts: described.hasParts };
+    ifcObjects = { others, ofElements, hasClassifications: described.hasClassifications, hasParts: described.hasParts };
   }
 
   let ownOffset = new THREE.Vector3(0, 0, 0);
