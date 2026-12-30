@@ -1684,7 +1684,9 @@ export default function App() {
     const r = removed;
     if (!r) return;
     setRemoved(null);
-    void r.records.then(putBackSavedWorkspaceModels);
+    void putBackSavedWorkspaceModels(r.records).then((saved) => {
+      if (!saved) setInfoMsg(t.inspector.undoNotSaved);
+    });
     if (models.length === 0) {
       // the workspace was emptied with it
       sharedOffsetRef.current = r.sharedOffset;

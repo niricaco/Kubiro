@@ -325,6 +325,7 @@ export const en = {
     removeModel: 'Remove model',
     modelRemoved: 'File removed.',
     modelsRemoved: '{n} removed.',
+    undoNotSaved: 'The file is open again, but it could not be saved in the browser: after a reload it has to be opened again.',
     pdfPages: '{n} pages',
     pdfShown: 'shown',
     pdfVisibility: 'Show or hide all pages of this PDF',

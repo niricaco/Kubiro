@@ -118,3 +118,20 @@ test("one undo brings back everything one click removed: all files, all pages of
   await expect(page.getByTestId("pdf-group").getByText(/2 pages/)).toBeVisible();
   expect(await models()).toEqual(withPdf);
 });
+
+test("when the file cannot be saved again, the undo still opens it and says so", async ({ page }) => {
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(names(page)).toHaveText([/red-box/], { timeout: 30_000 });
+  await page.waitForTimeout(1000);
+  await page.getByTitle("Remove model").click();
+  await expect(names(page)).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.put = () => {
+      throw new DOMException("full", "QuotaExceededError");
+    };
+  });
+  await page.getByTestId("model-undo-remove").click();
+  await expect(names(page)).toHaveText([/red-box/]);
+  await expect(page.getByTestId("info-toast")).toContainText("could not be saved");
+});

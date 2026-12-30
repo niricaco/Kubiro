@@ -6,6 +6,7 @@ let failure: Failure;
 let opened: number;
 let closed: number;
 let rows: Record<string, unknown[]>;
+let writes: string[];
 
 /** The database's own calls answer after the caller has set its handlers, like the real one. */
 const later = (fn: () => void) => void Promise.resolve().then(fn);
@@ -30,7 +31,7 @@ function connection() {
       const cursor = (list: unknown[]) => {
         const r: Record<string, unknown> = { error: tx.error };
         const step = (i: number) => {
-          r.result = i < list.length ? { value: list[i], delete: () => undefined, continue: () => step(i + 1) } : null;
+          r.result = i < list.length ? { value: list[i], delete: () => void writes.push(`delete ${(list[i] as { id?: string }).id}`), continue: () => step(i + 1) } : null;
           later(() => ((failure === 'none' ? r.onsuccess : failure === 'error' ? r.onerror : undefined) as (() => void) | undefined)?.());
         };
         step(0);
@@ -41,7 +42,7 @@ function connection() {
         get: () => request(undefined),
         count: () => request(0),
         openCursor: () => cursor(rows[name] ?? []),
-        put: () => request(undefined),
+        put: (v: { id?: string }) => (writes.push(`put ${v.id}`), request(undefined)),
         delete: () => request(undefined),
         clear: () => request(undefined),
       });
@@ -65,6 +66,7 @@ beforeEach(() => {
   opened = 0;
   closed = 0;
   rows = {};
+  writes = [];
   answer = null;
   holdAnswer = false;
   vi.stubGlobal('localStorage', memory());
@@ -105,6 +107,8 @@ describe('connections to the browser database', () => {
       failure = kind;
       const file = { id: 'a', fileName: 'a.ifc', buffer: new Uint8Array(1), addedAt: 1 };
       const calls: Record<string, () => Promise<unknown>> = {
+        takeSavedWorkspaceModels: () => store.takeSavedWorkspaceModels(['a']),
+        putBackSavedWorkspaceModels: () => store.putBackSavedWorkspaceModels(Promise.resolve([file])),
         saveWorkspaceModels: () => store.saveWorkspaceModels([file], true),
         removeSavedWorkspaceModel: () => store.removeSavedWorkspaceModel('a'),
         clearSavedWorkspaceModels: () => store.clearSavedWorkspaceModels(),
@@ -141,6 +145,32 @@ describe('connections to the browser database', () => {
       expect(bad).toEqual([]);
     });
   }
+
+  it('an undo puts the records back before the next removal takes them', async () => {
+    const store = await import('../../src/utils/modelStorage');
+    await store.prepareSession();
+    rows = { models_s: [{ id: 'a', fileName: 'a.ifc' }, { id: 'b', fileName: 'b.ifc' }] };
+    writes = [];
+    let collected!: (records: { id: string; fileName: string }[]) => void;
+    const back = store.putBackSavedWorkspaceModels(new Promise((r) => (collected = r)));
+    const next = store.takeSavedWorkspaceModels(['a']); // removed again at once
+    await new Promise((r) => setTimeout(r, 30));
+    expect(writes).toEqual([]);
+    collected([{ id: 'a', fileName: 'a.ifc' }]);
+    expect(await back).toBe(true);
+    expect((await next).map((x) => x.id)).toEqual(['a']);
+    expect(writes).toEqual(['put a', 'delete a']);
+  });
+
+  it('an undo that cannot be saved says so, and the next step still runs', async () => {
+    const store = await import('../../src/utils/modelStorage');
+    await store.prepareSession();
+    failure = 'error';
+    expect(await store.putBackSavedWorkspaceModels(Promise.resolve([{ id: 'a', fileName: 'a.ifc' }]))).toBe(false);
+    failure = 'none';
+    expect(await store.putBackSavedWorkspaceModels(Promise.resolve([]))).toBe(true);
+    expect(await ends(store.takeSavedWorkspaceModels('all'))).toBe('ended');
+  });
 
   it('a fault while the session is prepared is over with the next call', async () => {
     const store = await import('../../src/utils/modelStorage');

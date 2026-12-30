@@ -325,6 +325,7 @@ export const hu = {
     removeModel: 'Modell törlése',
     modelRemoved: 'A fájl eltávolítva.',
     modelsRemoved: '{n} elem eltávolítva.',
+    undoNotSaved: 'A fájl újra nyitva van, de a böngésző nem tudta elmenteni: újratöltés után újra meg kell nyitni.',
     pdfPages: '{n} oldal',
     pdfShown: 'látható',
     pdfVisibility: 'A PDF összes oldalának megjelenítése / elrejtése',

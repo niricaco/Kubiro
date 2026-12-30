@@ -360,6 +360,7 @@ export async function saveWorkspaceModels(
   replaceExisting: boolean
 ): Promise<boolean> {
   if (entries.length === 0 && !replaceExisting) return true;
+  await puttingBack;
   try {
     const sid = await ensureSession();
     await withWorkspaceDb(async (db) => {
@@ -459,6 +460,7 @@ export async function loadSavedWorkspaceModels(): Promise<SavedWorkspaceModel[]>
 }
 
 export async function removeSavedWorkspaceModel(id: string): Promise<void> {
+  await puttingBack;
   try {
     const sid = await ensureSession();
     await withWorkspaceDb(async (db) => {
@@ -481,6 +483,7 @@ export type TakenRecord = { id: string; fileName: string };
  */
 export async function takeSavedWorkspaceModels(ids: string[] | 'all'): Promise<TakenRecord[]> {
   const taken: TakenRecord[] = [];
+  await puttingBack;
   try {
     const sid = await ensureSession();
     await withWorkspaceDb(async (db) => {
@@ -505,23 +508,38 @@ export async function takeSavedWorkspaceModels(ids: string[] | 'all'): Promise<T
   return taken;
 }
 
-/** Puts records back that `takeSavedWorkspaceModels` returned. */
-export async function putBackSavedWorkspaceModels(records: TakenRecord[]): Promise<void> {
-  if (records.length === 0) return;
-  try {
-    await withWorkspaceDb(async (db) => {
-      const tx = db.transaction(MODEL_STORE, 'readwrite');
-      for (const r of records) tx.objectStore(MODEL_STORE).put(r);
-      await done(tx);
-    });
-    notifyStorageChanged();
-  } catch {
-    // ignore: the model is open again, only not saved (storage full or not available)
-  }
+/** The put-back of the last undo while it is under way: whatever changes the saved models next waits for it. */
+let puttingBack: Promise<unknown> = Promise.resolve();
+
+/**
+ * Puts records back that `takeSavedWorkspaceModels` returned (or is still collecting). False when they could not be saved
+ * (storage full or not available): the model is open, but will not be there after a reload.
+ */
+export function putBackSavedWorkspaceModels(taken: Promise<TakenRecord[]>): Promise<boolean> {
+  const before = puttingBack;
+  const run = (async () => {
+    await before;
+    const records = await taken;
+    if (records.length === 0) return true;
+    try {
+      await withWorkspaceDb(async (db) => {
+        const tx = db.transaction(MODEL_STORE, 'readwrite');
+        for (const r of records) tx.objectStore(MODEL_STORE).put(r);
+        await done(tx);
+      });
+      notifyStorageChanged();
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+  puttingBack = run.catch(() => undefined);
+  return run;
 }
 
 /** Removes this session's saved models except the given ids (documents of the side panel stay too). */
 export async function clearSavedWorkspaceModelsExcept(keepIds: string[]): Promise<void> {
+  await puttingBack;
   try {
     const sid = await ensureSession();
     await withWorkspaceDb(async (db) => {
@@ -544,6 +562,7 @@ export async function clearSavedWorkspaceModelsExcept(keepIds: string[]): Promis
 }
 
 export async function clearSavedWorkspaceModels(): Promise<void> {
+  await puttingBack;
   try {
     const sid = await ensureSession();
     await withWorkspaceDb(async (db) => {
