@@ -61,6 +61,8 @@ export interface FcstdObject {
   };
   /** The properties FreeCAD shows for the object, by group. */
   propertySets: IfcPropertySetInfo[];
+  /** Internal names of the objects this one is made from (the operands of a cut, the base of a wall). */
+  uses: string[];
   /** Label of the material the object is linked to (Arch objects). */
   material?: string;
 }
@@ -135,6 +137,18 @@ const placementOf = (value: string | undefined): number[] | undefined => {
   const q = new THREE.Quaternion(n('Q0', 0), n('Q1', 0), n('Q2', 0), n('Q3', 1));
   if (q.lengthSq() < 1e-12) q.set(0, 0, 0, 1);
   return new THREE.Matrix4().compose(new THREE.Vector3(n('Px', 0), n('Py', 0), n('Pz', 0)), q.normalize(), new THREE.Vector3(1, 1, 1)).toArray();
+};
+
+/** The objects a list of properties points at, except the members of a group and the material. */
+const usesOf = (raw: Iterable<RawProperty>): string[] => {
+  const out = new Set<string>();
+  for (const p of raw) {
+    if (p.name === 'Group' || p.name === 'Material' || !/^App::PropertyLink/.test(p.kind)) continue;
+    const one = attrOf(p.value, 'Link', 'value') ?? attrOf(p.value, 'LinkSub', 'value');
+    if (one) out.add(one);
+    for (const name of linkListOf(p.value)) out.add(name);
+  }
+  return [...out];
 };
 
 /** The text of a `<PropertyEnumeration>` value; undefined when the file only has a number whose meaning it does not tell. */
@@ -306,6 +320,7 @@ export function readFcstdObjects(documentXml: string, guiXml = ''): FcstdObject[
       ...(link ? { link } : {}),
       // a copy has the properties of what it copies
       propertySets: link ? [] : propertySetsOf(raw.values()),
+      uses: link ? [] : usesOf(raw.values()),
     });
     const material = attrOf(props.get('Material'), 'Link', 'value');
     if (material) materialOf.set(name, material);
@@ -481,9 +496,9 @@ const kindOf = (o: FcstdObject): string => {
 };
 
 /**
- * Loads the shapes of an .FCStd file into one three.js group (metres, Y up). Only objects that are shown in FreeCAD
- * are loaded (a Body's own features and sketches are hidden there); if none is marked as shown, every object with a
- * shape is loaded.
+ * Loads the shapes of an .FCStd file into one three.js group (metres, Y up). Objects FreeCAD hides are marked with
+ * `userData.hiddenInFile`; the steps another object is made from (operands, the features of a Body) are left out. If no
+ * object is marked as shown, every object with a shape is loaded as shown.
  */
 export async function fcstdToObject(buffer: Uint8Array, maxObjects = MAX_FCSTD_OBJECTS, maxCopyTriangles = MAX_FCSTD_COPY_TRIANGLES): Promise<THREE.Group> {
   const directory = zipDirectory(buffer);
@@ -502,7 +517,16 @@ export async function fcstdToObject(buffer: Uint8Array, maxObjects = MAX_FCSTD_O
   const shown = withShape.filter((o) => o.visible && !o.parentNames.some((p) => bodies.has(p)));
   // linked copies that are shown; the elements of a row are drawn by their row
   const copies = all.filter((o) => o.type === 'App::Link' && o.visible);
-  const wanted = [...(shown.length > 0 ? shown : withShape), ...copies];
+  // Objects FreeCAD hides start hidden here, too, and can be switched on in the tree. Left out are the steps another
+  // object is made from (the operands of a cut, the features of a Body): what they became is drawn.
+  const steps = new Set(all.flatMap((o) => o.uses));
+  const hidden =
+    shown.length > 0
+      ? all.filter((o) => !o.visible && !steps.has(o.name) && !NO_SHAPE_OF_ITS_OWN.test(o.type) && !o.parentNames.some((p) => bodies.has(p)) && (o.type === 'App::Link' || hasShape(o)))
+      : [];
+  const startsHidden = new Set(hidden);
+  // the shown ones first, so that the limits are used up by them
+  const wanted = [...(shown.length > 0 ? shown : withShape), ...copies, ...hidden];
   const placer = fcstdPlacer(all, hasShape, 4 * maxObjects);
 
   const group = new THREE.Group();
@@ -531,7 +555,7 @@ export async function fcstdToObject(buffer: Uint8Array, maxObjects = MAX_FCSTD_O
     // over the limit of drawn objects, the rest is named; so is a copy placed or scaled out of all proportion
     const sound = places?.every((p) => p.matrix.elements.every((v) => Number.isFinite(v) && Math.abs(v) <= MAX_COPY_REACH));
     if (!places || !sound || drawn + places.length > maxObjects) {
-      notShown.push(o.label);
+      if (!startsHidden.has(o)) notShown.push(o.label);
       continue;
     }
     const kind = kindOf(o);
@@ -587,13 +611,13 @@ export async function fcstdToObject(buffer: Uint8Array, maxObjects = MAX_FCSTD_O
       meshes.push(...own);
     }
     if (tooMuch) {
-      notShown.push(o.label);
+      if (!startsHidden.has(o)) notShown.push(o.label);
       continue;
     }
     if (unreadable) {
       // an object whose shape cannot be read does not stop the others. When no object is marked as shown, every stored
       // shape is tried, and the sketches among them (lines only) are not counted as missing
-      if (shown.length > 0 || !o.type.startsWith('Sketcher::')) notShown.push(o.label);
+      if (!startsHidden.has(o) && (shown.length > 0 || !o.type.startsWith('Sketcher::'))) notShown.push(o.label);
       continue;
     }
     loaded++;
@@ -604,6 +628,7 @@ export async function fcstdToObject(buffer: Uint8Array, maxObjects = MAX_FCSTD_O
       m.name = meshes.length > 1 ? `${o.label} ${i + 1}` : o.label;
       m.userData.assemblyPath = [...o.groupPath, kind];
       m.userData.freecadObject = o.name;
+      if (startsHidden.has(o)) m.userData.hiddenInFile = true;
       group.add(m);
     });
   }
