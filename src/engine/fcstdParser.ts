@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { strFromU8, unzipSync } from 'fflate';
 import { cadSolidsToObject } from './occtConverter';
 import { zipDirectory } from '../utils/zipLimit';
+import type { IfcPropertySetInfo } from '../types/bim';
 
 /**
  * FreeCAD documents (.FCStd): a zip with `Document.xml` (the objects and their properties) and one OpenCascade BREP file
@@ -58,6 +59,12 @@ export interface FcstdObject {
     /** The number of copies an array has; 0 for a single copy. */
     count: number;
   };
+  /** The properties FreeCAD shows for the object, by group. */
+  propertySets: IfcPropertySetInfo[];
+  /** Internal names of the objects this one is made from (the operands of a cut, the base of a wall). */
+  uses: string[];
+  /** Label of the material the object is linked to (Arch objects). */
+  material?: string;
 }
 
 /** The look of an object: one entry, or one per face of its shape. Colours are 0xRRGGBB, transparency is 0 ... 1. */
@@ -72,6 +79,30 @@ const unescapeXml = (s: string) =>
     return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[e.toLowerCase()] ?? '';
   });
 
+/** The value of an attribute in an opening tag (`tag` ends before its `>`). */
+const tagAttr = (tag: string, name: string): string => {
+  const at = tag.indexOf(` ${name}="`);
+  if (at < 0) return '';
+  const from = at + name.length + 3;
+  return unescapeXml(tag.slice(from, Math.max(from, tag.indexOf('"', from))));
+};
+
+/** As propertiesOf, with the kind, the group and the status each opening tag tells. */
+const rawPropertiesOf = (xml: string): Map<string, RawProperty> => {
+  const out = new Map<string, RawProperty>();
+  for (const piece of xml.split('<Property name="').slice(1)) {
+    const quote = piece.indexOf('"');
+    const end = piece.indexOf('>', quote);
+    if (quote < 0 || end < 0) continue;
+    const name = unescapeXml(piece.slice(0, quote));
+    if (out.has(name)) continue;
+    const tag = piece.slice(quote + 1, end);
+    const hidden = (Number(tagAttr(tag, 'status')) & HIDDEN_PROPERTY) !== 0 || tagAttr(tag, 'hide') === '1';
+    out.set(name, { name, kind: tagAttr(tag, 'type'), group: tagAttr(tag, 'group'), hidden, value: piece.slice(end + 1).trimStart() });
+  }
+  return out;
+};
+
 /**
  * The properties in a piece of XML: what follows the opening tag of each `<Property name="...">`, by name (the first one
  * of a name counts). The file comes from anywhere, so the text is cut at the tags once and each piece is only looked at
@@ -79,13 +110,7 @@ const unescapeXml = (s: string) =>
  */
 const propertiesOf = (xml: string): Map<string, string> => {
   const out = new Map<string, string>();
-  for (const piece of xml.split('<Property name="').slice(1)) {
-    const quote = piece.indexOf('"');
-    const end = piece.indexOf('>', quote);
-    if (quote < 0 || end < 0) continue;
-    const name = unescapeXml(piece.slice(0, quote));
-    if (!out.has(name)) out.set(name, piece.slice(end + 1).trimStart());
-  }
+  for (const [name, p] of rawPropertiesOf(xml)) out.set(name, p.value);
   return out;
 };
 
@@ -112,6 +137,115 @@ const placementOf = (value: string | undefined): number[] | undefined => {
   const q = new THREE.Quaternion(n('Q0', 0), n('Q1', 0), n('Q2', 0), n('Q3', 1));
   if (q.lengthSq() < 1e-12) q.set(0, 0, 0, 1);
   return new THREE.Matrix4().compose(new THREE.Vector3(n('Px', 0), n('Py', 0), n('Pz', 0)), q.normalize(), new THREE.Vector3(1, 1, 1)).toArray();
+};
+
+/** The objects a list of properties points at, except the members of a group and the material. */
+const usesOf = (raw: Iterable<RawProperty>): string[] => {
+  const out = new Set<string>();
+  for (const p of raw) {
+    if (p.name === 'Group' || p.name === 'Material' || !/^App::PropertyLink/.test(p.kind)) continue;
+    const one = attrOf(p.value, 'Link', 'value') ?? attrOf(p.value, 'LinkSub', 'value');
+    if (one) out.add(one);
+    for (const name of linkListOf(p.value)) out.add(name);
+  }
+  return [...out];
+};
+
+/** The text of a `<PropertyEnumeration>` value; undefined when the file only has a number whose meaning it does not tell. */
+const enumOf = (value: string | undefined): string | undefined => {
+  const index = numberOf(attrOf(value, 'Integer', 'value'), -1);
+  if (!value || index < 0) return undefined;
+  const list = value.indexOf('<CustomEnumList');
+  if (list < 0) return undefined;
+  let at = list;
+  for (let i = 0; i <= index; i++) {
+    at = value.indexOf('<Enum value="', at + 1);
+    if (at < 0) return undefined;
+  }
+  const from = at + '<Enum value="'.length;
+  const to = value.indexOf('"', from);
+  return to < 0 ? undefined : unescapeXml(value.slice(from, to));
+};
+
+/** The unit FreeCAD stores a kind of property in. */
+const UNIT_OF: Record<string, string> = {
+  Length: 'mm', Distance: 'mm', Angle: '°', Area: 'mm²', Volume: 'mm³', Mass: 'kg', Percent: '%', Pressure: 'kPa', Temperature: 'K', Time: 's',
+};
+/** What says how FreeCAD works with the object, not what the object is. */
+const INNER_PROPERTY = /^(Label2?|Visibility|Placement|Shape|Proxy|ExpressionEngine|Attach\w*|Map(Mode|Reversed|PathParameter)|IfcType|IfcData|IfcProperties|Material|Group|Link\w*|Element\w*|Scale\w*|_\w*|MoveBase|MoveWithHost|Refine)$/;
+/** The status bit of a property that FreeCAD keeps out of its own property list. */
+const HIDDEN_PROPERTY = 8;
+const MAX_PROPERTIES = 200;
+const MAX_VALUE = 500;
+
+/** One property of an object: its name, the kind and the group from its opening tag, and what follows the tag. */
+interface RawProperty {
+  name: string;
+  kind: string;
+  group: string;
+  hidden: boolean;
+  value: string;
+}
+
+/** A property as text, with its unit; undefined for an empty one and for kinds that have no text (links, shapes, lists of numbers). */
+const textOfProperty = (p: RawProperty): string | undefined => {
+  const kind = /^App::Property(\w+)$/.exec(p.kind)?.[1] ?? '';
+  const base = kind.replace(/Constraint$/, '');
+  if (base === 'Enumeration') return enumOf(p.value);
+  if (base === 'Bool') return attrOf(p.value, 'Bool', 'value');
+  if (base === 'String') return attrOf(p.value, 'String', 'value') || undefined;
+  if (base === 'StringList') {
+    if (!p.value.startsWith('<StringList')) return undefined;
+    const end = p.value.indexOf('</StringList>');
+    const items: string[] = [];
+    let length = 0;
+    for (const c of p.value.slice(0, Math.max(0, end)).split('<String value="', 200).slice(1)) {
+      const item = unescapeXml(c.slice(0, Math.max(0, c.indexOf('"'))));
+      items.push(item);
+      if ((length += item.length) > MAX_VALUE) break;
+    }
+    return items.join('; ') || undefined;
+  }
+  const raw = attrOf(p.value, 'Float', 'value') ?? attrOf(p.value, 'Integer', 'value');
+  const n = numberOf(raw, NaN);
+  if (!Number.isFinite(n)) return undefined;
+  const unit = UNIT_OF[base];
+  // FreeCAD writes sixteen digits: 199999.9999999999417923 is 200000
+  return `${Number(n.toPrecision(10))}${unit ? (unit === '°' ? unit : ` ${unit}`) : ''}`;
+};
+
+/** The properties FreeCAD shows for an object, by its groups; the IFC properties of Arch objects under their own sets. */
+const propertySetsOf = (raw: Iterable<RawProperty>): IfcPropertySetInfo[] => {
+  const sets = new Map<string, IfcPropertySetInfo>();
+  let left = MAX_PROPERTIES;
+  const add = (set: string, name: string, value: string) => {
+    if (left-- <= 0) return;
+    const title = set.slice(0, MAX_LABEL);
+    let into = sets.get(title);
+    if (!into) sets.set(title, (into = { name: title, properties: [] }));
+    into.properties.push({ name: name.slice(0, MAX_LABEL), value: value.length > MAX_VALUE ? `${value.slice(0, MAX_VALUE)}…` : value });
+  };
+  for (const p of raw) {
+    if (left <= 0) break;
+    if (p.name === 'IfcProperties' && p.value.startsWith('<Map')) {
+      // `<Item key="FireRating" value="Pset_WallCommon;;IfcLabel;;REI 60"/>`
+      const end = p.value.indexOf('</Map>');
+      for (const c of p.value.slice(0, Math.max(0, end)).split('<Item key="', MAX_PROPERTIES + 1).slice(1)) {
+        const quote = c.indexOf('"');
+        const at = c.indexOf(' value="', quote);
+        if (quote < 0 || at < 0) continue;
+        const from = at + ' value="'.length;
+        const parts = unescapeXml(c.slice(from, Math.max(from, c.indexOf('"', from)))).split(';;');
+        const value = parts.length > 2 ? parts.slice(2).join(';;') : parts[parts.length - 1];
+        if (value) add(parts.length > 2 && parts[0] ? parts[0] : 'IFC', unescapeXml(c.slice(0, quote)), value);
+      }
+      continue;
+    }
+    if (p.hidden || INNER_PROPERTY.test(p.name)) continue;
+    const value = textOfProperty(p);
+    if (value !== undefined) add(p.group ? `FreeCAD – ${p.group}` : 'FreeCAD', p.name, value);
+  }
+  return [...sets.values()];
 };
 
 /** The names in a `<LinkList>` value. */
@@ -141,13 +275,15 @@ export function readFcstdObjects(documentXml: string, guiXml = ''): FcstdObject[
   }
   const out: FcstdObject[] = [];
   const parentOf = new Map<string, string[]>();
+  const materialOf = new Map<string, string>();
   for (const chunk of chunks) {
     const name = unescapeXml(chunk.slice(0, chunk.indexOf('"')));
-    const props = propertiesOf(chunk);
+    const raw = rawPropertiesOf(chunk);
+    const props = new Map([...raw].map(([k, p]) => [k, p.value]));
     const label = (attrOf(props.get('Label'), 'String', 'value') ?? name).slice(0, MAX_LABEL);
     const vis = attrOf(props.get('Visibility'), 'Bool', 'value');
     const shapeFile = attrOf(props.get('Shape'), 'Part', 'file') || null;
-    const ifc = attrOf(props.get('IfcType'), 'String', 'value') ?? '';
+    const ifc = attrOf(props.get('IfcType'), 'String', 'value') ?? enumOf(props.get('IfcType')) ?? '';
     for (const k of linkListOf(props.get('Group'))) {
       const parents = parentOf.get(k);
       if (parents) parents.push(name);
@@ -174,7 +310,7 @@ export function readFcstdObjects(documentXml: string, guiXml = ''): FcstdObject[
       name,
       label,
       type,
-      ifcType: ifc === 'Undefined' || ifc === 'Not Applicable' ? '' : ifc,
+      ifcType: ifc === 'Undefined' || ifc === 'Not Applicable' ? '' : ifc.slice(0, MAX_LABEL),
       visible: vis ? vis === 'true' : guiVisible.get(name) ?? true,
       shapeFile,
       parents: [],
@@ -182,12 +318,19 @@ export function readFcstdObjects(documentXml: string, guiXml = ''): FcstdObject[
       parentNames: [],
       ...(placement ? { placement } : {}),
       ...(link ? { link } : {}),
+      // a copy has the properties of what it copies
+      propertySets: link ? [] : propertySetsOf(raw.values()),
+      uses: link ? [] : usesOf(raw.values()),
     });
+    const material = attrOf(props.get('Material'), 'Link', 'value');
+    if (material) materialOf.set(name, material);
   }
   const labelOf = new Map(out.map((o) => [o.name, o.label]));
   for (const o of out) {
     o.parentNames = parentOf.get(o.name) ?? [];
     o.parents = o.parentNames.map((p) => labelOf.get(p) ?? p);
+    const material = materialOf.get(o.name);
+    if (material) o.material = (labelOf.get(material) ?? material).slice(0, MAX_LABEL);
   }
   // the groups above an object, through its first parent each time; a file may name groups in a circle, so every group
   // is passed once and the walk has an end
@@ -349,13 +492,13 @@ export function fcstdPlacer(objects: FcstdObject[], hasShape: (o: FcstdObject) =
 const kindOf = (o: FcstdObject): string => {
   if (o.ifcType) return o.ifcType;
   const t = o.type.split('::').pop() || 'Shape';
-  return t.replace(/Python$/, '') || 'Shape';
+  return t.replace(/Python$/, '').slice(0, MAX_LABEL) || 'Shape';
 };
 
 /**
- * Loads the shapes of an .FCStd file into one three.js group (metres, Y up). Only objects that are shown in FreeCAD
- * are loaded (a Body's own features and sketches are hidden there); if none is marked as shown, every object with a
- * shape is loaded.
+ * Loads the shapes of an .FCStd file into one three.js group (metres, Y up). Objects FreeCAD hides are marked with
+ * `userData.hiddenInFile`; the steps another object is made from (operands, the features of a Body) are left out. If no
+ * object is marked as shown, every object with a shape is loaded as shown.
  */
 export async function fcstdToObject(buffer: Uint8Array, maxObjects = MAX_FCSTD_OBJECTS, maxCopyTriangles = MAX_FCSTD_COPY_TRIANGLES): Promise<THREE.Group> {
   const directory = zipDirectory(buffer);
@@ -374,13 +517,24 @@ export async function fcstdToObject(buffer: Uint8Array, maxObjects = MAX_FCSTD_O
   const shown = withShape.filter((o) => o.visible && !o.parentNames.some((p) => bodies.has(p)));
   // linked copies that are shown; the elements of a row are drawn by their row
   const copies = all.filter((o) => o.type === 'App::Link' && o.visible);
-  const wanted = [...(shown.length > 0 ? shown : withShape), ...copies];
+  // Objects FreeCAD hides start hidden here, too, and can be switched on in the tree. Left out are the steps another
+  // object is made from (the operands of a cut, the features of a Body): what they became is drawn.
+  const steps = new Set(all.flatMap((o) => o.uses));
+  const hiddenOnes =
+    shown.length > 0 ? all.filter((o) => !o.visible && !steps.has(o.name) && !NO_SHAPE_OF_ITS_OWN.test(o.type) && !o.parentNames.some((p) => bodies.has(p))) : [];
+  const hidden = hiddenOnes.filter((o) => o.type === 'App::Link' || hasShape(o));
+  const startsHidden = new Set(hidden);
+  // the shown ones first, so that the limits are used up by them
+  const wanted = [...(shown.length > 0 ? shown : withShape), ...copies, ...hidden];
   const placer = fcstdPlacer(all, hasShape, 4 * maxObjects);
 
   const group = new THREE.Group();
   // What FreeCAD shows and this reader cannot draw is named, so the caller can tell the user: copies of what is not in
   // the file, other objects whose shape is not stored, and shapes that hold no surface or cannot be read.
   const notShown: string[] = [];
+  // the same for the objects FreeCAD hides: they are missing in the tree
+  const hiddenLeftOut = hiddenOnes.filter((o) => o.type !== 'App::Link' && o.shapeFile && !files[o.shapeFile]).map((o) => o.label);
+  const leftOut = (o: FcstdObject) => (startsHidden.has(o) ? hiddenLeftOut : notShown).push(o.label);
   const within = new Set(wanted.map((o) => o.name));
   if (shown.length > 0) {
     for (const o of all) {
@@ -391,6 +545,7 @@ export async function fcstdToObject(buffer: Uint8Array, maxObjects = MAX_FCSTD_O
       notShown.push(o.label);
     }
   }
+  const byName = new Map(all.map((o) => [o.name, o]));
   const parts = new Map<string, THREE.Group | null>();
   const used = new Set<string>();
   let copyTriangles = 0;
@@ -402,7 +557,7 @@ export async function fcstdToObject(buffer: Uint8Array, maxObjects = MAX_FCSTD_O
     // over the limit of drawn objects, the rest is named; so is a copy placed or scaled out of all proportion
     const sound = places?.every((p) => p.matrix.elements.every((v) => Number.isFinite(v) && Math.abs(v) <= MAX_COPY_REACH));
     if (!places || !sound || drawn + places.length > maxObjects) {
-      notShown.push(o.label);
+      leftOut(o);
       continue;
     }
     const kind = kindOf(o);
@@ -443,6 +598,13 @@ export async function fcstdToObject(buffer: Uint8Array, maxObjects = MAX_FCSTD_O
       }
       here.add(place.file);
       const own = solids.map((c) => new THREE.Mesh(c.geometry, (c.material as THREE.Material).clone()));
+      const owner = byName.get(place.owner);
+      if (owner) {
+        for (const m of own) {
+          if (owner.propertySets.length > 0) m.userData.propertySets = owner.propertySets;
+          if (owner.material) m.userData.materials = [owner.material];
+        }
+      }
       const look = looks.get(o.name) ?? looks.get(place.owner);
       if (look) applyLook(own, look);
       // the place is in FreeCAD's axes; the part group carries the Z-up to Y-up rotation of the reader
@@ -451,13 +613,13 @@ export async function fcstdToObject(buffer: Uint8Array, maxObjects = MAX_FCSTD_O
       meshes.push(...own);
     }
     if (tooMuch) {
-      notShown.push(o.label);
+      leftOut(o);
       continue;
     }
     if (unreadable) {
-      // an object whose shape cannot be read does not stop the others. When no object is marked as shown, every stored
-      // shape is tried, and the sketches among them (lines only) are not counted as missing
-      if (shown.length > 0 || !o.type.startsWith('Sketcher::')) notShown.push(o.label);
+      // an object whose shape cannot be read does not stop the others. Among hidden objects, and when no object is marked
+      // as shown and every stored shape is tried, sketches (lines only) are not counted as missing
+      if ((shown.length > 0 && !startsHidden.has(o)) || !o.type.startsWith('Sketcher::')) leftOut(o);
       continue;
     }
     loaded++;
@@ -468,11 +630,14 @@ export async function fcstdToObject(buffer: Uint8Array, maxObjects = MAX_FCSTD_O
       m.name = meshes.length > 1 ? `${o.label} ${i + 1}` : o.label;
       m.userData.assemblyPath = [...o.groupPath, kind];
       m.userData.freecadObject = o.name;
+      if (startsHidden.has(o)) m.userData.hiddenInFile = true;
       group.add(m);
     });
   }
   if (loaded === 0) throw new Error('No solid geometry found in this file');
   if (notShown.length > 0) group.userData.notShown = notShown;
+  if (hiddenLeftOut.length > 0) group.userData.hiddenLeftOut = hiddenLeftOut;
+  group.userData.materialStatus = all.some((o) => o.material) ? 'read' : 'none';
   // FreeCAD works in millimetres
   group.scale.multiplyScalar(0.001);
   group.updateMatrixWorld(true);

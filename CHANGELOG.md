@@ -1,9 +1,23 @@
 # Changelog
 
-## [1.110.0] - 2026-12-30
+## [1.110.0] - 2026-12-31
 
 ### Added
 - Modules can read more of an IFC file: property values as the file has them (not rounded, with their IFC type and unit), predefined types, attributes, classifications, what an element is a part of, and objects without a shape such as spaces, storeys and groups. See docs/modules.md.
+
+## [1.109.0] - 2026-12-31
+
+### Added
+- FreeCAD files (`.FCStd`): the properties FreeCAD lists for an object appear in the properties panel by its groups, with units, and work in the search; the material an object is linked to is read as its material.
+- FreeCAD files: objects hidden in FreeCAD are loaded and start hidden. They can be switched on in the tree, and count in nothing until then. The steps another object is made from (operands of a cut, features of a Body) stay out. Hidden objects that cannot be loaded are named in the message.
+
+### Changed
+- Every mesh format: objects that share a shape hold its triangles once, so files with many copies need far less memory.
+
+### Fixed
+- FreeCAD files: walls and other Arch objects are listed by their IFC type; until now they were listed as plain features.
+- FreeCAD files: names of objects, groups and properties are kept to a length that can be shown.
+- An issue made while a part hidden in its file was switched on shows that part again when it is opened. A BCF file cannot say that nothing is hidden, so from there the part the issue is about is shown.
 
 ## [1.108.2] - 2026-12-30
 

@@ -10,7 +10,7 @@ import { unzipSync as unzip3mf } from 'three/addons/libs/fflate.module.js';
 import {
   ElementMesh,
   IfcElementRecord,
-  IfcPropertyItem,
+  IfcPropertyItem, IfcPropertySetInfo, LinkedDataStatus,
   LoadedIfcModel,
   ModelBatchEntry,
 } from '../types/bim';
@@ -472,8 +472,20 @@ export async function parseMeshFile(
     return names;
   };
 
+  // Objects that share one geometry (instances, linked copies) also share its cleaned copy and its place in the batches:
+  // a shape drawn a thousand times is in the memory once. Nothing changes it after this point.
+  const cleaned = new Map<THREE.BufferGeometry, THREE.BufferGeometry | null>();
+  const cleanOf = (source: THREE.BufferGeometry): THREE.BufferGeometry | null => {
+    let clean = cleaned.get(source);
+    if (clean === undefined) {
+      clean = sanitizeGeometry(source);
+      cleaned.set(source, clean);
+    }
+    return clean;
+  };
+
   for (const m of rawMeshes) {
-    const cleanGeom = sanitizeGeometry(m.geometry);
+    const cleanGeom = cleanOf(m.geometry);
     if (!cleanGeom) continue;
 
     const expressID = expressCounter++;
@@ -571,6 +583,10 @@ export async function parseMeshFile(
       });
     }
 
+    // a reader that hands over a ready object may give its parts property sets and materials and mark them as hidden; what a mesh file itself
+    // writes into userData (glTF extras) is not taken for that
+    const own = options?.object ? (m.userData as { propertySets?: IfcPropertySetInfo[]; materials?: string[]; hiddenInFile?: boolean }) : undefined;
+
     elements.set(expressID, {
       id: `${modelId}:${expressID}`,
       modelId,
@@ -590,7 +606,10 @@ export async function parseMeshFile(
           name: lang === 'hu' ? 'Mesh tulajdonságok' : 'Mesh Properties',
           properties: props,
         },
+        ...(own?.propertySets ?? []),
       ],
+      ...(own?.materials?.length ? { materials: own.materials } : {}),
+      ...(own?.hiddenInFile ? { hiddenInFile: true as const } : {}),
     });
 
     const placement: PendingPlacement = {
@@ -662,6 +681,7 @@ export async function parseMeshFile(
     types: [...typeSet],
     storeys: [...storeyCounts].map(([name, count]) => ({ name, elevation: 0, count })),
     rawBuffer: buffer.byteLength <= 64 * 1024 * 1024 ? buffer : undefined,
+    ...(options?.object?.userData?.materialStatus ? { materialStatus: options.object.userData.materialStatus as LinkedDataStatus } : {}),
     ...(sourceExt === 'glb' || sourceExt === 'gltf' ? { lengthUnit: 1 } : {}), // the glTF specification says metres
   };
 
@@ -669,10 +689,13 @@ export async function parseMeshFile(
   if (invalidTriangles > 0) notices.push(t.error.meshInvalid.replace('{file}', fileName).replace('{n}', invalidTriangles.toLocaleString(lang === 'hu' ? 'hu-HU' : 'en-US')));
   if (refused.length > 0) notices.push(t.error.meshExternalSkipped.replace('{file}', fileName).replace('{n}', String(new Set(refused).size)));
   // a reader that hands over a ready object names the parts of the file it could not draw
-  const notShown = options?.object?.userData?.notShown;
-  if (Array.isArray(notShown) && notShown.length > 0) {
-    const names = notShown.slice(0, 5).map((n) => String(n).slice(0, 60)).join(', ') + (notShown.length > 5 ? ', …' : '');
-    notices.push(t.error.partsNotShown.replace('{file}', () => fileName).replace('{n}', String(notShown.length)).replace('{names}', () => names));
+  for (const [names, message] of [
+    [options?.object?.userData?.notShown, t.error.partsNotShown],
+    [options?.object?.userData?.hiddenLeftOut, t.error.hiddenPartsNotLoaded],
+  ] as const) {
+    if (!Array.isArray(names) || names.length === 0) continue;
+    const first = names.slice(0, 5).map((n) => String(n).slice(0, 60)).join(', ') + (names.length > 5 ? ', …' : '');
+    notices.push(message.replace('{file}', () => fileName).replace('{n}', String(names.length)).replace('{names}', () => first));
   }
   return { model, modelOffset: appliedOffset, notice: notices.length ? notices.join(' ') : undefined };
 }

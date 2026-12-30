@@ -78,7 +78,7 @@ describe('FreeCAD documents', () => {
 
   it('opens files without colours, or with a damaged colour list, in the usual look', async () => {
     const plain = await fcstdToObject(fixture);
-    expect(plain.children.map((c) => ((c as THREE.Mesh).material as THREE.MeshStandardMaterial).color.getHexString())).toEqual(['94a3b8', '94a3b8']);
+    expect(plain.children.map((c) => ((c as THREE.Mesh).material as THREE.MeshStandardMaterial).color.getHexString())).toEqual(['94a3b8', '94a3b8', '94a3b8']); // the third one starts hidden
     const gui = '<ViewProvider name="A"><Property name="DiffuseColor" type="x"><ColorList file="D"/></Property></ViewProvider>';
     for (const bytes of [[], [1, 0], [0, 0, 0, 0], [255, 255, 255, 255, 1, 2, 3, 4]]) {
       expect(readFcstdLooks(gui, { D: new Uint8Array(bytes) }).size).toBe(0);
@@ -245,6 +245,7 @@ describe('FreeCAD documents', () => {
       Row: [0, -160, 0, 40, -80, 5], // three copies in a row
       'Copy of copy': [0, 0, 60, 40, 20, 65],
       'Scaled copy': [0, 200, 0, 80, 240, 10], // twice the size
+      'Hidden helper': [0, 0, -50, 10, 10, -40], // hidden in FreeCAD: it starts hidden here
     };
     const group = await fcstdToObject(new Uint8Array(readFileSync('tests/fixtures/links.FCStd')));
     expect(group.userData.notShown).toBeUndefined();
@@ -263,13 +264,14 @@ describe('FreeCAD documents', () => {
       expect(got, label).toEqual([x0, y0, z0, x1, y1, z1]);
     }
     expect(group.children.filter((c) => c.name.startsWith('Row ')).length).toBe(3);
-    // the hidden helper stays out, and the elements of the row are not drawn a second time
-    expect(group.children.length).toBe(8);
+    // the elements of the row are not drawn a second time
+    expect(group.children.length).toBe(9);
+    expect(group.children.filter((c) => c.userData.hiddenInFile).map((c) => c.name)).toEqual(['Hidden helper']);
   }, 30_000);
 
   it('does not follow copies in a circle, copies of another file or more copies than the limit', async () => {
     const { fcstdPlacer } = await import('../../src/engine/fcstdParser');
-    const base = { label: '', ifcType: '', visible: true, parents: [], groupPath: [], parentNames: [] };
+    const base = { label: '', ifcType: '', visible: true, parents: [], groupPath: [], parentNames: [], propertySets: [], uses: [] };
     const link = (name: string, target: string, elements: string[] = []) => ({ ...base, name, type: 'App::Link', shapeFile: null, link: { target, transform: true, scale: [1, 1, 1] as [number, number, number], elements, count: elements.length } });
     const box = { ...base, name: 'Box', type: 'Part::Box', shapeFile: 'b.brp' };
     // a row whose every element is the row itself: the work has an end
@@ -287,7 +289,7 @@ describe('FreeCAD documents', () => {
     // a box has 12 triangles; the plate itself is free, each further drawing of it counts
     const group = await fcstdToObject(new Uint8Array(readFileSync('tests/fixtures/links.FCStd')), undefined, 50);
     expect(group.userData.notShown).toEqual(['Row']);
-    expect(group.children.map((c) => c.name)).toEqual(['Plate', 'Plain copy', 'Copy with transform', 'Copy of copy', 'Scaled copy']);
+    expect(group.children.map((c) => c.name)).toEqual(['Plate', 'Plain copy', 'Copy with transform', 'Copy of copy', 'Scaled copy', 'Hidden helper']);
   }, 30_000);
 
   it('names a copy placed or scaled out of all proportion, and the model keeps its size', async () => {
@@ -309,4 +311,90 @@ describe('FreeCAD documents', () => {
     const long = 'x'.repeat(5000);
     expect(readFcstdObjects(documentOf([['Part::Box', 'Box', long, true, 'b.brp']]))[0].label.length).toBe(200);
   });
+  it('gives the elements the properties, the material and the IFC type FreeCAD has for them', async () => {
+    // tests/fixtures/properties.FCStd is written by FreeCAD (scripts/make-fcstd-properties.py)
+    const { parseMeshFile } = await import('../../src/engine/meshParser');
+    const object = await fcstdToObject(new Uint8Array(readFileSync('tests/fixtures/properties.FCStd')));
+    const { model } = await parseMeshFile(new Uint8Array(0), 'properties.FCStd', 0, null, false, 'en', { object });
+    const element = (name: string) => [...model.elements.values()].find((e) => e.name === name)!;
+    const values = (name: string) =>
+      Object.fromEntries(element(name).propertySets.slice(1).map((s) => [s.name, Object.fromEntries(s.properties.map((p) => [p.name, p.value]))]));
+
+    expect(values('Plate')).toEqual({
+      FreeCAD: { Height: '5 mm', Length: '40 mm', Width: '20 mm' },
+      'FreeCAD – Order': {
+        Article: 'LP-40 <M8> & more',
+        Coat: '2500000 mm²',
+        Finish: 'Zinc',
+        Mass: '3 kg',
+        Notes: 'one; two',
+        Painted: 'true',
+        Pieces: '4',
+        Slope: '30°',
+        Weight: '12.5',
+      },
+    });
+    expect(element('Plate').materials).toBeUndefined();
+
+    const wall = values('Outer wall');
+    expect(wall['Pset_WallCommon']).toEqual({ FireRating: 'REI 60' });
+    expect(wall['FreeCAD – Component']!.HorizontalArea).toBe('200000 mm²'); // written as 199999.9999999999417923
+    expect(element('Outer wall').ifcType).toBe('Wall');
+    expect(element('Outer wall').materials).toEqual(['Brick']);
+    expect(model.materialStatus).toBe('read');
+  }, 30_000);
+
+  it('a linked copy has the properties of what it copies', async () => {
+    const group = await fcstdToObject(new Uint8Array(readFileSync('tests/fixtures/links.FCStd')));
+    const of = (name: string) => group.children.find((c) => c.name === name)!.userData.propertySets;
+    expect(of('Plain copy')[0].properties).toContainEqual({ name: 'Length', value: '40 mm' });
+    expect(of('Copy of copy')).toBe(of('Plate'));
+  }, 30_000);
+
+  it('keeps the properties of one object to a size that can be shown', () => {
+    const many = Array.from({ length: 5000 }, (_, i) => `<Property name="P${i}" type="App::PropertyString" group="G"><String value="${'v'.repeat(2000)}"/></Property>`).join('');
+    const xml = `<Document><Objects><Object type="Part::Box" name="B" id="1"/></Objects><ObjectData><Object name="B"><Properties>${many}</Properties></Object></ObjectData></Document>`;
+    const [set] = readFcstdObjects(xml)[0].propertySets;
+    expect(set.properties.length).toBe(200);
+    expect(set.properties[0].value.length).toBe(501);
+  });
+
+  it('keeps every name of an object to a length that can be shown', async () => {
+    const { zipSync, strToU8 } = await import('fflate');
+    const long = 'n'.repeat(5000);
+    const file = (type: string, more: string) =>
+      zipSync({
+        'Document.xml': strToU8(`<Document><Objects><Object type="${type}" name="Box" id="1"/></Objects><ObjectData><Object name="Box"><Properties><Property name="Shape" type="Part::PropertyPartShape"><Part file="b.brp"/></Property>${more}</Properties></Object></ObjectData></Document>`),
+        'b.brp': unzipSync(fixture)['Box.Shape.brp'],
+      });
+    const typed = await fcstdToObject(file('Part::Box', `<Property name="IfcType" type="App::PropertyString"><String value="${long}"/></Property><Property name="Material" type="App::PropertyLink"><Link value="${long}"/></Property>`));
+    expect(typed.children[0].userData.assemblyPath.map((n: string) => n.length)).toEqual([200]);
+    expect(typed.children[0].userData.materials.map((n: string) => n.length)).toEqual([200]);
+    const kind = await fcstdToObject(file(`Part::${long}`, ''));
+    expect(kind.children[0].userData.assemblyPath.map((n: string) => n.length)).toEqual([200]);
+  }, 30_000);
+
+  it('loads a hidden object as hidden, but not the steps another object is made from', async () => {
+    const { zipSync, strToU8 } = await import('fflate');
+    const object = (name: string, visible: boolean, more = '') =>
+      `<Object name="${name}"><Properties><Property name="Label" type="App::PropertyString"><String value="${name}"/></Property><Property name="Visibility" type="App::PropertyBool"><Bool value="${visible}"/></Property><Property name="Shape" type="Part::PropertyPartShape"><Part file="${name}.brp"/></Property>${more}</Properties></Object>`;
+    const names = ['Cut', 'Operand', 'Tool', 'Spare', 'Broken', 'Gone'];
+    const box = unzipSync(fixture)['Box.Shape.brp'];
+    const uses = '<Property name="Base" type="App::PropertyLink"><Link value="Operand"/></Property><Property name="Shapes" type="App::PropertyLinkList"><LinkList count="1"><Link value="Tool"/></LinkList></Property>';
+    const xml = `<Document><Objects>${names.map((n, i) => `<Object type="Part::Feature" name="${n}" id="${i + 1}"/>`).join('')}</Objects><ObjectData>${object('Cut', true, uses)}${object('Operand', false)}${object('Tool', false)}${object('Spare', false)}${object('Broken', false)}${object('Gone', false)}</ObjectData></Document>`;
+    const files: Record<string, Uint8Array> = { 'Document.xml': strToU8(xml) };
+    for (const n of names) if (n !== 'Gone') files[`${n}.brp`] = n === 'Broken' ? strToU8('not a shape') : box;
+    const group = await fcstdToObject(zipSync(files));
+    expect(group.children.map((c) => [c.name, !!c.userData.hiddenInFile])).toEqual([['Cut', false], ['Spare', true]]);
+    expect(group.userData.notShown).toBeUndefined(); // FreeCAD does not show the broken ones either
+    // but they are missing in the tree, and the message after loading says so
+    expect(group.userData.hiddenLeftOut).toEqual(['Gone', 'Broken']);
+    const { parseMeshFile } = await import('../../src/engine/meshParser');
+    const { notice } = await parseMeshFile(new Uint8Array(0), 'm.FCStd', 0, null, false, 'en', { object: group });
+    expect(notice).toContain('Gone, Broken');
+    // hidden objects over the limit are named, too; the shown ones come first
+    const few = await fcstdToObject(zipSync(files), 1);
+    expect(few.children.map((c) => c.name)).toEqual(['Cut']);
+    expect(few.userData.hiddenLeftOut).toEqual(['Gone', 'Spare', 'Broken']);
+  }, 30_000);
 });

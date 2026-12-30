@@ -8,7 +8,7 @@ import { CategoryColorMap, loadCategoryColors, saveCategoryColors } from './util
 import { SearchPanel } from './components/SearchPanel';
 import { TreePanel } from './components/TreePanel';
 import { hiddenKeys, resolveHiddenKeys } from './utils/hiddenElements';
-import { hidesMoreThanFiles, idsHiddenInFile, withoutHiddenInFile } from './utils/hiddenInFile';
+import { hiddenInViewpoint, hidesMoreThanFiles, idsHiddenInFile, withoutHiddenInFile } from './utils/hiddenInFile';
 import { type HiddenState, matchElements, withElementsVisible } from './utils/elementVisibility';
 import { TourControls, type TourSource } from './components/TourControls';
 import { searchElementsAsync, type SearchOutcome } from './utils/elementSearch';
@@ -2130,7 +2130,8 @@ export default function App() {
   };
 
   const hiddenElementsAsComponents = (): BcfComponent[] | undefined => {
-    if (hiddenElementIds.size === 0) return undefined;
+    // an empty list says that also what the files hide was switched on
+    if (hiddenElementIds.size === 0) return idsHiddenInFile(models).size > 0 ? [] : undefined;
     const out: BcfComponent[] = [];
     for (const id of hiddenElementIds) {
       const cut = id.lastIndexOf(':');
@@ -2251,9 +2252,7 @@ export default function App() {
       const files = [...new Set(vp.components.map((c) => (c.authoringToolId ? c.authoringToolId.split('|')[0] : '')).filter(Boolean))];
       setInfoMsg(files.length > 0 ? t.issues.objectFileMissing.replace('{files}', files.join(', ')) : t.issues.objectNotOpen);
     }
-    // components the viewpoint hides (BCF visibility exceptions); a viewpoint without any shows all that the files show
-    const hiddenThere = (vp.hidden ?? []).map((c) => (c.ifcGuid ? `g:${c.ifcGuid}` : c.authoringToolId ? `f:${c.authoringToolId}` : '')).filter(Boolean);
-    setHiddenElementIds(hiddenThere.length > 0 ? resolveHiddenKeys(models, hiddenThere) : idsHiddenInFile(models));
+    setHiddenElementIds(hiddenInViewpoint(models, vp));
   };
 
   const exportIssues = (version: BcfVersion) => {
