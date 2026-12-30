@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.107.1] - 2026-12-30
+
+### Fixed
+- FreeCAD files (`.FCStd`): objects that FreeCAD shows and Kubiro cannot draw (linked copies, shapes the file does not store or that cannot be read) were left out without a word. A message after loading now names them, in the app and in the command line tool.
+- FreeCAD files: objects in nested groups keep every group above them, the outermost as the level, like STEP assemblies.
+- FreeCAD files: the page stays responsive while a file with thousands of parts loads; a shape that several objects share is read once.
+- Zip-based files (FreeCAD, BCF, 3MF): stricter size check before unpacking. A FreeCAD file may hold at most 100,000 entries and 50,000 drawn objects; objects over the limit are named in the message.
+
 ## [1.107.0] - 2026-12-30
 
 ### Fixed
