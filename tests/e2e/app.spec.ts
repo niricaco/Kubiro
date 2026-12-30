@@ -2625,6 +2625,10 @@ test("file cards can be reordered by dragging the grip (mouse) and with the arro
   await page.setInputFiles("input[type=file]", ["tests/fixtures/red-box.glb", "tests/fixtures/box.stl", "tests/fixtures/two-boxes.obj"]);
   await expect(page.getByTestId("file-name")).toHaveCount(3, { timeout: 30_000 });
   const names = async () => (await page.getByTestId("file-name").allInnerTexts()).map((s) => s.trim());
+  // the sample project shows three cards, too: wait until the three files opened here have replaced it
+  await expect.poll(async () => (await names()).join(" "), { timeout: 30_000 }).toMatch(/red-box\.glb/);
+  await expect.poll(async () => (await names()).join(" ")).not.toMatch(/\.ifc/);
+  await expect.poll(async () => (await names()).length).toBe(3);
   const start = await names();
   // drag the last card above the first
   const handles = page.getByTestId("file-drag-handle");
