@@ -107,7 +107,7 @@ const ModuleLinkField: React.FC<{ id: ModuleKey; value: string; onSaved: (links:
     setText(trimmed);
   };
   return (
-    <div className="mt-1.5 flex items-center gap-1.5">
+    <div className="mt-1 flex items-center gap-1.5">
       <input
         aria-label={`${t.modules.linkLabel}: ${id}`}
         className="flex-1 min-w-0 px-1.5 py-1 rounded bg-[#0E1116] border border-white/10 text-[11px] font-mono text-slate-100"
@@ -126,7 +126,7 @@ const ModuleLinkField: React.FC<{ id: ModuleKey; value: string; onSaved: (links:
   );
 };
 
-/** Upcoming modules built on top of the free viewer. A module shows "Open" once a link is set, otherwise "Coming soon". */
+/** Upcoming modules built on top of the free viewer. A module shows "Open" once a link is set, otherwise "In development". */
 export const ModulesDialog: React.FC<Props> = ({ onClose, manager }) => {
   const { t } = useTranslation();
   const backdrop = useBackdropDismiss(onClose);
@@ -178,20 +178,26 @@ export const ModulesDialog: React.FC<Props> = ({ onClose, manager }) => {
                         {t.modules.open}
                       </a>
                     ) : (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded border border-white/15 text-slate-300">{t.modules.soon}</span>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded border border-white/15 text-slate-300">{t.modules.inDevelopment}</span>
                     )}
                   </div>
                   <div className="text-xs text-slate-400 mt-0.5">{it.desc}</div>
-                  <ModuleLinkField
-                    id={it.key}
-                    value={userLinks[it.key] ?? ''}
-                    onSaved={(next) => setUserLinks(next)}
-                  />
                 </div>
               </div>
             );
           })}
         </div>
+        <details data-testid="modules-advanced">
+          <summary className="text-xs text-slate-400 hover:text-slate-200 cursor-pointer select-none">{t.modules.advanced}</summary>
+          <div className="mt-2 space-y-2">
+            {items.map((it) => (
+              <div key={it.key}>
+                <div className="text-[11px] text-slate-300">{it.name}</div>
+                <ModuleLinkField id={it.key} value={userLinks[it.key] ?? ''} onSaved={(next) => setUserLinks(next)} />
+              </div>
+            ))}
+          </div>
+        </details>
         {manager && <InstalledModules manager={manager} />}
       </div>
     </div>

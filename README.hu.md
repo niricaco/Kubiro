@@ -28,7 +28,7 @@
 
 A **Kubiro** egy gyors, modern, 100%-ban helyben (WebAssembly `web-ifc` + Three.js WebGL motorral) futó BIM nézegető. A megnyitott `.ifc` (IFC2X3, IFC4 és IFC4X3) fájlok **soha nem hagyják el a gépedet** — nincs felhős feltöltés, nincs regisztráció, nincs licenckötöttség.
 
-> A felhasználói felület angol (alapértelmezett) és magyar nyelvet is támogat, a felső sávban található nyelvváltóval.
+> A felhasználói felület magyar és angol nyelvet is támogat: magyarul indul, ha a böngésző első nyelve a magyar, különben angolul. A nyelv a felső sávban váltható.
 
 ## Telepítés (minden platformra és eszközre)
 

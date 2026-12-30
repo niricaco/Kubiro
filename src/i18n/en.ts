@@ -459,8 +459,9 @@ export const en = {
   },
   modules: {
     title: 'Kubiro modules',
-    intro: 'Kubiro Viewer stays free. These modules are planned on top of it.',
-    soon: 'Coming soon',
+    intro: 'Kubiro Viewer stays free. These modules are being built on top of it.',
+    inDevelopment: 'In development',
+    advanced: 'Advanced: own links to modules',
     cloud: { name: 'Kubiro Cloud', desc: 'Sharing, teamwork and reports for projects and teams.' },
     sprinkler: { name: 'Kubiro Sprinkler', desc: 'Fire sprinkler design and hydraulic sizing on top of the 3D model.' },
     thermal: { name: 'Kubiro Thermal', desc: 'Heat loss and energy calculation for buildings on top of the 3D model.' },
