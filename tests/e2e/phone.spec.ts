@@ -23,13 +23,18 @@ const touch = async (page: Page, type: "touchStart" | "touchMove" | "touchEnd", 
 
 test("phone: the side panel fills the screen without overflowing, and steps aside once a model is loaded", async ({ page }) => {
   const aside = page.getByTestId("inspector-aside");
+  const reopen = page.getByTestId("sidebar-reopen");
+  // At the start the panel is there only until the demo building is in; then it has stepped aside and is opened by hand.
+  await expect(reopen, "the panel steps aside once the first model is in").toBeVisible({ timeout: 20_000 });
+  await expect(aside).toBeHidden();
+  await reopen.click();
   await expect(aside).toBeVisible();
   const box = (await aside.boundingBox())!;
   expect(Math.round(box.width), "the panel is exactly as wide as the screen").toBe(390);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "no sideways scrolling").toBe(true);
   await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
   await expect(aside, "the model is shown, not the panel").toBeHidden({ timeout: 20_000 });
-  await page.getByTestId("sidebar-reopen").click();
+  await reopen.click();
   await expect(aside).toBeVisible();
 });
 

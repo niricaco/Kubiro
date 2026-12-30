@@ -130,8 +130,16 @@ test("edges of thin parts are hidden from far away and appear when zoomed in", a
   const canvas = main(page).locator("canvas").first();
   const edges = main(page).getByRole("button", { name: "Edges", exact: true });
   await expect(edges).toHaveAttribute("aria-pressed", "true");
+  // The top view keeps the point the camera looks at. Asked for while the camera still flies to the opened model, that
+  // point, and with it where the zoom below ends, was another one in every run: wait until it is the centre of the model
+  // (0.84 m high, standing on the ground).
+  await expect
+    .poll(() => canvas.evaluate((c) => c.dataset.camTarget!.split(",").map((v) => Number(v).toFixed(2)).join(",")), { timeout: 30_000 })
+    .toMatch(/^-?0\.00,0\.42,-?0\.00$/);
+  await cameraAtRest(page);
   await canvas.click({ position: { x: 5, y: 5 } }); // focus the view (empty spot), then the top view
   await page.keyboard.press("2");
+  await cameraAtRest(page);
   // dark pixels (edges are near-black; the model surfaces are not)
   const dark = async () => {
     const b64 = (await canvas.screenshot()).toString("base64");
@@ -169,7 +177,14 @@ test("edges of thin parts are hidden from far away and appear when zoomed in", a
   // close up on the rods: their edges are drawn
   const b = await canvas.boundingBox();
   await page.mouse.move(b!.x + b!.width / 2, b!.y + b!.height / 2);
-  for (let i = 0; i < 12; i++) await page.mouse.wheel(0, -400);
+  // One step at a time: a busy browser merges wheel events, and the zoom then ends somewhere else. Eight steps end about
+  // 2 m above the rods with several of them in view, a step more or less included; closer up only one is left.
+  for (let i = 0; i < 8; i++) {
+    const before = await canvas.evaluate((c) => c.dataset.camPos);
+    await page.mouse.wheel(0, -400);
+    await expect.poll(() => canvas.evaluate((c) => c.dataset.camPos), { timeout: 15_000 }).not.toBe(before);
+  }
+  await cameraAtRest(page);
   const nearOn = await settled();
   await edges.click();
   const nearOff = await settled();

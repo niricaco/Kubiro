@@ -1,10 +1,15 @@
-import { describe, it, expect } from 'vitest';
+import { beforeAll, describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import { extractPdfPage } from '../../src/engine/pdfExtract';
 
 describe('extractPdfPage', () => {
+  // loading the PDF library is not what is tested, and takes seconds when all test files start at once
+  let pdfjs: typeof import('pdfjs-dist/legacy/build/pdf.mjs');
+  beforeAll(async () => {
+    pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  }, 60_000);
+
   it('reads paths, layers (OCG) and text from a vector PDF', async () => {
-    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
     const data = new Uint8Array(fs.readFileSync('tests/fixtures/plan.pdf'));
     const doc = await pdfjs.getDocument({ data, useSystemFonts: false, verbosity: 0 }).promise;
     const page = await doc.getPage(1);
