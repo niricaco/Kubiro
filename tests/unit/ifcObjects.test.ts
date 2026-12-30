@@ -78,14 +78,14 @@ describe('what an IFC file says of its objects', () => {
     expect(findObject([m], `${m.id}:9999`)).toBeNull();
   });
 
-  it('keeps apart what the file says and what the viewer shows: an empty name, a class shown as another', async () => {
+  it('keeps apart what the file says and what the viewer shows: an empty name, the spelling of a class', async () => {
     const x = await load('', (s) => s.replace("'Wall A',$,$,#14", "$,$,$,#14").replace("IFCWALL('3ZvctVUKr0kugbFTf53O9L',#5,'Wall B',$,$,#32", "IFCFLOWSEGMENT('3ZvctVUKr0kugbFTf53O9L',#5,'Pipe',$,'IfcPipeSegment',#32"));
     const list = listElements([x], { include: ['attributes'] });
     const a = list.find((e) => e.guid === '3YvctVUKr0kugbFTf53O9L')!;
     const b = list.find((e) => e.guid === '3ZvctVUKr0kugbFTf53O9L')!;
     expect(a.name).not.toBe('');
     expect(a.attributes).not.toHaveProperty('Name');
-    expect(b.type).toBe('IFCPIPESEGMENT');
+    expect(b.type).toBe('IfcFlowSegment');
     expect(findObject([x], b.id)).toMatchObject({ type: 'IFCFLOWSEGMENT', attributes: { Name: 'Pipe', ObjectType: 'IfcPipeSegment' } });
     expect(listObjects([x], { types: ['IfcFlowSegment'] })).toHaveLength(1);
   });
