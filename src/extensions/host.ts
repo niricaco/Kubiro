@@ -2,7 +2,7 @@
 // Generic on purpose: nothing here knows what a module does (see ARCHITECTURE.md, "Modules").
 import { elementPath, type VisibilityTarget } from '../utils/elementVisibility';
 import * as THREE from 'three';
-import type { TypeInfo, AuthUser, WorkspaceView, WorkspaceSpec, WorkspaceHandle, CommandInfo, CommandSpec, KubiroScripting, ClashApi, ClashInfo, ElementGeometry, ElementInfo, ElementQuery, ElementSummary, ExtensionHost, ExtensionModule, ModelInfo, PanelSpec, Classification, IfcAttributes, ObjectInfo, ObjectQuery, PartOf, PropertyData, PropertyInfo, SelectionInfo, Vec3, ViewportApi } from './api';
+import type { TypeInfo, AuthUser, WorkspaceView, WorkspaceSpec, WorkspaceHandle, CommandInfo, CommandSpec, KubiroScripting, ClashApi, ClashInfo, ElementGeometry, ElementInfo, ElementQuery, ElementSummary, ExtensionHost, ExtensionModule, ModelInfo, ModelSpaces, PanelSpec, Classification, IfcAttributes, ObjectInfo, ObjectQuery, PartOf, PropertyData, PropertyInfo, SelectionInfo, Vec3, ViewportApi } from './api';
 import { KUBIRO_EXTENSION_API_VERSION } from './api';
 import { kvStore } from '../utils/kvStore';
 import { deliverFile } from '../utils/exportFile';
@@ -178,6 +178,31 @@ export function listObjects(models: readonly ObjectSource[], q: ObjectQuery = {}
         if (out.length >= limit) return out;
       }
     }
+  }
+  return out;
+}
+
+/** The spaces of each model as modules see them; one model after the other, each opens its file again. */
+export async function listSpaces(models: readonly LoadedIfcModel[], q: { modelId?: string; shapes?: boolean } = {}): Promise<ModelSpaces[]> {
+  const { readIfcSpaces } = await import('../engine/ifcSpaces');
+  const out: ModelSpaces[] = [];
+  for (const m of models) {
+    if (q.modelId ? m.id !== q.modelId : !m.visible) continue;
+    const { status, spaces, truncated } = await readIfcSpaces(m, { shapes: q.shapes });
+    out.push({
+      modelId: m.id,
+      status,
+      truncated,
+      spaces: spaces.map((s) => ({
+        id: `${m.id}:${s.id}`,
+        name: s.data.longName ?? s.data.name ?? '',
+        number: s.data.name ?? '',
+        storey: s.storey,
+        geometry: s.shape ? { positions: s.shape.positions, index: s.shape.index } : null,
+        closed: !!s.shape?.closed,
+        ...(s.missing ? { missing: s.missing } : {}),
+      })),
+    });
   }
   return out;
 }
@@ -428,6 +453,12 @@ export class ExtensionManager {
         },
       },
       run: (a) => core.models.objects!(a as ObjectQuery),
+    });
+    add({
+      name: 'kubiro.spaces',
+      description: 'Spaces (rooms) of the open IFC files per model: status, and per space id, name, number, storey, closed boundary as triangles (viewer metres, Y up). They are not drawn and not in kubiro.elements. Reads the file again for every call; shapes: false gives the list without boundaries at once.',
+      params: { type: 'object', properties: { modelId: { type: 'string' }, shapes: { type: 'boolean' } } },
+      run: (a) => core.models.spaces!(a as { modelId?: string; shapes?: boolean }),
     });
     add({
       name: 'kubiro.element',
@@ -931,6 +962,7 @@ export class ExtensionManager {
         elements: (q = {}) => listElements(d.models(), q),
         objects: (q = {}) => listObjects(d.models(), q),
         object: (id) => findObject(d.models(), id),
+        spaces: (q = {}) => listSpaces(d.models(), q),
         geometry: (id, opts) => {
           const modelId = id.slice(0, id.lastIndexOf(':'));
           const m = d.models().find((x) => x.id === modelId);

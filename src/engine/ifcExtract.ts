@@ -71,6 +71,8 @@ export type IfcExtractMessage =
   | { type: 'geometry'; chunk: IfcGeometryChunk }
   /** All shapes are out. The engine now waits to hear whether names and property sets are wanted from it. */
   | { type: 'geometryDone' }
+  /** With `shapesOf` only: elements left out because they have too many triangles. */
+  | { type: 'tooBig'; ids: number[] }
   | { type: 'engineProperties'; headers: IfcEngineHeader[]; propertySets: Map<number, IfcPropertySetInfo[]> }
   | { type: 'progress'; progress: ParseProgressInfo }
   | { type: 'done' }
@@ -81,6 +83,15 @@ export interface IfcExtractRequest {
   lang: Language;
   /** Folder of the web-ifc WASM files, ending in a slash. */
   wasmPath: string;
+  /** Only the shapes of these elements, of any class, and nothing else of the file. */
+  shapesOf?: ShapeRequest;
+}
+
+export interface ShapeRequest {
+  ids: number[];
+  /** Most triangles of one element, and of all together: what goes beyond is left out and named in 'tooBig'. */
+  perElement: number;
+  together: number;
 }
 
 export async function createIfcApi(wasmPath: string): Promise<WebIFC.IfcAPI> {
@@ -448,11 +459,61 @@ export interface IfcExtractPort {
 const CHUNK_BYTES = 4 * 1024 * 1024;
 const BLOCK = 256;
 
+async function extractShapes(api: WebIFC.IfcAPI, modelID: number, request: ShapeRequest, port: IfcExtractPort): Promise<void> {
+  const tooBig: number[] = [];
+  let left = request.together;
+  let lastPause = now();
+  for (const id of request.ids) {
+    // one element per message, each with its own copy of its shapes: spaces hardly ever share one
+    const chunk = { geometries: [] as IfcRawGeometry[], ids: [] as number[], matrices: [] as number[], hasColor: [] as number[] };
+    let triangles = 0;
+    api.StreamMeshes(modelID, [id], (flatMesh: WebIFC.FlatMesh) => {
+      const count = flatMesh.geometries.size();
+      const here = new Set<number>();
+      for (let i = 0; i < count; i++) {
+        const piece = flatMesh.geometries.get(i);
+        if ((piece as { geomType?: number }).geomType !== WebIFC.GEOM_TRIANGLES) continue;
+        const geometry = api.GetGeometry(modelID, piece.geometryExpressID);
+        const n = Math.floor(geometry.GetIndexDataSize() / 3);
+        triangles += n;
+        if (n > 0 && triangles <= request.perElement && triangles <= left) {
+          if (!here.has(piece.geometryExpressID)) {
+            here.add(piece.geometryExpressID);
+            const { positions, normals } = unpackInterleavedVertices(api.GetVertexArray(geometry.GetVertexData(), geometry.GetVertexDataSize()));
+            chunk.geometries.push({ id: piece.geometryExpressID, positions, normals, indices: new Uint32Array(api.GetIndexArray(geometry.GetIndexData(), geometry.GetIndexDataSize())) });
+          }
+          chunk.ids.push(id, piece.geometryExpressID);
+          for (let j = 0; j < 16; j++) chunk.matrices.push(piece.flatTransformation[j]);
+          chunk.hasColor.push(0);
+        }
+        drop(geometry);
+      }
+      drop(flatMesh);
+    });
+    if (triangles > request.perElement || triangles > left) tooBig.push(id);
+    else if (chunk.ids.length > 0) {
+      left -= triangles;
+      port.post(
+        {
+          type: 'geometry',
+          chunk: { geometries: chunk.geometries, ids: Uint32Array.from(chunk.ids), matrices: Float64Array.from(chunk.matrices), colors: new Float32Array(chunk.ids.length * 2), hasColor: Uint8Array.from(chunk.hasColor), doneElements: 0, totalElements: 0 },
+        },
+        chunk.geometries.flatMap((g) => [g.positions.buffer as ArrayBuffer, g.normals.buffer as ArrayBuffer, g.indices.buffer as ArrayBuffer]),
+      );
+    }
+    if (port.pause && now() - lastPause > 24) {
+      await port.pause();
+      lastPause = now();
+    }
+  }
+  if (tooBig.length > 0) port.post({ type: 'tooBig', ids: tooBig });
+}
+
 /**
  * Opens the file in the engine and sends everything the viewer needs from it through `port`.
  * Never throws: a failure is reported as an 'error' message. The model is closed before 'done' or 'error'.
  */
-export async function extractIfc(api: WebIFC.IfcAPI, request: Pick<IfcExtractRequest, 'buffer' | 'lang'>, port: IfcExtractPort): Promise<void> {
+export async function extractIfc(api: WebIFC.IfcAPI, request: Pick<IfcExtractRequest, 'buffer' | 'lang' | 'shapesOf'>, port: IfcExtractPort): Promise<void> {
   const { buffer, lang } = request;
   const t = lang === 'hu' ? hu : en;
   const locale = lang === 'hu' ? 'hu-HU' : 'en-US';
@@ -466,6 +527,13 @@ export async function extractIfc(api: WebIFC.IfcAPI, request: Pick<IfcExtractReq
       return;
     }
     if (pause) await pause();
+    if (request.shapesOf) {
+      await extractShapes(api, modelID, request.shapesOf, port);
+      api.CloseModel(modelID);
+      modelID = -1;
+      port.post({ type: 'done' });
+      return;
+    }
 
     let schema = 'IFC2X3';
     try {

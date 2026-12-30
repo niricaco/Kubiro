@@ -428,6 +428,35 @@ export interface ElementGeometry {
   roundSides?: number;
 }
 
+export interface ModelSpaces {
+  modelId: string;
+  /** 'read': here they are; 'none': the file has no spaces; 'unsupported': the format has none, or the file could not be read this way. */
+  status: LinkedDataStatus;
+  spaces: SpaceInfo[];
+  /** true when the file has more than the 20 000 spaces that are given. */
+  truncated: boolean;
+}
+
+export interface SpaceInfo {
+  /** For `models.object(id)`, which has the properties, the classification and what the space is a part of. */
+  id: string;
+  /** IFC LongName, or Name when there is none. */
+  name: string;
+  /** IFC Name, by custom the room number. */
+  number: string;
+  /** Name of its storey; empty when the file does not say. */
+  storey: string;
+  /** Its boundary in viewer space like `models.geometry(id)`, always with an index; null when there is none, see `missing`. */
+  geometry: (ElementGeometry & { index: Uint32Array }) | null;
+  /** Is the boundary a closed surface? Only then it has a volume. */
+  closed: boolean;
+  /**
+   * Why `geometry` is null: 'none' = the file gives no usable shape, 'tooBig' = more than 100 000 triangles, or its model would
+   * have more than 3 million, 'fileNotKept' = Kubiro keeps files up to 64 MB only. Left out with `shapes: false`.
+   */
+  missing?: 'none' | 'tooBig' | 'fileNotKept';
+}
+
 /** The element the user has selected (null when nothing is). */
 export interface SelectionInfo {
   /** As in `models.element(id)`. */
@@ -468,6 +497,12 @@ export interface ModelsApi {
   objects?(query?: ObjectQuery): ObjectInfo[];
   /** One object with its properties. Added in Kubiro 1.110: optional, check that it exists. */
   object?(id: string): ObjectInfo | null;
+  /**
+   * The spaces (rooms) of the visible models, or of the one with this id. They are not drawn and are no elements. Their shapes
+   * are read from the file again for every call and not kept: this takes a moment, so ask once and keep the answer.
+   * `shapes: false` gives the list without them at once. Added in Kubiro 1.111: optional, check that it exists.
+   */
+  spaces?(query?: { modelId?: string; shapes?: boolean }): Promise<ModelSpaces[]>;
   /**
    * The triangles of one element, in viewer space, as a copy the module may keep or change. null for an element without
    * surfaces (drawing lines, points), an unknown id, or one with more triangles than `maxTriangles` when that is given.

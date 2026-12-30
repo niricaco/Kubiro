@@ -28,6 +28,7 @@ import {
   type IfcGeometryChunk,
   type IfcMeta,
   type ParseProgressInfo,
+  type ShapeRequest,
 } from './ifcExtract';
 import type { IfcWorkerInput } from './ifcWorker';
 
@@ -402,6 +403,31 @@ export async function parseIfcFile(
     }
   }
   return parseIfcThrough(inlineIfcTransport, buffer, fileName, modelIndex, sharedOffset, alignToSharedOrigin, onProgress, lang);
+}
+
+/** Reads the shapes of the given elements and nothing else; `take` gets them in blocks. Answers with those that were too big. */
+export async function readIfcShapes(buffer: Uint8Array, shapesOf: ShapeRequest, take: (chunk: IfcGeometryChunk) => void): Promise<Set<number>> {
+  const through = (transport: IfcExtractTransport) =>
+    new Promise<Set<number>>((resolve, reject) => {
+      const tooBig = new Set<number>();
+      let some = false;
+      transport.start({ buffer, lang: 'en', wasmPath: ifcWasmPath(), shapesOf }, (message) => {
+        if (message.type === 'geometry') take(message.chunk);
+        else if (message.type === 'tooBig') for (const id of message.ids) tooBig.add(id);
+        else if (message.type === 'done') resolve(tooBig);
+        else if (message.type === 'error') reject(message.reason === 'worker' && !some ? new IfcWorkerUnavailable(message.message) : new Error(message.message));
+        some = true;
+      });
+    });
+  const worker = buffer.byteLength >= WORKER_MIN_BYTES ? workerIfcTransport() : null;
+  if (worker) {
+    try {
+      return await through(worker);
+    } catch (err) {
+      if (!(err instanceof IfcWorkerUnavailable)) throw err;
+    }
+  }
+  return through(inlineIfcTransport);
 }
 
 async function parseIfcThrough(
