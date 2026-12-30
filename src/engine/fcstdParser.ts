@@ -296,7 +296,7 @@ export function readFcstdObjects(documentXml: string, guiXml = ''): FcstdObject[
       name,
       label,
       type,
-      ifcType: ifc === 'Undefined' || ifc === 'Not Applicable' ? '' : ifc,
+      ifcType: ifc === 'Undefined' || ifc === 'Not Applicable' ? '' : ifc.slice(0, MAX_LABEL),
       visible: vis ? vis === 'true' : guiVisible.get(name) ?? true,
       shapeFile,
       parents: [],
@@ -315,7 +315,7 @@ export function readFcstdObjects(documentXml: string, guiXml = ''): FcstdObject[
     o.parentNames = parentOf.get(o.name) ?? [];
     o.parents = o.parentNames.map((p) => labelOf.get(p) ?? p);
     const material = materialOf.get(o.name);
-    if (material) o.material = labelOf.get(material) ?? material;
+    if (material) o.material = (labelOf.get(material) ?? material).slice(0, MAX_LABEL);
   }
   // the groups above an object, through its first parent each time; a file may name groups in a circle, so every group
   // is passed once and the walk has an end
@@ -477,7 +477,7 @@ export function fcstdPlacer(objects: FcstdObject[], hasShape: (o: FcstdObject) =
 const kindOf = (o: FcstdObject): string => {
   if (o.ifcType) return o.ifcType;
   const t = o.type.split('::').pop() || 'Shape';
-  return t.replace(/Python$/, '') || 'Shape';
+  return t.replace(/Python$/, '').slice(0, MAX_LABEL) || 'Shape';
 };
 
 /**

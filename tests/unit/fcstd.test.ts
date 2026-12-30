@@ -356,4 +356,18 @@ describe('FreeCAD documents', () => {
     expect(set.properties.length).toBe(200);
     expect(set.properties[0].value.length).toBe(501);
   });
+  it('keeps every name of an object to a length that can be shown', async () => {
+    const { zipSync, strToU8 } = await import('fflate');
+    const long = 'n'.repeat(5000);
+    const file = (type: string, more: string) =>
+      zipSync({
+        'Document.xml': strToU8(`<Document><Objects><Object type="${type}" name="Box" id="1"/></Objects><ObjectData><Object name="Box"><Properties><Property name="Shape" type="Part::PropertyPartShape"><Part file="b.brp"/></Property>${more}</Properties></Object></ObjectData></Document>`),
+        'b.brp': unzipSync(fixture)['Box.Shape.brp'],
+      });
+    const typed = await fcstdToObject(file('Part::Box', `<Property name="IfcType" type="App::PropertyString"><String value="${long}"/></Property><Property name="Material" type="App::PropertyLink"><Link value="${long}"/></Property>`));
+    expect(typed.children[0].userData.assemblyPath.map((n: string) => n.length)).toEqual([200]);
+    expect(typed.children[0].userData.materials.map((n: string) => n.length)).toEqual([200]);
+    const kind = await fcstdToObject(file(`Part::${long}`, ''));
+    expect(kind.children[0].userData.assemblyPath.map((n: string) => n.length)).toEqual([200]);
+  }, 30_000);
 });
