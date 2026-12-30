@@ -150,4 +150,18 @@ describe('FreeCAD documents', () => {
     });
     expect((await fcstdToObject(nested)).children[0].userData.assemblyPath).toEqual(['Hall', 'Frame', 'Box']);
   }, 30_000);
+  it('draws no more objects than the limit and names the rest; a zip with too many entries is refused', async () => {
+    const { zipSync, strToU8 } = await import('fflate');
+    const box = unzipSync(fixture)['Box.Shape.brp'];
+    const three = zipSync({
+      'Document.xml': strToU8(documentOf([1, 2, 3].map((i) => ['Part::Box', `B${i}`, `Box ${i}`, true, 'Box.Shape.brp']))),
+      'Box.Shape.brp': box,
+    });
+    const group = await fcstdToObject(three, 2);
+    expect(group.children.map((c) => c.name)).toEqual(['Box 1', 'Box 2']);
+    expect(group.userData.notShown).toEqual(['Box 3']);
+    const many: Record<string, Uint8Array> = { 'Document.xml': strToU8(documentOf([['Part::Box', 'B', 'Box', true, 'Box.Shape.brp']])), 'Box.Shape.brp': box };
+    for (let i = 0; i < 100_000; i++) many[`e${i}`] = new Uint8Array(0);
+    await expect(fcstdToObject(zipSync(many, { level: 0 }))).rejects.toThrow(/too large/);
+  }, 60_000);
 });

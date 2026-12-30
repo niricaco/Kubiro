@@ -12,6 +12,9 @@ import { cadSolidsToObject } from './occtConverter';
 
 /** The most an FCStd file may unpack to. */
 const MAX_UNPACKED_BYTES = 512 * 1024 * 1024;
+/** The most entries the zip may have, and the most objects that are drawn; the rest of the objects are named as not shown. */
+const MAX_ENTRIES = 100_000;
+export const MAX_FCSTD_OBJECTS = 50_000;
 /** The deepest nesting of groups that is followed. */
 const MAX_GROUP_DEPTH = 32;
 /** Kinds of object that only hold or describe others: they have nothing of their own to draw. */
@@ -238,10 +241,11 @@ const kindOf = (o: FcstdObject): string => {
  * are loaded (a Body's own features and sketches are hidden there); if none is marked as shown, every object with a
  * shape is loaded.
  */
-export async function fcstdToObject(buffer: Uint8Array): Promise<THREE.Group> {
+export async function fcstdToObject(buffer: Uint8Array, maxObjects = MAX_FCSTD_OBJECTS): Promise<THREE.Group> {
   let total = 0;
-  unzipSync(buffer, { filter: (f) => ((total += f.originalSize), false) });
-  if (total > MAX_UNPACKED_BYTES) throw new Error('This FreeCAD file is too large to open.');
+  let entries = 0;
+  unzipSync(buffer, { filter: (f) => ((total += f.originalSize), entries++, false) });
+  if (total > MAX_UNPACKED_BYTES || entries > MAX_ENTRIES) throw new Error('This FreeCAD file is too large to open.');
   const files = unzipSync(buffer);
   const doc = files['Document.xml'];
   if (!doc) throw new Error('This is not a FreeCAD document (Document.xml is missing).');
@@ -253,13 +257,14 @@ export async function fcstdToObject(buffer: Uint8Array): Promise<THREE.Group> {
   // a PartDesign Body draws its Tip: the Tip is also marked as shown, and drawing both would put two copies in one place
   const bodies = new Set(withShape.filter((o) => o.type === 'PartDesign::Body').map((o) => o.name));
   const shown = withShape.filter((o) => o.visible && !o.parentNames.some((p) => bodies.has(p)));
-  const chosen = shown.length > 0 ? shown : withShape;
+  const wanted = shown.length > 0 ? shown : withShape;
+  const chosen = wanted.slice(0, maxObjects);
 
   const group = new THREE.Group();
   // What FreeCAD shows and this reader cannot draw is named, so the caller can tell the user: linked copies (App::Link)
   // and other objects whose shape is not stored in the file, and shapes that hold no surface or cannot be read.
-  const notShown: string[] = [];
-  const within = new Set(chosen.map((o) => o.name));
+  const notShown: string[] = wanted.slice(maxObjects).map((o) => o.label);
+  const within = new Set(wanted.map((o) => o.name));
   if (shown.length > 0) {
     for (const o of all) {
       if (!o.visible || within.has(o.name) || NO_SHAPE_OF_ITS_OWN.test(o.type)) continue;

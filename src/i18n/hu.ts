@@ -587,7 +587,7 @@ export const hu = {
     pointCloudInvalid: 'A(z) "{file}" fájlban {n} érvénytelen koordinátájú pont kimaradt.',
     meshInvalid: 'A(z) "{file}" fájlban {n} érvénytelen koordinátájú háromszög kimaradt.',
     meshExternalSkipped: 'A(z) "{file}" fájl {n} textúrája vagy más erőforrása a fájlon kívül van, ezeket a Kubiro nem töltötte be. A Kubiro csak azt olvassa be, ami a fájlban van; az érintett felületek sima színnel látszanak.',
-    partsNotShown: 'A(z) "{file}" fájl {n} objektumát nem lehetett megjeleníteni ({names}). Ezek csatolt másolatok vagy olyan alakzatok, amelyeket a fájl nem tárol olvasható formában; minden más látszik.',
+    partsNotShown: 'A(z) "{file}" fájl {n} objektumát nem lehetett megjeleníteni ({names}). Ezek csatolt másolatok, a fájlban olvasható formában nem tárolt alakzatok, vagy a fájlonkénti 50 000 objektumos határ feletti objektumok; minden más látszik.',
     meshExternalData: 'A(z) "{file}" a geometria egy részét külön fájlban tárolja, ezért önmagában nem jeleníthető meg. Kérlek önálló fájlt nyiss meg (például .glb, amelyben minden benne van).',
     archiveTooLarge: 'A(z) "{file}" kicsomagolva {mb} MB-nál nagyobb lenne, ezért a Kubiro nem nyitotta meg.',
     pointCloudThinned: 'A(z) "{file}" {shown} pontja látszik a(z) {total}-ból (egyenletesen ritkítva, hogy a megjelenítő gyors maradjon).',
