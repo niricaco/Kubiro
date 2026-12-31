@@ -515,7 +515,8 @@ export interface ModelsApi {
   /**
    * Objects of the open IFC files, also those without a shape, which `elements` does not list: storeys, spaces, groups,
    * assemblies ... Other formats have none; `ModelInfo.attributeStatus` tells a file that could not be read this way.
-   * Added in Kubiro 1.110: optional, check that it exists.
+   * Added in Kubiro 1.110: optional, check that it exists. Since 1.112.1 the objects of one answer share equal types and
+   * properties, as those of `elements` do: treat them as read-only.
    */
   objects?(query?: ObjectQuery): ObjectInfo[];
   /** One object with its properties. Added in Kubiro 1.110: optional, check that it exists. */

@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.112.1] - 2026-12-31
+
+### Changed
+- Listing the objects of a big IFC file is faster for modules and needs much less memory: objects of the same type share its properties.
+
 ## [1.112.0] - 2026-12-31
 
 ### Added

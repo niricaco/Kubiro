@@ -94,14 +94,35 @@ function propertyData(data: IfcValueData, units: Units): PropertyData {
 const setInfos = (ps: IfcPropertySetInfo, units: Units): PropertyInfo[] =>
   ps.properties.map((p) => ({ set: ps.name, name: p.name, value: String(p.value), ...(p.data ? { data: propertyData(p.data, units) } : {}) }));
 
-const propertyInfos = (sets: IfcElementRecord['propertySets'], units?: Units) => sets.flatMap((ps) => setInfos(ps, units));
 
 const classificationOf = (c: IfcClassificationInfo): Classification => ({ ...c, ...(c.parentCodes ? { parentCodes: [...c.parentCodes] } : {}) });
 
+/**
+ * The copies made for one answer. Objects of a file share most of their types and property sets, so they share the copies too.
+ * Never kept for a second answer: each belongs to the module that asked.
+ */
+interface Copies {
+  types: Map<IfcElementRecord['typeInfo'], TypeInfo>;
+  sets: Map<IfcPropertySetInfo, PropertyInfo[]>;
+}
+const newCopies = (): Copies => ({ types: new Map(), sets: new Map() });
+
+const copyOnce = <K, V>(known: Map<K, V>, key: K, make: () => V): V => {
+  let copy = known.get(key);
+  if (copy === undefined) known.set(key, (copy = make()));
+  return copy;
+};
+
+const propertyInfos = (sets: IfcElementRecord['propertySets'], units: Units, copies: Copies): PropertyInfo[] =>
+  sets.flatMap((ps) => copyOnce(copies.sets, ps, () => setInfos(ps, units)));
+
+const sharedTypeInfo = (type: NonNullable<IfcElementRecord['typeInfo']>, units: Units, copies: Copies): TypeInfo =>
+  copyOnce(copies.types, type, () => typeInfoOf(type, units, copies));
+
 /** The type of an element as modules see it. */
-const typeInfoOf = (type: NonNullable<IfcElementRecord['typeInfo']>, units?: Units): TypeInfo => ({
+const typeInfoOf = (type: NonNullable<IfcElementRecord['typeInfo']>, units: Units, copies: Copies): TypeInfo => ({
   name: type.name,
-  properties: propertyInfos(type.propertySets, units),
+  properties: propertyInfos(type.propertySets, units, copies),
   ...(type.predefinedType ? { predefinedType: type.predefinedType } : {}),
   ...(type.elementType ? { elementType: type.elementType } : {}),
   ...(type.classifications ? { classifications: type.classifications.map(classificationOf) } : {}),
@@ -128,7 +149,7 @@ const partOfOf = (m: ObjectSource, list: NonNullable<IfcObjectData['partOf']>): 
   });
 
 /** An object of an IFC file as modules see it. */
-function objectInfo(m: ObjectSource, id: number, withProperties: boolean): ObjectInfo | null {
+function objectInfo(m: ObjectSource, id: number, withProperties: boolean, copies: Copies): ObjectInfo | null {
   const o = ifcObjectOf(m, id);
   if (!o) return null;
   const el = m.elements.get(id);
@@ -139,8 +160,8 @@ function objectInfo(m: ObjectSource, id: number, withProperties: boolean): Objec
     type: o.type,
     hasShape: !!el,
     attributes: attributesOf(o),
-    ...(withProperties ? { properties: propertyInfos(more?.propertySets ?? [], m.units) } : {}),
-    ...(more?.typeInfo ? { typeInfo: typeInfoOf(more.typeInfo, m.units) } : {}),
+    ...(withProperties ? { properties: propertyInfos(more?.propertySets ?? [], m.units, copies) } : {}),
+    ...(more?.typeInfo ? { typeInfo: sharedTypeInfo(more.typeInfo, m.units, copies) } : {}),
     ...(more?.materials ? { materials: [...more.materials] } : {}),
     ...(more?.predefinedType ? { predefinedType: more.predefinedType } : {}),
     ...(o.classifications ? { classifications: o.classifications.map(classificationOf) } : {}),
@@ -153,7 +174,7 @@ type ObjectSource = Pick<LoadedIfcModel, 'id' | 'visible' | 'elements' | 'units'
 export function findObject(models: readonly ObjectSource[], id: string): ObjectInfo | null {
   const at = id.lastIndexOf(':');
   const m = models.find((x) => x.id === id.slice(0, at));
-  return m ? objectInfo(m, Number(id.slice(at + 1)), true) : null;
+  return m ? objectInfo(m, Number(id.slice(at + 1)), true, newCopies()) : null;
 }
 
 export function listObjects(models: readonly ObjectSource[], q: ObjectQuery = {}): ObjectInfo[] {
@@ -161,6 +182,7 @@ export function listObjects(models: readonly ObjectSource[], q: ObjectQuery = {}
   const limit = q.limit ?? Infinity;
   let skip = q.offset && q.offset > 0 ? Math.floor(q.offset) : 0;
   const withProperties = !!q.include?.includes('properties');
+  const copies = newCopies();
   const out: ObjectInfo[] = [];
   if (!(limit > 0)) return out;
   for (const m of models) {
@@ -173,7 +195,7 @@ export function listObjects(models: readonly ObjectSource[], q: ObjectQuery = {}
           skip--;
           continue;
         }
-        const info = objectInfo(m, id, withProperties);
+        const info = objectInfo(m, id, withProperties, copies);
         if (info) out.push(info);
         if (out.length >= limit) return out;
       }
@@ -223,6 +245,7 @@ function describedInfo(el: IfcElementRecord, m: ObjectSource | undefined, want: 
 /** `m`: the model of the element, for what the element does not hold itself (units, and what else its file says of it). */
 export function elementInfo(el: IfcElementRecord, m?: ObjectSource): ElementInfo {
   const units = m?.units;
+  const copies = newCopies();
   return {
     id: el.id,
     modelId: el.modelId,
@@ -232,8 +255,8 @@ export function elementInfo(el: IfcElementRecord, m?: ObjectSource): ElementInfo
     storey: el.storeyName,
     box: box(el.worldBox) ?? { min: [0, 0, 0], max: [0, 0, 0] },
     ...(el.globalId ? { guid: el.globalId } : {}),
-    properties: propertyInfos(el.propertySets, units),
-    ...(el.typeInfo ? { typeInfo: typeInfoOf(el.typeInfo, units) } : {}),
+    properties: propertyInfos(el.propertySets, units, copies),
+    ...(el.typeInfo ? { typeInfo: typeInfoOf(el.typeInfo, units, copies) } : {}),
     ...(el.materials ? { materials: [...el.materials] } : {}),
     ...predefinedOf(el),
     ...describedInfo(el, m, { attributes: true, classifications: true, partOf: true }),
@@ -335,8 +358,7 @@ export function listElements(models: LoadedIfcModel[], q: ElementQuery = {}): El
   const want = { attributes: !!q.include?.includes('attributes'), classifications: !!q.include?.includes('classifications'), partOf: !!q.include?.includes('partOf') };
   const described = want.attributes || want.classifications || want.partOf;
   const withPredefined = !!q.include?.includes('predefinedType');
-  const typeInfos = new Map<IfcElementRecord['typeInfo'], TypeInfo>();
-  const sets = new Map<IfcPropertySetInfo, PropertyInfo[]>(); // elements share most of their property sets
+  const copies = newCopies();
   for (const m of models) {
     if (q.modelId && m.id !== q.modelId) continue;
     if (q.visibleOnly !== false && !m.visible) continue;
@@ -350,21 +372,11 @@ export function listElements(models: LoadedIfcModel[], q: ElementQuery = {}): El
       }
       out.push({ id: el.id, modelId: el.modelId, type: el.ifcType, name: el.name, path: elementPath(el), storey: el.storeyName, box: b ?? { min: [0, 0, 0], max: [0, 0, 0] }, ...(el.globalId ? { guid: el.globalId } : {}) });
       const added = out[out.length - 1];
-      if (withType && el.typeInfo) {
-        let info = typeInfos.get(el.typeInfo);
-        if (!info) typeInfos.set(el.typeInfo, (info = typeInfoOf(el.typeInfo, m.units)));
-        added.typeInfo = info;
-      }
+      if (withType && el.typeInfo) added.typeInfo = sharedTypeInfo(el.typeInfo, m.units, copies);
       if (withMaterials && el.materials) added.materials = [...el.materials];
       if (withPredefined) Object.assign(added, predefinedOf(el));
       if (described) Object.assign(added, describedInfo(el, m, want));
-      if (withProperties) {
-        added.properties = el.propertySets.flatMap((ps) => {
-          let infos = sets.get(ps);
-          if (!infos) sets.set(ps, (infos = setInfos(ps, m.units)));
-          return infos;
-        });
-      }
+      if (withProperties) added.properties = propertyInfos(el.propertySets, m.units, copies);
       if (out.length >= limit) return out;
     }
   }
