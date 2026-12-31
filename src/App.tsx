@@ -276,7 +276,7 @@ export default function App() {
   const scalePromptedRef = useRef<Set<string>>(new Set());
   const reopenPending = async () => {
     const items = await reopenPendingHandleModels();
-    if (items.length > 0) await loadFilesBuffers(items.map((m) => ({ fileName: m.fileName, buffer: m.buffer, storageId: m.id })), false, 'none');
+    if (items.length > 0) await loadFilesBuffers(items.map((m) => ({ fileName: m.fileName, buffer: m.buffer, storageId: m.id, asDrawing: true })), false, 'none');
     setPendingFiles(getPendingHandleModels().map((p) => p.fileName));
   };
   const [cloudProgress, setCloudProgress] = useState<{ name: string; loaded: number; total: number | null } | null>(null);
@@ -338,12 +338,12 @@ export default function App() {
   }, [docOpen]);
   // null: by itself (the document fills the window while no model of the user is open), otherwise what the user chose
   const [docWide, setDocWide] = useState<boolean | null>(null);
-  const patchDoc = useCallback((id: string, patch: DocPatch) => {
-    setDocs((prev) => prev.map((d) => (d.id === id ? { ...d, ...patch } : d)));
+  const patchDoc = useCallback((id: string, patch: DocPatch | ((d: DocItem) => DocPatch)) => {
+    setDocs((prev) => prev.map((d) => (d.id === id ? { ...d, ...(typeof patch === 'function' ? patch(d) : patch) } : d)));
   }, []);
-  const addDoc = (fileName: string, buffer: Uint8Array, unsaved = false) => {
+  const addDoc = (fileName: string, buffer: Uint8Array, state: Pick<DocItem, 'unsaved' | 'edited'> = {}) => {
     const id = `doc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    setDocs((prev) => [...prev, { id, fileName, buffer, unsaved }]);
+    setDocs((prev) => [...prev, { id, fileName, buffer, ...state }]);
     setActiveDocId(id);
     setDocOpen(true);
     return id;
@@ -536,6 +536,8 @@ export default function App() {
         storageId?: string;
         /** PDF only: skip the document/drawing detection and open as a drawing. */
         asDrawing?: boolean;
+        /** PDF only: changed in the document panel, so the file on the disk is not the same. */
+        edited?: boolean;
       }[],
       resetExisting = false,
       persistAction: 'none' | 'replace' | 'append' = 'none',
@@ -768,6 +770,7 @@ export default function App() {
             );
             if (pages[0].notice) setInfoMsg(pages[0].notice);
             if (pdfShort) for (const pg of pages) pg.model.shortName = pdfShort;
+            for (const pg of pages) pg.model.pdfEdited = entry.edited;
             model = pages[0].model;
             modelOffset = pages[0].modelOffset;
             model.rawBuffer = buf.byteLength <= 64 * 1024 * 1024 ? buf : undefined;
@@ -846,6 +849,7 @@ export default function App() {
                   fileName: entry.fileName,
                   buffer: buf,
                   addedAt: Date.now() + i,
+                  edited: entry.edited,
                 },
               ],
               false,
@@ -1040,6 +1044,8 @@ export default function App() {
               id: d.id,
               fileName: d.fileName.slice(DOC_FILE_PREFIX.length),
               buffer: d.buffer,
+              unsaved: d.unsaved,
+              edited: d.edited,
             })),
           );
           setActiveDocId(savedDocs[0].id);
@@ -1061,6 +1067,8 @@ export default function App() {
                 fileName: s.fileName,
                 buffer: s.buffer,
                 storageId: s.id,
+                asDrawing: true, // it stood in the 3D view: not to be judged again
+                edited: s.edited,
               })),
               true,
               'none',
@@ -2084,7 +2092,7 @@ export default function App() {
     hadModelsRef.current = models.length > 0;
   }, [models.length]);
   // the sample project does not count: someone who opens a document came to read it
-  const docIsWide = docWide ?? (docs.length > 0 && (models.length === 0 || workspaceModeRef.current === 'demo'));
+  const docIsWide = docs.length > 0 && (docWide ?? (models.length === 0 || workspaceModeRef.current === 'demo'));
   const effInspectorOpen = inspectorOpen && !wsHide.has('files') && !wsHide.has('tree') && !zen;
   const [displayMode, setDisplayMode] = useState<'shaded' | 'wireframe' | 'edges'>('shaded');
   const nextDisplayMode = () =>
@@ -2862,6 +2870,8 @@ export default function App() {
         fileName: DOC_FILE_PREFIX + d.fileName,
         buffer: d.buffer,
         addedAt: i,
+        unsaved: d.unsaved,
+        edited: d.edited,
       })),
       false,
     );
@@ -2871,7 +2881,9 @@ export default function App() {
     const d = docs.find((x) => x.id === id);
     if (!d) return;
     closeDoc(id);
-    await loadFilesBuffers([{ fileName: d.fileName, buffer: edited ?? d.buffer, asDrawing: true }], false, 'append');
+    setDocWide(null); // the drawing must not end up behind the panel
+    const data = edited ?? d.buffer;
+    await loadFilesBuffers([{ fileName: d.fileName, buffer: data, asDrawing: true, edited: d.edited || data !== d.buffer }], false, 'append');
     setActiveTab('models');
     setInspectorOpen(true);
   };
@@ -2881,7 +2893,7 @@ export default function App() {
     if (!m?.rawBuffer) return;
     const base = m.fileName.replace(/ · p\.\d+$/, '');
     const same = models.filter((x) => x.fileName.replace(/ · p\.\d+$/, '') === base).map((x) => x.id);
-    addDoc(base, m.rawBuffer);
+    addDoc(base, m.rawBuffer, { unsaved: m.pdfEdited, edited: m.pdfEdited });
     removeModels(same, false); // it is still open, as a document
   };
 
@@ -3890,9 +3902,10 @@ export default function App() {
           })()}
         </main>
 
-        {docOpen && (
+        {(docOpen || docs.length > 0) && (
           <React.Suspense fallback={null}>
           <DocPanel
+            hidden={!docOpen}
             docs={docs}
             activeId={activeDocId}
             width={clampDocWidth(docWidth, inspectorOpen ? sidebarWidth : 0)}
@@ -3904,7 +3917,7 @@ export default function App() {
             onOpenFile={() => docInputRef.current?.click()}
             onOpenAsDrawing={(id, data) => void openDocAsDrawing(id, data)}
             onPatchDoc={patchDoc}
-            onNewDoc={(name, data) => addDoc(name, data, true)}
+            onNewDoc={(name, data) => addDoc(name, data, { unsaved: true, edited: true })}
             wide={docIsWide}
             wideLeft={effInspectorOpen && window.innerWidth >= 1000 ? sidebarWidth : 0}
             onToggleWide={() => setDocWide(!docIsWide)}

@@ -5,11 +5,13 @@ export interface DocItem {
   buffer: Uint8Array;
   /** Changed here and not saved to a file since. */
   unsaved?: boolean;
+  /** Changed here at any time since it was opened: it is saved under its own name, never under the original one. */
+  edited?: boolean;
   /** Counts the changes that the open viewer does not show by itself (pages rearranged): it loads the file again. */
   rev?: number;
 }
 
-export type DocPatch = Partial<Pick<DocItem, 'buffer' | 'unsaved' | 'rev'>>;
+export type DocPatch = Partial<Pick<DocItem, 'buffer' | 'unsaved' | 'edited' | 'rev'>>;
 
 export const DOC_DEFAULT_WIDTH = 480;
 /** The 3D area keeps at least ~460 px: the panel may take what the window has left after the sidebar. */

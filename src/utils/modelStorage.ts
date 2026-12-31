@@ -26,6 +26,10 @@ export interface SavedWorkspaceModel {
   cloudAt?: number;
   /** Local file referenced by handle: the record holds no bytes (File System Access API). */
   handle?: DiskHandle;
+  /** PDF changed here: the bytes are kept, because the file on the disk does not have the changes. */
+  edited?: boolean;
+  /** Changes that are in no file yet (documents of the side panel). */
+  unsaved?: boolean;
 }
 
 // The workspace mode is per tab (sessionStorage). Until the pre-session data is claimed, the old
@@ -372,10 +376,10 @@ export async function saveWorkspaceModels(
         const origin = entry.cloudAt === undefined ? takeCloudOrigin(entry.fileName) : undefined;
         const cloudAt = entry.cloudAt ?? origin?.at;
         // a file held by the cloud cache is stored once: the tab keeps only a reference to it
-        const cloudRef = origin?.cacheKey;
+        const cloudRef = entry.edited ? undefined : origin?.cacheKey;
         const isDoc = entry.fileName.startsWith(DOC_FILE_PREFIX);
         // a local file is referenced by its disk handle (no bytes); without a handle it is not cached unless the user opted in
-        const keep = keepModelsInBrowser();
+        const keep = keepModelsInBrowser() || !!entry.edited;
         const handle = !cloudAt && !isDoc && !keep ? (entry.handle ?? fileHandleOf(entry.fileName)) : undefined;
         if (!cloudAt && !isDoc && !keep && !handle) continue;
         store.put({
@@ -387,6 +391,8 @@ export async function saveWorkspaceModels(
           ...(cloudAt ? { cloudAt } : {}),
           ...(cloudRef ? { cloudRef } : {}),
           ...(handle ? { handle } : {}),
+          ...(entry.edited ? { edited: true } : {}),
+          ...(entry.unsaved ? { unsaved: true } : {}),
         });
       }
       await done(tx);
@@ -405,7 +411,7 @@ export async function loadSavedWorkspaceModels(): Promise<SavedWorkspaceModel[]>
     const raw = await withWorkspaceDb(async (db) => {
       return (await reqResult(
         db.transaction(MODEL_STORE, 'readonly').objectStore(MODEL_STORE).getAll(sessionRange(sid))
-      )) as Array<{ id: string; fileName: string; buffer: Uint8Array | ArrayBuffer; addedAt: number; cloudAt?: number; cloudRef?: string; handle?: DiskHandle }>;
+      )) as Array<{ id: string; fileName: string; buffer: Uint8Array | ArrayBuffer; addedAt: number; cloudAt?: number; cloudRef?: string; handle?: DiskHandle; edited?: boolean; unsaved?: boolean }>;
     });
     pendingHandles = [];
     // records that are not restored now; a pending one keeps its record (it comes back on "Reopen" or the next visit)
@@ -452,6 +458,8 @@ export async function loadSavedWorkspaceModels(): Promise<SavedWorkspaceModel[]>
         buffer: item.buffer instanceof Uint8Array ? item.buffer : new Uint8Array(item.buffer),
         addedAt: item.addedAt || 0,
         ...(item.cloudAt ? { cloudAt: item.cloudAt } : {}),
+        ...(item.edited ? { edited: true } : {}),
+        ...(item.unsaved ? { unsaved: true } : {}),
       }))
       .sort((a, b) => a.addedAt - b.addedAt);
   } catch {

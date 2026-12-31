@@ -1,9 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Download, FileText, Highlighter, ImagePlus, LayoutGrid, Maximize2, Minimize2, Minus, MousePointer2, PanelRightClose, Pencil, Plus, Search, Type, X } from 'lucide-react';
 import { useTranslation } from '../i18n/useTranslation';
 import { loadPdfjs } from '../engine/pdfParser';
 import { pdfNameWith } from '../engine/pdfEdit';
-import { editsHash, savePdfEdits } from '../engine/pdfSave';
+import { editsHash, savePdfEdits, takeEdits } from '../engine/pdfSave';
 import { deliverFile } from '../utils/exportFile';
 import { clampDocWidth, DOC_DEFAULT_WIDTH, type DocItem, type DocPatch } from '../utils/docItems';
 import { PdfPages } from './PdfPages';
@@ -15,6 +15,11 @@ const PARAM = { create: 2, textColor: 12, drawColor: 21, highlightColor: 31 } as
 const HIGHLIGHTS = 'yellow=#FFFF98,green=#53FFBC,blue=#80EBFF,pink=#FFCBE6,red=#FF4F5F';
 /** Edits are written into the document this long after the last one (they survive a reload from then on). */
 const KEEP_AFTER_MS = 1200;
+/**
+ * Strokes made after each other belong to one drawing (a signature). It is finished after this pause: from then on a
+ * stroke that starts on it moves it, so the pause must be longer than anyone waits between two strokes.
+ */
+const DRAWING_DONE_MS = 15000;
 
 interface ViewerApi {
   currentPageNumber: number;
@@ -22,7 +27,13 @@ interface ViewerApi {
   currentScale: number;
   currentScaleValue: string;
   annotationEditorMode: { mode: number };
-  eventBus: { dispatch(name: string, data: unknown): void; on(name: string, cb: (e: never) => void): void };
+  eventBus: { dispatch(name: string, data: unknown): void; on(name: string, cb: (e: never) => void): void; off(name: string, cb: (e: never) => void): void };
+}
+
+/** The parts of PDF.js' editor manager used here. */
+interface EditorManager {
+  commitOrRemove(): void;
+  getLayer(pageIndex: number): { commitOrRemove(): boolean } | undefined;
 }
 
 interface ViewerProps {
@@ -49,8 +60,11 @@ const DocViewer: React.FC<ViewerProps> = ({ doc, editing, onPatch, flushRef }) =
   const [saveFailed, setSaveFailed] = useState(false);
   const onPatchRef = useRef(onPatch);
   onPatchRef.current = onPatch;
+  const drawing = useRef(false);
+  drawing.current = tool === MODE.draw;
 
-  useEffect(() => {
+  // a layout effect: its cleanup runs while the pages are still in the window, so the last edits can be read from them
+  useLayoutEffect(() => {
     let disposed = false;
     let cleanup: (() => void) | null = null;
     (async () => {
@@ -99,13 +113,14 @@ const DocViewer: React.FC<ViewerProps> = ({ doc, editing, onPatch, flushRef }) =
         let queue: Promise<unknown> = Promise.resolve();
         const keep = (leaving = false): Promise<Uint8Array> => {
           window.clearTimeout(timer);
+          const edits = leaving ? takeEdits(pdf) : null;
           const run = queue.then(async () => {
-            const hash = editsHash(pdf);
+            const hash = edits ? edits.hash : editsHash(pdf);
             if (hash !== keptHash) {
-              const bytes = hash === '' ? opened : await savePdfEdits(pdf);
+              const bytes = hash === '' ? opened : await savePdfEdits(pdf, edits ?? undefined);
               keptHash = hash;
               latest = bytes;
-              onPatchRef.current(doc.id, { buffer: bytes, unsaved: true, ...(leaving ? { rev: (doc.rev ?? 0) + 1 } : {}) });
+              onPatchRef.current(doc.id, { buffer: bytes, unsaved: true, edited: true, ...(leaving ? { rev: (doc.rev ?? 0) + 1 } : {}) });
               if (!disposed) setSaveFailed(false);
             }
             return latest;
@@ -114,31 +129,67 @@ const DocViewer: React.FC<ViewerProps> = ({ doc, editing, onPatch, flushRef }) =
           return run;
         };
         const area = containerRef.current;
+        let manager: EditorManager | null = null;
+        /** Ends what is being typed or drawn: PDF.js counts it among the edits only from then on. */
+        const finish = () => {
+          manager?.commitOrRemove();
+          for (let i = 0; i < pdf.numPages; i++) manager?.getLayer(i)?.commitOrRemove();
+        };
+        let pressed = false;
         const later = () => {
           window.clearTimeout(timer);
+          if (pressed) return; // in the middle of a stroke
           timer = window.setTimeout(() => {
             // a text still being typed is not final: it is kept once the typing is over
             const el = document.activeElement as HTMLElement | null;
             if (el?.isContentEditable && area.contains(el)) return later();
+            if (drawing.current) finish();
             void keep().catch(() => !disposed && setSaveFailed(true));
-          }, KEEP_AFTER_MS);
+          }, drawing.current ? DRAWING_DONE_MS : KEEP_AFTER_MS);
+        };
+        const press = () => {
+          pressed = true;
+          window.clearTimeout(timer);
+        };
+        const release = () => {
+          if (!pressed) return;
+          pressed = false;
+          if (drawing.current) onPatchRef.current(doc.id, { unsaved: true }); // not in the document yet, but already worth asking about
+          later();
+        };
+        // the tab goes to the background, perhaps for good: nothing waits any longer
+        const background = () => {
+          if (document.visibilityState !== 'hidden') return;
+          finish();
+          void keep().catch(() => !disposed && setSaveFailed(true));
         };
         const storage = pdf.annotationStorage as unknown as { onSetModified: (() => void) | null };
         storage.onSetModified = later;
         eventBus.on('editingstateschanged', later);
-        for (const type of ['pointerup', 'keyup', 'change'] as const) area.addEventListener(type, later);
+        for (const type of ['keyup', 'change'] as const) area.addEventListener(type, later);
+        area.addEventListener('pointerdown', press, true);
+        for (const type of ['pointerup', 'pointercancel'] as const) window.addEventListener(type, release);
+        document.addEventListener('visibilitychange', background);
         const flush = async () => {
-          if ((viewer.annotationEditorMode as unknown as number) > MODE.none) viewer.annotationEditorMode = { mode: MODE.none }; // ends typing
+          finish();
+          if ((viewer.annotationEditorMode as unknown as number) > MODE.none) viewer.annotationEditorMode = { mode: MODE.none };
           setTool(MODE.none);
           await new Promise((r) => window.setTimeout(r, 0));
           return keep();
         };
         flushRef.current = flush;
-        eventBus.on('annotationeditoruimanager', () => !disposed && setEditable(true));
+        eventBus.on('annotationeditoruimanager', (e: { uiManager: EditorManager }) => {
+          manager = e.uiManager;
+          if (!disposed) setEditable(true);
+        });
         cleanup = () => {
           api.current = null;
           if (flushRef.current === flush) flushRef.current = null;
-          for (const type of ['pointerup', 'keyup', 'change'] as const) area.removeEventListener(type, later);
+          for (const type of ['keyup', 'change'] as const) area.removeEventListener(type, later);
+          area.removeEventListener('pointerdown', press, true);
+          for (const type of ['pointerup', 'pointercancel'] as const) window.removeEventListener(type, release);
+          document.removeEventListener('visibilitychange', background);
+          finish();
           window.clearTimeout(timer);
           void keep(true)
             .catch(() => undefined)
@@ -158,11 +209,18 @@ const DocViewer: React.FC<ViewerProps> = ({ doc, editing, onPatch, flushRef }) =
     const v = api.current;
     if (!v || !editable) return;
     const next = mode === tool && mode !== MODE.image ? MODE.none : mode;
-    if (next !== tool) v.annotationEditorMode = { mode: next };
-    setTool(next);
-    if (next === MODE.text || next === MODE.draw) window.setTimeout(() => paint(color, next), 0);
     // the picture tool has nothing to click on the page: it asks for the file at once
-    if (next === MODE.image) window.setTimeout(() => param(PARAM.create, {}), 100);
+    const ready = () => (next === MODE.image ? param(PARAM.create, {}) : paint(color, next));
+    setTool(next);
+    if (next === tool) return ready();
+    // PDF.js may first draw pages again: the tool works from the moment it says so
+    const switched = (e: { mode: number }) => {
+      if (e.mode !== next) return;
+      v.eventBus.off('annotationeditormodechanged', switched);
+      ready();
+    };
+    v.eventBus.on('annotationeditormodechanged', switched);
+    v.annotationEditorMode = { mode: next };
   };
   const param = (type: number, value: unknown) => api.current?.eventBus.dispatch('switchannotationeditorparams', { source: window, type, value });
   const paint = (c: string, mode = tool) => {
@@ -296,6 +354,8 @@ const DocViewer: React.FC<ViewerProps> = ({ doc, editing, onPatch, flushRef }) =
 };
 
 interface Props {
+  /** Out of sight; pages being arranged are kept as they are. */
+  hidden: boolean;
   docs: DocItem[];
   activeId: string | null;
   width: number;
@@ -306,7 +366,7 @@ interface Props {
   onHide: () => void;
   onOpenFile: () => void;
   onOpenAsDrawing: (id: string, buffer?: Uint8Array) => void;
-  onPatchDoc: (id: string, patch: DocPatch) => void;
+  onPatchDoc: (id: string, patch: DocPatch | ((d: DocItem) => DocPatch)) => void;
   /** Opens a file made here (pages taken out) as a further document. */
   onNewDoc: (fileName: string, buffer: Uint8Array) => void;
   /** The panel covers the 3D view (nothing but documents is open, or the user asked for it). */
@@ -319,6 +379,7 @@ interface Props {
 }
 
 export const DocPanel: React.FC<Props> = ({
+  hidden,
   docs,
   activeId,
   width,
@@ -340,10 +401,12 @@ export const DocPanel: React.FC<Props> = ({
   const { t } = useTranslation();
   const active = docs.find((d) => d.id === activeId) ?? docs[0] ?? null;
   const [editing, setEditing] = useState(false);
-  const [pagesOf, setPagesOf] = useState<string | null>(null);
+  // documents whose pages are being arranged; true once something was changed there
+  const [arranged, setArranged] = useState<Record<string, boolean>>({});
+  const stopArranging = (id: string) => setArranged(({ [id]: _gone, ...rest }) => rest);
   const [error, setError] = useState<string | null>(null);
   const flushRef = useRef<(() => Promise<Uint8Array>) | null>(null);
-  const arranging = !!active && pagesOf === active.id;
+  const arranging = !!active && active.id in arranged;
   /** The active document with everything edited so far; null when the edits cannot be written into it. */
   const current = async (): Promise<Uint8Array | null> => {
     if (!active) return null;
@@ -358,14 +421,25 @@ export const DocPanel: React.FC<Props> = ({
   const save = async () => {
     const data = await current();
     if (!data || !active) return;
-    const name = active.unsaved || data !== active.buffer ? pdfNameWith(active.fileName, t.docs.suffixEdited) : active.fileName;
+    const name = active.edited || data !== active.buffer ? pdfNameWith(active.fileName, t.docs.suffixEdited) : active.fileName;
     const result = await deliverFile(new Blob([data as BlobPart], { type: 'application/pdf' }), name, active.fileName);
-    if (result !== 'cancelled') onPatchDoc(active.id, { unsaved: false });
+    if (result !== 'cancelled') onPatchDoc(active.id, (d) => (d.buffer === data ? { unsaved: false } : {})); // changed again meanwhile: not saved
+  };
+  const close = async (d: DocItem) => {
+    let changed = !!d.unsaved || !!arranged[d.id];
+    if (!changed && d.id === active?.id && !arranging) {
+      // the last seconds of work may not be in the document yet
+      const data = await current();
+      changed = data !== d.buffer;
+    }
+    if (changed && !window.confirm(t.docs.closeUnsaved.replace('{file}', d.fileName))) return;
+    stopArranging(d.id);
+    onCloseDoc(d.id);
   };
   const headBtn = 'px-1.5 py-0.5 rounded text-[11px] whitespace-nowrap flex items-center gap-1';
   return (
     <aside
-      className={`${wide ? 'absolute inset-y-0 right-0 z-30' : 'relative shrink-0 h-full'} flex flex-col bg-[#121822] border-l border-white/10`}
+      className={`${wide ? 'absolute inset-y-0 right-0 z-30' : 'relative shrink-0 h-full'} ${hidden ? 'hidden' : 'flex'} flex-col bg-[#121822] border-l border-white/10`}
       style={wide ? { left: wideLeft } : { width }}
       data-testid="doc-panel"
       data-wide={wide}
@@ -414,7 +488,7 @@ export const DocPanel: React.FC<Props> = ({
               {d.fileName}
               {d.unsaved && <span title={t.docs.unsaved}> •</span>}
             </button>
-            <button className="p-0.5 rounded hover:bg-white/10" aria-label={t.docs.close} title={t.docs.close} onClick={() => (!d.unsaved || window.confirm(t.docs.closeUnsaved.replace('{file}', d.fileName))) && onCloseDoc(d.id)}>
+            <button className="p-0.5 rounded hover:bg-white/10" aria-label={t.docs.close} title={t.docs.close} onClick={() => void close(d)}>
               <X className="w-3 h-3" />
             </button>
           </div>
@@ -450,7 +524,7 @@ export const DocPanel: React.FC<Props> = ({
             className={`${headBtn} hover:bg-white/10`}
             title={t.docs.pagesTitle}
             onClick={async () => {
-              if (await current()) setPagesOf(active.id);
+              if (await current()) setArranged((prev) => ({ ...prev, [active.id]: false }));
             }}
             data-testid="doc-pages"
           >
@@ -485,22 +559,24 @@ export const DocPanel: React.FC<Props> = ({
           </button>
         </div>
       )}
-      {active && arranging ? (
-        <PdfPages
-          key={`${active.id}:pages`}
-          source={{ name: active.fileName, data: active.buffer }}
-          others={docs.filter((d) => d.id !== active.id).map((d) => ({ name: d.fileName, data: d.buffer }))}
-          onCancel={() => setPagesOf(null)}
-          onDone={(buffer) => {
-            onPatchDoc(active.id, { buffer, unsaved: true, rev: (active.rev ?? 0) + 1 });
-            setPagesOf(null);
-          }}
-          onExtract={(name, buffer) => {
-            setPagesOf(null);
-            onNewDoc(name, buffer);
-          }}
-        />
-      ) : active ? (
+      {docs
+        .filter((d) => d.id in arranged)
+        .map((d) => (
+          <div key={`${d.id}:pages`} className={arranging && d.id === active?.id ? 'flex-1 min-h-0 flex flex-col' : 'hidden'}>
+            <PdfPages
+              source={{ name: d.fileName, data: d.buffer }}
+              others={docs.filter((o) => o.id !== d.id).map((o) => ({ name: o.fileName, data: o.buffer }))}
+              onChanged={(changed) => setArranged((prev) => (d.id in prev && prev[d.id] !== changed ? { ...prev, [d.id]: changed } : prev))}
+              onCancel={() => stopArranging(d.id)}
+              onDone={(buffer) => {
+                onPatchDoc(d.id, { buffer, unsaved: true, edited: true, rev: (d.rev ?? 0) + 1 });
+                stopArranging(d.id);
+              }}
+              onExtract={onNewDoc}
+            />
+          </div>
+        ))}
+      {hidden || arranging ? null : active ? (
         <DocViewer key={`${active.id}:${active.rev ?? 0}`} doc={active} editing={editing} onPatch={onPatchDoc} flushRef={flushRef} />
       ) : (
         <div className="flex-1 flex flex-col items-center justify-center gap-3 text-sm text-slate-400 p-6 text-center">

@@ -76,10 +76,12 @@ interface Props {
   onDone: (data: Uint8Array) => void;
   onExtract: (name: string, data: Uint8Array) => void;
   onCancel: () => void;
+  /** Whether the pages differ from the document's. */
+  onChanged: (changed: boolean) => void;
 }
 
 /** Pages of a PDF as pictures: add other files (merge), reorder, turn, delete, take some out into a new file. */
-export const PdfPages: React.FC<Props> = ({ source, others, onDone, onExtract, onCancel }) => {
+export const PdfPages: React.FC<Props> = ({ source, others, onDone, onExtract, onCancel, onChanged }) => {
   const { t } = useTranslation();
   const [items, setItems] = useState<PageItem[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -92,6 +94,13 @@ export const PdfPages: React.FC<Props> = ({ source, others, onDone, onExtract, o
   const alive = useRef(true);
   const fileInput = useRef<HTMLInputElement | null>(null);
   const changed = items.some((it, i) => it.source !== 0 || it.page !== i + 1 || it.turn !== 0) || items.length !== (sources.current[0]?.doc.numPages ?? 0);
+
+  const wasChanged = useRef(false);
+  useEffect(() => {
+    if (busy || wasChanged.current === changed) return;
+    wasChanged.current = changed;
+    onChanged(changed);
+  });
 
   const add = async (files: PdfSource[]) => {
     setBusy(true);

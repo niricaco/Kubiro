@@ -311,6 +311,8 @@ export interface LoadedIfcModel {
   /** `elevation` is in metres: what the file states, from its own zero level, not moved by `originOffset`. 0 when the format has none. */
   storeys: { name: string; elevation: number; count: number; /** Height at which the file places the storey, metres, before the model is moved by `originOffset`. */ placedAt?: number }[];
   rawBuffer?: Uint8Array;
+  /** A PDF changed in the document panel before it was opened as a drawing: `rawBuffer` is the only copy of the changes. */
+  pdfEdited?: boolean;
   /** Were type objects / materials found? Left out by loaders that do not look for them (see LinkedDataStatus). */
   typeStatus?: LinkedDataStatus;
   /** Data types and raw values of the properties, and the predefined types of the elements or their types. */
