@@ -139,6 +139,7 @@ test("another PDF is merged in, and pages can be deleted or taken out", async ({
 test("open documents are merged with one click; a file that cannot be read is named", async ({ page }) => {
   await openSpec(page);
   await page.setInputFiles("[data-testid=doc-file-input]", "tests/fixtures/plan-rev.pdf");
+  await expect(page.locator(".pdfViewer .page")).toHaveCount(1); // the second document is the one shown
   await page.getByTestId("doc-pages").click();
   await expect(page.getByTestId("pdf-page")).toHaveCount(1);
   await page.getByTestId("pdf-pages-add-open").click();
@@ -480,4 +481,20 @@ test("a document from a cloud link does not expire while it has unsaved changes,
   await expect.poll(() => record()).toEqual({ heldCloudAt: at, edited: true });
   await saved(page);
   await expect.poll(() => record()).toEqual({ cloudAt: at, edited: true });
+});
+
+test("a PDF drawing is read once for its lines and its picture", async ({ page }) => {
+  await page.addInitScript(() => {
+    const post = Worker.prototype.postMessage;
+    const seen = ((window as unknown as { pdfReads: number[] }).pdfReads = []) as number[];
+    Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
+      const m = args[0] as { action?: string; data?: { pageIndex?: number } } | undefined;
+      if (m?.action === "GetOperatorList") seen.push(m.data?.pageIndex ?? -1);
+      return (post as (...a: unknown[]) => void).apply(this, args);
+    } as typeof post;
+  });
+  await page.goto("/");
+  await page.setInputFiles("input[type=file]", "tests/fixtures/plan.pdf");
+  await expect(page.getByTestId("scale-control").first()).toBeAttached({ timeout: 30_000 });
+  expect(await page.evaluate(() => (window as unknown as { pdfReads: number[] }).pdfReads)).toEqual([0]);
 });

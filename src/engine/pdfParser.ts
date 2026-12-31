@@ -3,9 +3,11 @@ import * as THREE from "three";
 import type { LoadedIfcModel } from "../types/bim";
 import type { Language } from "../i18n/LanguageContext";
 import { parseCadFile } from "./cadParser";
-import { extractPdfPage } from "./pdfExtract";
+import { extractPdfPage, imageOperators } from "./pdfExtract";
 import { pictureMaxSide, renderPagePicture, type PicturePlacement } from "./pdfPicture";
 import type { CadLayerResult } from "./cadWorker";
+import { readOperators, type PageOperators } from "./pdfOperators";
+import type { PDFPageProxy } from "pdfjs-dist";
 // pdf.js (Apache-2.0) is loaded on first use; its worker is a separate hashed file.
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
@@ -74,10 +76,18 @@ export function kindOfPdf(pages: PdfPageStats[]): "document" | "drawing" {
   return sum("images") > 0 && paths <= 5 ? "document" : "drawing";
 }
 
+/** What one page says: its drawing operators and its text. */
+interface PageContent {
+  ops: PageOperators;
+  text: Awaited<ReturnType<PDFPageProxy["getTextContent"]>>;
+}
+
 /** A PDF that has been read to decide its kind; the drawing importer goes on with it instead of reading it again. */
 export interface OpenedPdf {
   kind: "document" | "drawing";
   task: PdfTask;
+  /** The pages read so far, by number; the importer takes each one out as it uses it. */
+  pages: Map<number, PageContent>;
 }
 type PdfTask = ReturnType<Awaited<ReturnType<typeof loadPdfjs>>["getDocument"]>;
 
@@ -88,27 +98,33 @@ type PdfTask = ReturnType<Awaited<ReturnType<typeof loadPdfjs>>["getDocument"]>;
 export async function openPdf(buffer: Uint8Array): Promise<OpenedPdf> {
   const pdfjs = await loadPdfjs();
   const task = pdfjs.getDocument({ data: buffer.slice(), verbosity: 0 });
+  const read: OpenedPdf["pages"] = new Map();
   try {
     const doc = await task.promise;
     const pages: PdfPageStats[] = [];
-    const images = new Set<number>([pdfjs.OPS.paintImageXObject, pdfjs.OPS.paintInlineImageXObject, pdfjs.OPS.paintImageMaskXObject]);
+    const images = imageOperators(pdfjs.OPS);
     for (let p = 1; p <= Math.min(2, doc.numPages); p++) {
       const page = await doc.getPage(p);
-      const ops = await page.getOperatorList();
+      const ops = await readOperators(page);
       const view = page.getViewport({ scale: 1 });
       const stats: PdfPageStats = { paths: 0, texts: 0, images: 0, width: view.width, height: view.height };
       for (const fn of ops.fnArray) {
         if (fn === pdfjs.OPS.constructPath) stats.paths++;
         else if (images.has(fn)) stats.images++;
       }
-      stats.texts = (await page.getTextContent()).items.length;
+      const text = await page.getTextContent();
+      stats.texts = text.items.length;
+      read.set(p, { ops, text });
       pages.push(stats);
     }
     const kind = kindOfPdf(pages);
-    if (kind === "document") await task.destroy();
-    return { kind, task };
+    if (kind === "document") {
+      read.clear();
+      await task.destroy();
+    }
+    return { kind, task, pages: read };
   } catch {
-    return { kind: "drawing", task }; // the importer says what is wrong with the file
+    return { kind: "drawing", task, pages: read }; // the importer says what is wrong with the file
   }
 }
 
@@ -148,16 +164,19 @@ export async function parsePdfFile(
       onProgress?.(10 + Math.round((80 * (p - 1)) / pages));
       const page = await doc.getPage(p);
       const view = page.getViewport({ scale: 1 });
+      // read once: the lines come from the same operator list the picture below is painted from
+      const content = opened?.pages.get(p);
+      opened?.pages.delete(p);
       const { done, imageCount, scales } = await extractPdfPage(
-        page as never,
+        {
+          getOperatorList: async () => content?.ops ?? (await readOperators(page)),
+          getTextContent: async () => content?.text ?? (await page.getTextContent()),
+        },
         pdfjs.OPS as never,
         ocg as never,
         (id) => ocg.isVisible({ type: "OCG", id } as never),
         ((page as unknown as { rotate?: number }).rotate ?? 0) as number,
       );
-      // the extraction's operator list is freed before the picture is rendered (which parses the page again), so the
-      // two never sit in memory together
-      (page as unknown as { cleanup?: () => void }).cleanup?.();
       const segs = done.layers.reduce((n, l) => n + l.positions.length / 6, 0);
       let image:
         | {
