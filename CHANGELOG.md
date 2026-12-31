@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.112.0] - 2026-12-31
+
+### Added
+- Modules get more about the rooms and levels of an IFC file: the plan outline and height of rooms that have no body, and the height at which each level stands in the viewer. Rooms whose faces look partly in and partly out are now recognised as closed. See docs/modules.md.
+
 ## [1.111.1] - 2026-12-31
 
 ### Fixed

@@ -30,7 +30,7 @@ What the host offers (see `api.ts` for the exact types):
 | Area | Calls |
 |---|---|
 | `viewport` | `pick` (point, face normal, element, with snapping), `project`, `ray`, `addObject`, `requestRender`, `canvas`, `setPointerInterceptor` / `release`, `onFrame`, `camera`, `focus`, `setCamera` (camera at a position looking at a target) |
-| `models` | `list`, `element(id)` (type, name, level, box, properties, and `guid`: the element's own id in its file, stable for the same file; across edits only for IFC and drawings), `elements`, `geometry(id)` (the element's triangles in viewer space, a copy; `roundSides` for a round IFC part, 1.97+), `selection()` and `onSelect(cb)` (the selected element; null when cleared; 1.99+), `onChange`, `list` entries carry `lengthUnit` (metres per unit of the file) when the format states one, and `storeys` (`name`, `elevation` in metres) |
+| `models` | `list`, `element(id)` (type, name, level, box, properties, and `guid`: the element's own id in its file, stable for the same file; across edits only for IFC and drawings), `elements`, `geometry(id)` (the element's triangles in viewer space, a copy; `roundSides` for a round IFC part, 1.97+), `selection()` and `onSelect(cb)` (the selected element; null when cleared; 1.99+), `onChange`, `list` entries carry `lengthUnit` (metres per unit of the file) when the format states one, and `storeys` (`name`, `elevation` in metres, `viewerHeight` 1.112+) |
 | `clash` | `results()` (the viewer's last clash run, elements as `modelId:id`), `truncated()`, `onChange`, `snapshot(id, { width?, height? })` (a PNG of one clash: both elements highlighted, camera on the overlap, walls in front cut away; optional, check it exists), `lastRun()` (when and with which files and tolerances the last run was started; null before the first run; optional, 1.97+), `tested(idA, idB)` (were these two elements checked against each other in that run, after its targets, groups, hidden types and storeys and visible-only; false for unknown elements and ones opened after the run; optional, 1.97+) |
 | `ui` | `addPanel`, `addKeyHandler` (runs before Kubiro's own shortcuts), `notify`, `saveFile` |
 | `storage` | `get` / `set` / `del`, private to the module, kept in the browser |
@@ -116,7 +116,9 @@ id you have met before, a file may lead in a circle. `host.models.objects({ type
 The `elevation` of a storey is in metres since 1.111.1; before, it came in the IFC file's own length unit (3000 in a millimetre file), so
 a module that also supports older versions multiplies it there by `lengthUnit ?? 1`. It is the height the file states
 (`IfcBuildingStorey.Elevation`), counted from the building's own zero level. It is not a viewer height: `originOffset` is not in it, and
-neither is the height at which the file places the building. It is 0 when the file states none.
+neither is the height at which the file places the building. It is 0 when the file states none. To compare a storey with geometry, use
+`viewerHeight` (1.112+): the height (viewer Y, metres) at which the file places the storey. It is left out when the file gives no
+placement for the storey, or places several storeys of the same name at different heights.
 
 Spaces (1.111+): `await host.models.spaces()` gives the rooms of the visible models, one entry per model: `{ modelId, status, spaces,
 truncated }`. `status` is `'read'`, `'none'` (the file has no spaces) or `'unsupported'` (a format without spaces, or a file that could
@@ -127,7 +129,12 @@ are read from the file again for every call, in the background for files from 2 
 read one after the other, and calls for the same model at the same time share one read.
 `spaces({ shapes: false })` gives the list at once. Limits: 20 000 spaces per model (`truncated` is then true), 50 000 triangles per
 space and 3 million per model; files over 64 MB are not kept by Kubiro, so their spaces come without a boundary. `missing` says why
-`geometry` is null: `'none'`, `'tooBig'` or `'fileNotKept'`. Properties and part relations: `host.models.object(space.id)`.
+`geometry` is null: `'none'`, `'tooBig'` or `'fileNotKept'`. Some files give rooms no body, only a plan outline or a box around them. Then
+(and also beside a body, when the file has them) a space has (1.112+) `footprint: { outlines, from }` and `height` (metres, of the box).
+`outlines` are lists of corners in viewer space at the bottom of the room, each closed without repeating its first corner, the largest first;
+smaller ones inside it are holes. `from` is `'curve'` for an outline the file draws, or `'box'` when there is only the box: the room itself may be smaller
+then. Outlines with arcs are not read (the box is given instead). Since 1.112 a boundary whose faces look partly in and partly out counts as `closed`
+when it is watertight, and its faces are handed over looking outwards (up to 20 000 triangles). Properties and part relations: `host.models.object(space.id)`.
 
 `?open=<address>` in the address of Kubiro does the same at start. Build the app under a sub-path with
 `VITE_BASE_PATH=/some/path/ npm run build`.

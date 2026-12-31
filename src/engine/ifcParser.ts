@@ -16,6 +16,7 @@ import { yieldNow } from '../utils/yieldNow';
 import { BatchGeometryView } from './batchGeometry';
 import { installBatchCulling, spatialOrder } from '../utils/batchCulling';
 import { createStepIndexer, type StepIndex } from './stepText';
+import { createPlacementReader, placementOf } from './ifcPlacement';
 import { beyondRecord, readIfcObjects, type IfcObjects } from './ifcObjects';
 import { readPredefinedType } from './ifcPredefined';
 import { createRoundBodyTest, readElementHeader, readPropertySetsFromText, type TextPropertySets } from './ifcText';
@@ -698,9 +699,15 @@ async function parseIfcThrough(
 
   const elements = new Map<number, IfcElementRecord>();
   const typeSet = new Set<string>();
-  const storeyCounts = new Map<string, { name: string; elevation: number; count: number }>();
+  const storeyCounts = new Map<string, { name: string; elevation: number; count: number; placedAt?: number }>();
+  const readPlacement = stepIndex ? createPlacementReader(stepIndex) : null;
   for (const st of storeys) {
-    storeyCounts.set(st.name, { name: st.name, elevation: st.elevation, count: 0 });
+    const place = readPlacement ? placementOf(stepIndex!, st.id, readPlacement) : null;
+    const placedAt = place ? Number((place.elements[14] * (lengthUnit ?? 1)).toPrecision(12)) : undefined; // Z of the file is up
+    const twin = storeyCounts.get(st.name);
+    // levels with the same name count as one; it has a height only when they agree
+    const agreed = placedAt !== undefined && (!twin || (twin.placedAt !== undefined && Math.abs(twin.placedAt - placedAt) < 1e-3));
+    storeyCounts.set(st.name, { name: st.name, elevation: st.elevation, count: 0, ...(agreed ? { placedAt } : {}) });
   }
 
   let hasPredefinedType = false;

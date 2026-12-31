@@ -232,7 +232,15 @@ export interface ModelInfo {
    * building. It is not a viewer height: `originOffset` is not in it, nor the height at which the file places the building.
    * 0 when the file states none, and for formats without storeys.
    */
-  storeys: { name: string; elevation: number }[];
+  storeys: {
+    name: string;
+    elevation: number;
+    /**
+     * Height (viewer Y, metres) at which the IFC file places the storey: to be compared with `box`, `geometry` and `spaces`.
+     * Left out when the file gives the storey no placement that can be read, and for other formats. Added in 1.112.
+     */
+    viewerHeight?: number;
+  }[];
   /**
    * Translation the viewer applied to the file's coordinates: viewer = file + originOffset (Y up). Lets a module place
    * data made from the file's own coordinates (e.g. by a command-line run) in the viewer, and the other way round.
@@ -454,8 +462,17 @@ export interface SpaceInfo {
   storey: string;
   /** Its boundary in viewer space like `models.geometry(id)`, always with an index; null when there is none, see `missing`. */
   geometry: (ElementGeometry & { index: Uint32Array }) | null;
-  /** Is the boundary a closed surface? Only then it has a volume. */
+  /** Is the boundary a closed surface? Only then it has a volume. Its faces all look outwards then, also when the file has them mixed (1.112+). */
   closed: boolean;
+  /**
+   * Plan outline of the space, when the file has one ('curve') or at least a box around the space ('box': the room itself may
+   * be smaller, an L-shaped one for example). Corners in viewer space at the bottom of the space, each outline closed without
+   * repeating its first corner, the largest first: smaller ones inside it are holes. Outlines with arcs are not read, the
+   * box is given then. Added in 1.112, like `height`; also there when `geometry` is not, but not with `shapes: false`.
+   */
+  footprint?: { outlines: Vec3[][]; from: 'curve' | 'box' };
+  /** Height in metres of the box the file gives around the space. */
+  height?: number;
   /**
    * Why `geometry` is null: 'none' = the file gives no usable shape, 'tooBig' = more than 50 000 triangles, or its model would
    * have more than 3 million, 'fileNotKept' = Kubiro keeps files up to 64 MB only. Left out with `shapes: false`.

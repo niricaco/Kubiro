@@ -2,11 +2,13 @@
 // file only when a module asks, by the same engine that reads the elements, and are not kept afterwards.
 import * as THREE from 'three';
 import type { IfcObjectData, LoadedIfcModel } from '../types/bim';
-import { checkSolid } from '../utils/solidCheck';
+import { checkSolid, facesToTurn, turnFace } from '../utils/solidCheck';
 import { yieldNow } from '../utils/yieldNow';
 import type { IfcGeometryChunk } from './ifcExtract';
+import { createPlanReader, type Footprint } from './ifcFootprint';
 import { ifcObjectOf } from './ifcObjects';
 import { readIfcShapes } from './ifcParser';
+import { createStepIndexer } from './stepText';
 
 /** More spaces than any real building has; the rest is left out and the answer says so. */
 export const MAX_SPACES = 20_000;
@@ -14,6 +16,8 @@ export const MAX_SPACES = 20_000;
 export const MAX_SPACE_TRIANGLES = 50_000;
 /** Shapes of one answer together, about 150 MB. */
 const MAX_ALL_TRIANGLES = 3_000_000;
+/** Up to this many, faces that look partly in and partly out are turned the same way; for more it would take too long. */
+const MAX_TURN_TRIANGLES = 20_000;
 const MAX_STEPS_UP = 32;
 
 export interface SpaceShape {
@@ -26,6 +30,9 @@ export interface SpaceRecord {
   data: IfcObjectData;
   storey: string;
   shape: SpaceShape | null;
+  /** Plan outline and height, when the file gives them; the outline where the viewer shows the building. */
+  footprint?: Footprint;
+  height?: number;
   /** Why there is no shape. */
   missing?: 'none' | 'tooBig' | 'fileNotKept';
 }
@@ -35,7 +42,7 @@ export interface ModelSpaces {
   truncated: boolean;
 }
 
-type SpaceModel = Pick<LoadedIfcModel, 'elements' | 'ifcObjects' | 'rawBuffer' | 'originOffset'>;
+type SpaceModel = Pick<LoadedIfcModel, 'elements' | 'ifcObjects' | 'rawBuffer' | 'originOffset' | 'lengthUnit'>;
 
 /** Name of the storey an object is in, up through the spaces and storeys it is a part of. */
 function storeyOf(m: SpaceModel, id: number): string {
@@ -96,7 +103,13 @@ function join(list: THREE.BufferGeometry[]): SpaceShape {
   }
   const triangles = new Float64Array(corners * 3);
   for (let i = 0; i < corners; i++) for (let k = 0; k < 3; k++) triangles[i * 3 + k] = positions[index[i] * 3 + k];
-  return { positions, index, closed: checkSolid(triangles).closed };
+  if (checkSolid(triangles).closed) return { positions, index, closed: true };
+  const turn = index.length / 3 <= MAX_TURN_TRIANGLES ? facesToTurn(triangles) : null;
+  if (!turn) return { positions, index, closed: false };
+  for (let f = 0; f < turn.length; f++) if (turn[f]) turnFace(triangles, f);
+  if (!checkSolid(triangles).closed) return { positions, index, closed: false }; // as the file has it
+  for (let f = 0; f < turn.length; f++) if (turn[f]) [index[f * 3], index[f * 3 + 1]] = [index[f * 3 + 1], index[f * 3]];
+  return { positions, index, closed: true };
 }
 
 /** Reads under way, by the data of the file: a second caller gets the same one. */
@@ -107,7 +120,11 @@ let queue: Promise<unknown> = Promise.resolve();
 /** Every caller gets shapes of its own: a module may change its arrays or hand them to a worker. */
 const ownCopy = (r: ModelSpaces): ModelSpaces => ({
   ...r,
-  spaces: r.spaces.map((s) => (s.shape ? { ...s, shape: { ...s.shape, positions: s.shape.positions.slice(), index: s.shape.index.slice() } } : { ...s })),
+  spaces: r.spaces.map((s) => ({
+    ...s,
+    ...(s.shape ? { shape: { ...s.shape, positions: s.shape.positions.slice(), index: s.shape.index.slice() } } : {}),
+    ...(s.footprint ? { footprint: { ...s.footprint, outlines: s.footprint.outlines.map((o) => o.map((p): [number, number, number] => [...p])) } } : {}),
+  })),
 });
 
 export function readIfcSpaces(m: SpaceModel, options: { shapes?: boolean } = {}): Promise<ModelSpaces> {
@@ -137,8 +154,12 @@ async function read(m: SpaceModel, shapes: boolean): Promise<ModelSpaces> {
 
   const pieces = new Map<number, THREE.BufferGeometry[]>();
   let tooBig = new Set<number>();
+  let planOf: ReturnType<typeof createPlanReader> | null = null;
+  const offset = m.originOffset ?? [0, 0, 0];
   if (shapes && m.rawBuffer) {
-    const offset = m.originOffset ?? [0, 0, 0];
+    const indexer = createStepIndexer(m.rawBuffer);
+    while (!indexer.advance(8 * 1024 * 1024)) await yieldNow();
+    planOf = createPlanReader(indexer.finish(), m.lengthUnit ?? 1);
     tooBig = await readIfcShapes(m.rawBuffer, { ids, perElement: MAX_SPACE_TRIANGLES, together: MAX_ALL_TRIANGLES }, (chunk) => place(chunk, pieces, offset));
   }
   const spaces: SpaceRecord[] = [];
@@ -147,7 +168,17 @@ async function read(m: SpaceModel, shapes: boolean): Promise<ModelSpaces> {
     const list = tooBig.has(id) ? undefined : pieces.get(id);
     pieces.delete(id);
     const missing = tooBig.has(id) ? 'tooBig' : m.rawBuffer ? 'none' : 'fileNotKept';
-    spaces.push({ id, data: ifcObjectOf(m, id)!, storey: storeyOf(m, id), shape: list ? join(list) : null, ...(list || !shapes ? {} : { missing }) });
+    const { footprint, height } = planOf?.(id) ?? {};
+    for (const p of footprint?.outlines.flat() ?? []) for (let k = 0; k < 3; k++) p[k] += offset[k];
+    spaces.push({
+      id,
+      data: ifcObjectOf(m, id)!,
+      storey: storeyOf(m, id),
+      shape: list ? join(list) : null,
+      ...(footprint ? { footprint } : {}),
+      ...(height !== undefined ? { height } : {}),
+      ...(list || !shapes ? {} : { missing }),
+    });
     if (shapes && performance.now() - last > 16) {
       await yieldNow(); // up to millions of triangles are checked here: the page must stay usable
       last = performance.now();

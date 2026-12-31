@@ -200,6 +200,8 @@ export async function listSpaces(models: readonly LoadedIfcModel[], q: { modelId
         storey: s.storey,
         geometry: s.shape ? { positions: s.shape.positions, index: s.shape.index } : null,
         closed: !!s.shape?.closed,
+        ...(s.footprint ? { footprint: s.footprint } : {}),
+        ...(s.height !== undefined ? { height: s.height } : {}),
         ...(s.missing ? { missing: s.missing } : {}),
       })),
     });
@@ -245,7 +247,7 @@ export function modelInfo(m: Pick<LoadedIfcModel, 'id' | 'fileName' | 'visible' 
     fileName: m.fileName,
     visible: m.visible,
     elementCount: m.elementCount,
-    storeys: m.storeys.map((s) => ({ name: s.name, elevation: s.elevation })),
+    storeys: m.storeys.map((s) => ({ name: s.name, elevation: s.elevation, ...(s.placedAt !== undefined ? { viewerHeight: s.placedAt + (m.originOffset?.[1] ?? 0) } : {}) })),
     ...(m.lengthUnit ? { lengthUnit: m.lengthUnit } : {}),
     typeStatus: m.typeStatus ?? 'unsupported',
     materialStatus: m.materialStatus ?? 'unsupported',

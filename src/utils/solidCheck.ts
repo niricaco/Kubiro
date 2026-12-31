@@ -139,6 +139,98 @@ export function checkSolid(T: Float64Array): Solid {
   return quick.closed ? quick : checkWelded(T, weldNear(T, same));
 }
 
+/** The corners among `points` that lie on the edge from p to q, with both ends, in order. */
+function cutEdge(T: Float64Array, at: number[], p: number, q: number, points: number[]): number[] {
+  const o = at[p], d = at[q];
+  const dx = T[d] - T[o], dy = T[d + 1] - T[o + 1], dz = T[d + 2] - T[o + 2];
+  const len = Math.hypot(dx, dy, dz);
+  const on: [number, number][] = [];
+  for (const k of points) {
+    if (k === p || k === q) continue;
+    const x = T[at[k]] - T[o], y = T[at[k] + 1] - T[o + 1], z = T[at[k] + 2] - T[o + 2];
+    const along = (x * dx + y * dy + z * dz) / len;
+    if (along <= 0 || along >= len) continue;
+    const f = along / len;
+    if (Math.hypot(x - dx * f, y - dy * f, z - dz * f) <= WELD_M) on.push([along, k]);
+  }
+  on.sort((u, v) => u[0] - v[0]);
+  return [p, ...on.map(([, k]) => k), q];
+}
+
+/**
+ * Some programs write a watertight surface with faces that look partly in and partly out. Turns the faces of every connected
+ * part that is mixed like that the same way, outwards, and says which ones it turned; null when there is nothing to turn.
+ * A part whose faces agree already stays as it is: one that looks inwards may be a hollow. Whether the result is closed is
+ * for checkSolid to say.
+ */
+export function facesToTurn(T: Float64Array): Uint8Array | null {
+  const { ids, at } = weldNear(T, weldSame(T));
+  const corners = at.length;
+  /** Per edge the faces on it, as face * 2 + direction. */
+  const edges = new Map<number, number[]>();
+  const add = (p: number, q: number, face: number) => {
+    const key = p < q ? p * corners + q : q * corners + p;
+    const use = face * 2 + (p < q ? 0 : 1);
+    const list = edges.get(key);
+    if (list) list.push(use);
+    else edges.set(key, [use]);
+  };
+  const faces = ids.length / 3;
+  const real = (f: number) => ids[f * 3] !== ids[f * 3 + 1] && ids[f * 3 + 1] !== ids[f * 3 + 2] && ids[f * 3 + 2] !== ids[f * 3];
+  for (let f = 0; f < faces; f++) if (real(f)) for (let c = 0; c < 3; c++) add(ids[f * 3 + c], ids[f * 3 + ((c + 1) % 3)], f);
+  // an edge with a single face may meet two shorter ones
+  const single = [...edges].filter(([, uses]) => uses.length === 1);
+  const points = [...new Set(single.flatMap(([key]) => [Math.floor(key / corners), key % corners]))];
+  if (points.length * single.length > MAX_SPLIT_WORK) return null;
+  for (const [key, [use]] of single) {
+    const stops = cutEdge(T, at, Math.floor(key / corners), key % corners, points);
+    if (stops.length === 2) continue;
+    edges.delete(key);
+    if (use % 2 === 1) stops.reverse();
+    for (let i = 1; i < stops.length; i++) add(stops[i - 1], stops[i], use >> 1);
+  }
+
+  const next: number[][] = Array.from({ length: faces }, () => []);
+  for (const uses of edges.values()) {
+    if (uses.length !== 2) continue; // where more faces meet, the edge does not say which belong together
+    const [u, v] = uses;
+    const against = u % 2 === v % 2 ? 1 : 0; // passed twice in the same direction: one of the two is the wrong way round
+    next[u >> 1].push((v >> 1) * 2 + against);
+    next[v >> 1].push((u >> 1) * 2 + against);
+  }
+  const turn = new Uint8Array(faces);
+  const met = new Uint8Array(faces);
+  let any = false;
+  for (let f = 0; f < faces; f++) {
+    if (met[f] || !real(f)) continue;
+    met[f] = 1;
+    const part = [f];
+    for (let i = 0; i < part.length; i++) {
+      for (const n of next[part[i]]) {
+        const g = n >> 1;
+        if (met[g]) continue;
+        met[g] = 1;
+        turn[g] = turn[part[i]] ^ (n & 1);
+        part.push(g);
+      }
+    }
+    if (!part.some((g) => turn[g])) continue;
+    any = true;
+    const own = new Float64Array(part.length * 9);
+    part.forEach((g, i) => {
+      own.set(T.subarray(g * 9, g * 9 + 9), i * 9);
+      if (turn[g]) turnFace(own, i);
+    });
+    if (signedVolume(own) < 0) for (const g of part) turn[g] ^= 1;
+  }
+  return any ? turn : null;
+}
+
+/** Turns a face round by changing its first two corners. */
+export function turnFace(T: Float64Array, face: number): void {
+  for (let k = face * 9; k < face * 9 + 3; k++) [T[k], T[k + 3]] = [T[k + 3], T[k]];
+}
+
 function checkWelded(T: Float64Array, { ids, at }: Welded): Solid {
   const open: Solid = { closed: false, bodies: [] };
   const corners = at.length;
@@ -169,20 +261,7 @@ function checkWelded(T: Float64Array, { ids, at }: Welded): Solid {
     if (points.length * left.length > MAX_SPLIT_WORK) return open;
     const pieces: [number, number, number][] = [];
     for (const [p, q, times] of left) {
-      const o = at[p], d = at[q];
-      const dx = T[d] - T[o], dy = T[d + 1] - T[o + 1], dz = T[d + 2] - T[o + 2];
-      const len = Math.hypot(dx, dy, dz);
-      const on: [number, number][] = [];
-      for (const k of points) {
-        if (k === p || k === q) continue;
-        const x = T[at[k]] - T[o], y = T[at[k] + 1] - T[o + 1], z = T[at[k] + 2] - T[o + 2];
-        const along = (x * dx + y * dy + z * dz) / len;
-        if (along <= 0 || along >= len) continue;
-        const f = along / len;
-        if (Math.hypot(x - dx * f, y - dy * f, z - dz * f) <= WELD_M) on.push([along, k]);
-      }
-      on.sort((u, v) => u[0] - v[0]);
-      const stops = [p, ...on.map(([, k]) => k), q];
+      const stops = cutEdge(T, at, p, q, points);
       for (let i = 1; i < stops.length; i++) pieces.push([stops[i - 1], stops[i], times]);
     }
     left = unbalanced(pieces, corners);

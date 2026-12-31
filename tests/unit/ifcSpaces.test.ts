@@ -105,6 +105,16 @@ describe('spaces of an IFC file', () => {
     port2.close();
   });
 
+  it('faces that look partly in and partly out: closed, and all outwards then', async () => {
+    const mixed = ROOMS.replace('(1,3,2),(1,4,3),(5,6,7)', '(1,2,3),(1,4,3),(5,7,6)');
+    expect(mixed).not.toBe(ROOMS);
+    const [{ spaces: [a, , open] }] = await listSpaces([await load(mixed)]);
+    expect(a.closed).toBe(true);
+    const { positions, index } = a.geometry!;
+    expect(signedVolume(Float64Array.from([...index].flatMap((i) => [...positions.subarray(i * 3, i * 3 + 3)])))).toBeCloseTo(60, 3);
+    expect(open.closed).toBe(false);
+  });
+
   it('are no elements of the viewer, and models.object has the rest of them', async () => {
     const [plain, m] = [await load(''), await load(ROOMS)];
     expect(m.elementCount).toBe(plain.elementCount);
