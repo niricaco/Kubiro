@@ -421,4 +421,9 @@ test("says so when the browser cannot keep the changes", async ({ page }) => {
   await typeText(page, "Note");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("alert")).toContainText("cannot keep the changes");
+  // the drawing cannot be stored either: the document stays beside it
+  await page.getByRole("button", { name: "Open as drawing" }).click();
+  await expect(page.getByTestId("pdf-group")).toContainText("spec.pdf", { timeout: 30_000 });
+  await expect(page.getByTestId("doc-panel")).toHaveAttribute("data-wide", "false");
+  await expect(page.getByTestId("doc-panel").getByText("spec.pdf")).toBeVisible();
 });

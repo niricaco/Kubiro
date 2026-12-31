@@ -551,6 +551,7 @@ export default function App() {
     ) => {
       if (epoch === undefined) loadEpochRef.current++;
       const gen = loadGenRef.current;
+      const nothing = { loaded: false, stored: false };
       dropUndoRef.current();
       setLoadCancelling(false);
       if (!keepErrors) setErrorMsg(null);
@@ -898,16 +899,16 @@ export default function App() {
         }
         setLoadingState(null);
         setLoadCancelling(false);
-        return 0;
+        return nothing;
       }
       if (epoch !== undefined && epoch !== loadEpochRef.current) {
         // the user opened files while this start-up load was running: theirs wins
-        return 0;
+        return nothing;
       }
       setLoadingState(null);
       setLoadCancelling(false);
       if (loadNotes.length > 0) setInfoMsg(loadNotes.join(' '));
-      if (newlyLoaded.length === 0) return 0;
+      if (newlyLoaded.length === 0) return nothing;
 
       if (persistAction !== 'none') {
         if (anyPersisted) {
@@ -989,7 +990,7 @@ export default function App() {
           issueCameraCommand({ type: flatDrawingRef.current ? 'top' : 'iso', refit: true, autoSince: loadStartedAt });
         }, 60);
       }
-      return newlyLoaded.length;
+      return { loaded: true, stored: anyPersisted };
     },
     [alignToSharedOrigin, issueCameraCommand, models.length, t],
   );
@@ -2893,10 +2894,11 @@ export default function App() {
     const d = docs.find((x) => x.id === id);
     if (!d) return;
     const data = edited ?? d.buffer;
-    // the document goes only when the drawing is there: it may be the only copy of the changes
-    const loaded = await loadFilesBuffers([{ fileName: d.fileName, buffer: data, asDrawing: true, edited: d.edited || data !== d.buffer }], false, 'append');
+    const changed = d.edited || data !== d.buffer;
+    // the document goes only when the drawing is there, and stored: it may be the only copy of the changes
+    const { loaded, stored } = await loadFilesBuffers([{ fileName: d.fileName, buffer: data, asDrawing: true, edited: changed }], false, 'append');
     if (!loaded) return;
-    closeDoc(id);
+    if (stored || !changed) closeDoc(id);
     setDocWide(null); // the drawing must not end up behind the panel
     setActiveTab('models');
     setInspectorOpen(true);
