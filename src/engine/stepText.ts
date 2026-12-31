@@ -396,6 +396,20 @@ export function refListAt(b: Uint8Array, p: number, out: number[]): boolean {
   return true;
 }
 
+/** How many items the list at `p` has, counted no further than `max` + 1; -1 when it is not a list. */
+export function listLengthAt(b: Uint8Array, p: number, max: number): number {
+  if (p < 0 || b[p] !== LP) return -1;
+  p = skipWs(b, p + 1);
+  let n = 0;
+  while (b[p] !== RP && p < b.length) {
+    if (++n > max) break;
+    p = argEnd(b, p);
+    if (b[p] !== COMMA) break;
+    p = skipWs(b, p + 1);
+  }
+  return n;
+}
+
 /** Raw text of the instance arguments from `off` to the end of its argument list: a cheap key for identical lines. */
 export function rawLineAt(b: Uint8Array, off: number): string {
   let p = skipWs(b, keywordEnd(b, off));

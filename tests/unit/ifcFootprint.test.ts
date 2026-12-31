@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseIfcFile } from '../../src/engine/ifcParser';
+import { createPlanReader } from '../../src/engine/ifcFootprint';
 import { createPlacementReader } from '../../src/engine/ifcPlacement';
 import { indexStepFile } from '../../src/engine/stepText';
 import { listSpaces, modelInfo } from '../../src/extensions/host';
@@ -83,6 +84,43 @@ ${space(241, '#206')}${space(243, '#236,#206')}${space(245, '#238,#206')}${space
     const [{ spaces: [room] }] = await listSpaces([m]);
     expect(room).not.toHaveProperty('footprint');
     expect(room).not.toHaveProperty('height');
+  });
+});
+
+describe('stays quick when twenty thousand rooms share very long lines', () => {
+  const ROOMS = 20_000;
+  const LONG = 300_000;
+  const many = (n: number, text: (i: number) => string) => Array.from({ length: n }, (_, i) => text(i));
+  const head = `#1=IFCCARTESIANPOINT((0.,0.,0.));
+#2=IFCAXIS2PLACEMENT3D(#1,$,$);
+#3=IFCLOCALPLACEMENT($,#2);
+#4=IFCBOUNDINGBOX(#1,4.,5.,2.6);
+#5=IFCSHAPEREPRESENTATION($,'Box','BoundingBox',(#4));
+`;
+  /** Rooms with lines of their own down to the one they all share. */
+  const own = (line: (id: number) => string, step: number) =>
+    many(ROOMS, (i) => {
+      const id = 1000 + i * 5;
+      return `${line(id)}
+#${id + step}=IFCSHAPEREPRESENTATION($,'FootPrint','Curve2D',(#${step ? id : 20}));
+#${id + 2}=IFCPRODUCTDEFINITIONSHAPE($,$,(#${id + step},#5));
+#${id + 3}=IFCSPACE('',$,'',$,$,#3,#${id + 2},$,$,$,$);`;
+    }).join('\n');
+  const rows = many(LONG, (i) => `(${i % 7}.,${i % 11}.)`).join(',');
+
+  it.each([
+    ['a point list', `#20=IFCCARTESIANPOINTLIST2D((${rows}));\n${own((id) => `#${id}=IFCINDEXEDPOLYCURVE(#20,$,.F.);`, 1)}`],
+    ['a polyline', `#20=IFCPOLYLINE((${many(LONG, () => '#1').join(',')}));\n${own(() => '', 0)}`],
+    ['a set of curves', `#20=IFCGEOMETRICCURVESET((${many(LONG, () => '#21').join(',')}));\n${own(() => '', 0)}`],
+    ['a point', `#20=IFCPOLYLINE((#21,#21,#21,#21,#21));\n#21=IFCCARTESIANPOINT((${many(LONG, () => '1.').join(',')}));\n${own(() => '', 0)}`],
+  ])('%s', (_name, lines) => {
+    const index = indexStepFile(new TextEncoder().encode(`DATA;\n${head}${lines}\nENDSEC;\n`));
+    const t0 = performance.now();
+    const planOf = createPlanReader(index, 1);
+    let boxes = 0;
+    for (let i = 0; i < ROOMS; i++) if (planOf(1000 + i * 5 + 3).footprint?.from === 'box') boxes++;
+    expect(performance.now() - t0).toBeLessThan(1500); // under 0.1 s here; reading the long line for every room takes minutes
+    expect(boxes).toBe(ROOMS);
   });
 });
 
