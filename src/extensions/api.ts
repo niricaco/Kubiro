@@ -90,6 +90,11 @@ export interface ElementInfo {
   /** Names of the assigned materials (at most 256). Left out when it has none; `ModelInfo.materialStatus` tells why. Added in 1.104. */
   materials?: string[];
   /**
+   * The same assignments with what else the IFC file says of them: the set, its layers, profiles or constituents, their names
+   * and categories. At most 256. Left out when it has none; `ModelInfo.materialDetailStatus` tells why. Added in 1.113.
+   */
+  materialDetails?: MaterialAssignment[];
+  /**
    * IFC PredefinedType of the element itself (SOLIDWALL, USERDEFINED ...). Its type object may have another one, see
    * `typeInfo`. Left out when it has none; `ModelInfo.predefinedTypeStatus` tells why. Added in 1.110.
    */
@@ -122,6 +127,24 @@ export interface Classification {
   parentCodes?: string[];
 }
 
+/** One material assignment (IfcRelAssociatesMaterial) of an object or of its type. */
+export interface MaterialAssignment {
+  /** 'material' = one material by itself, 'list' = materials without more, the others = a set with parts of that kind. */
+  kind: 'material' | 'list' | 'layers' | 'profiles' | 'constituents';
+  /** Name of the set; left out when the file gives none. */
+  name?: string;
+  /** In the order of the file, at most 256. */
+  parts: MaterialPart[];
+}
+
+export interface MaterialPart {
+  /** Name and category of the layer, profile or constituent itself (IFC4 and later). */
+  name?: string;
+  category?: string;
+  /** Its material; left out when the file names none (an air gap ...). IFC2X3 materials have no category. */
+  material?: { name?: string; category?: string };
+}
+
 export interface PartOf {
   /** 'container' = in a storey, space ...; 'voids' = an opening in a wall; 'fills' = a door in an opening; the others as IFC names them. */
   relation: 'aggregates' | 'nests' | 'group' | 'container' | 'voids' | 'fills';
@@ -145,6 +168,8 @@ export interface ObjectInfo {
   properties?: PropertyInfo[];
   typeInfo?: TypeInfo;
   materials?: string[];
+  /** Added in 1.113. */
+  materialDetails?: MaterialAssignment[];
   predefinedType?: string;
   classifications?: Classification[];
   partOf?: PartOf[];
@@ -216,10 +241,10 @@ export interface ElementQuery {
   /**
    * Adds these to every element that has them (1.104+; older versions ignore it). Not given: the list stays as small as before.
    * Elements of the same type share one `typeInfo` object, and equal properties one object each: treat them as read-only.
-   * 'attributes', 'classifications' and 'partOf' were added in 1.110.
+   * 'attributes', 'classifications' and 'partOf' were added in 1.110, 'materialDetails' in 1.113.
    * 'properties' (with `data`) and 'predefinedType' (with `objectType`) were added in 1.110. Read a big model in parts then.
    */
-  include?: ('typeInfo' | 'materials' | 'properties' | 'predefinedType' | 'attributes' | 'classifications' | 'partOf')[];
+  include?: ('typeInfo' | 'materials' | 'materialDetails' | 'properties' | 'predefinedType' | 'attributes' | 'classifications' | 'partOf')[];
 }
 
 export interface ModelInfo {
@@ -259,6 +284,8 @@ export interface ModelInfo {
   typeStatus?: LinkedDataStatus;
   /** Do the file's elements have materials (see `ElementInfo.materials`)? Added in Kubiro 1.104: check that it is there. */
   materialStatus?: LinkedDataStatus;
+  /** Does the file assign materials (see `ElementInfo.materialDetails`)? Added in Kubiro 1.113: check that it is there. */
+  materialDetailStatus?: LinkedDataStatus;
   /** Do the properties come with `data`? Added in Kubiro 1.110: check that it is there. */
   propertyDataStatus?: LinkedDataStatus;
   /** Do elements, their types or other objects of the file have a predefined type? Added in Kubiro 1.110: check that it is there. */

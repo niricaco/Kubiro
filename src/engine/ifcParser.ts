@@ -809,6 +809,7 @@ async function parseIfcThrough(
     const typeInfo = linked?.typeOf.get(expressID);
     if (predefinedType || typeInfo?.predefinedType) hasPredefinedType = true;
     const materials = linked?.materialsOf.get(expressID);
+    const materialDetails = linked?.materialDetailsOf.get(expressID);
     const record: IfcElementRecord = {
       id: `${modelId}:${expressID}`,
       modelId,
@@ -826,6 +827,7 @@ async function parseIfcThrough(
       ...(predefinedType ? { predefinedType } : {}),
       ...(header?.objectType ? { objectType: header.objectType } : {}),
       ...(materials ? { materials } : {}),
+      ...(materialDetails ? { materialDetails } : {}),
     };
     try {
       if (isRoundBody?.(expressID)) record.roundSides = roundSides;
@@ -853,6 +855,7 @@ async function parseIfcThrough(
       }
       const typeInfo = linked.typeOf.get(id);
       const materials = linked.materialsOf.get(id);
+      const materialDetails = linked.materialDetailsOf.get(id);
       const predefinedType = readPredefinedType(stepIndex, id, schema);
       if (predefinedType) hasPredefinedType = true;
       others.set(id, {
@@ -860,6 +863,7 @@ async function parseIfcThrough(
         propertySets: linked.byElement.get(id) ?? [],
         ...(typeInfo ? { typeInfo } : {}),
         ...(materials ? { materials } : {}),
+        ...(materialDetails ? { materialDetails } : {}),
         ...(predefinedType ? { predefinedType } : {}),
       });
     }
@@ -1017,6 +1021,7 @@ async function parseIfcThrough(
     ...(linked && Object.keys(linked.units).length > 0 ? { units: linked.units } : {}),
     ...(ifcObjects ? { ifcObjects } : {}),
     materialStatus: linked ? (linked.materialsOf.size > 0 ? 'read' : 'none') : 'unsupported',
+    materialDetailStatus: linked ? (linked.materialDetailsOf.size > 0 ? 'read' : 'none') : 'unsupported',
     georef,
     north,
     spatial,

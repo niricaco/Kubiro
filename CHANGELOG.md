@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.113.0] - 2026-12-31
+
+### Added
+- Modules can read the material sets of an IFC file in full: the layers, profiles and constituents with their names and categories, and the name of the set (`materialDetails`).
+
 ## [1.112.2] - 2026-12-31
 
 ### Changed

@@ -1,8 +1,9 @@
 // What the IFC loader reads straight from the file text (see stepText.ts): the property sets of every element and
 // the name / GlobalId / object type of an element. The results are the same as reading the lines through web-ifc,
 // at a fraction of the time, and identical properties and property sets are stored once.
-import type { IfcPropertyItem, IfcPropertySetInfo, IfcScalar, IfcTypeInfo, IfcUnitInfo, IfcValueData } from '../types/bim';
+import type { IfcMaterialInfo, IfcPropertyItem, IfcPropertySetInfo, IfcScalar, IfcTypeInfo, IfcUnitInfo, IfcValueData } from '../types/bim';
 import type { Language } from '../i18n/LanguageContext';
+import { createMaterialDetailReader, MAX_MATERIALS } from './ifcMaterials';
 import { readTypePredefined } from './ifcPredefined';
 import { createUnitReader, readProjectUnits } from './ifcUnits';
 import { argAt, rawLineAt, refAt, refListAt, stringAt, typeAt, valueAt, type StepIndex, type StepValue } from './stepText';
@@ -136,6 +137,8 @@ export interface TextPropertySets {
   types: Map<number, IfcTypeInfo | null>;
   /** Material names of every element that has some, its own or those of its type. */
   materialsOf: Map<number, readonly string[]>;
+  /** The same with the sets, layers, profiles and constituents, their names and categories. */
+  materialDetailsOf: Map<number, readonly IfcMaterialInfo[]>;
   /** Units of the project by kind. */
   units: Record<string, IfcUnitInfo>;
   /** Was any property value read with its data? */
@@ -156,8 +159,6 @@ const MATERIAL_ONE: Record<string, number> = {
 };
 /** Kinds that hold a list of layers, profiles, constituents or materials: the argument with the list. */
 const MATERIAL_MANY: Record<string, number> = { IFCMATERIALLIST: 0, IFCMATERIALLAYERSET: 0, IFCMATERIALPROFILESET: 2, IFCMATERIALCONSTITUENTSET: 2 };
-/** An element shows at most this many material names: no real one comes near, a file made to be slow would. */
-const MAX_MATERIALS = 256;
 
 /** The names of the materials a material line stands for (layers, profiles, constituents), each once, in file order. */
 function createMaterialReader(index: StepIndex): (id: number) => readonly string[] {
@@ -310,6 +311,9 @@ export async function readPropertySetsFromText(
   };
   const materialNames = createMaterialReader(index);
   const materialsOf = new Map<number, readonly string[]>();
+  const materialDetails = createMaterialDetailReader(index);
+  const materialDetailsOf = new Map<number, readonly IfcMaterialInfo[]>();
+  const severalDetails = new Map<number, Set<IfcMaterialInfo>>();
   const gathered = new Map<number, Set<string>>();
 
   const { count, offsets } = index;
@@ -334,9 +338,24 @@ export async function readPropertySetsFromText(
       continue;
     }
     if (isKeyword(b, off, REL_MATERIAL)) {
-      const names = materialNames(refAt(b, argAt(b, off, 5)));
+      const materialId = refAt(b, argAt(b, off, 5));
+      const names = materialNames(materialId);
+      const details = materialDetails(materialId);
       members.length = 0;
-      if (names.length === 0 || !refListAt(b, argAt(b, off, 4), members)) continue;
+      if (!refListAt(b, argAt(b, off, 4), members)) continue;
+      if (details) {
+        const alone = [details];
+        for (const eid of members) {
+          const before = materialDetailsOf.get(eid);
+          if (!before) materialDetailsOf.set(eid, alone);
+          else if (before[0] !== details) {
+            let all = severalDetails.get(eid);
+            if (!all) severalDetails.set(eid, (all = new Set(before)));
+            if (all.size < MAX_MATERIALS) all.add(details);
+          }
+        }
+      }
+      if (names.length === 0) continue;
       for (const eid of members) {
         const before = materialsOf.get(eid);
         if (!before) materialsOf.set(eid, names);
@@ -367,12 +386,15 @@ export async function readPropertySetsFromText(
     }
   }
   for (const [eid, names] of gathered) materialsOf.set(eid, [...names]);
+  for (const [eid, details] of severalDetails) materialDetailsOf.set(eid, [...details]);
   // an element without materials of its own has those of its type
   for (const [eid, typeId] of typeIdOf) {
     const names = materialsOf.has(eid) ? undefined : materialsOf.get(typeId);
     if (names) materialsOf.set(eid, names);
+    const details = materialDetailsOf.has(eid) ? undefined : materialDetailsOf.get(typeId);
+    if (details) materialDetailsOf.set(eid, details);
   }
-  return { byElement, relations, typeOf, types, materialsOf, units, hasPropertyData };
+  return { byElement, relations, typeOf, types, materialsOf, materialDetailsOf, units, hasPropertyData };
 }
 
 export interface TextElementHeader {

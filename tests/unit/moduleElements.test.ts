@@ -64,7 +64,7 @@ describe('the id of an element inside its file', () => {
 describe('modelInfo', () => {
   it("gives modules the viewer's origin offset (viewer = file + originOffset), so file coordinates can be placed", () => {
     const m = { id: 'm1', fileName: 'hall.ifc', visible: true, elementCount: 3, storeys: [{ name: 'L0', elevation: 0, id: 1 }], originOffset: [-120, -0.5, 48] } as unknown as LoadedIfcModel;
-    expect(modelInfo(m)).toEqual({ id: 'm1', fileName: 'hall.ifc', visible: true, elementCount: 3, storeys: [{ name: 'L0', elevation: 0 }], originOffset: [-120, -0.5, 48], typeStatus: 'unsupported', materialStatus: 'unsupported', propertyDataStatus: 'unsupported', predefinedTypeStatus: 'unsupported', attributeStatus: 'unsupported', classificationStatus: 'unsupported', partOfStatus: 'unsupported' });
+    expect(modelInfo(m)).toEqual({ id: 'm1', fileName: 'hall.ifc', visible: true, elementCount: 3, storeys: [{ name: 'L0', elevation: 0 }], originOffset: [-120, -0.5, 48], typeStatus: 'unsupported', materialStatus: 'unsupported', materialDetailStatus: 'unsupported', propertyDataStatus: 'unsupported', predefinedTypeStatus: 'unsupported', attributeStatus: 'unsupported', classificationStatus: 'unsupported', partOfStatus: 'unsupported' });
     const { originOffset: _o, ...plain } = m as LoadedIfcModel & { originOffset?: unknown };
     expect(modelInfo(plain as LoadedIfcModel)).not.toHaveProperty('originOffset');
   });

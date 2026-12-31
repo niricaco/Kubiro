@@ -2,14 +2,14 @@
 // Generic on purpose: nothing here knows what a module does (see ARCHITECTURE.md, "Modules").
 import { elementPath, type VisibilityTarget } from '../utils/elementVisibility';
 import * as THREE from 'three';
-import type { TypeInfo, AuthUser, WorkspaceView, WorkspaceSpec, WorkspaceHandle, CommandInfo, CommandSpec, KubiroScripting, ClashApi, ClashInfo, ElementGeometry, ElementInfo, ElementQuery, ElementSummary, ExtensionHost, ExtensionModule, ModelInfo, ModelSpaces, PanelSpec, Classification, IfcAttributes, ObjectInfo, ObjectQuery, PartOf, PropertyData, PropertyInfo, SelectionInfo, Vec3, ViewportApi } from './api';
+import type { TypeInfo, AuthUser, WorkspaceView, WorkspaceSpec, WorkspaceHandle, CommandInfo, CommandSpec, KubiroScripting, ClashApi, ClashInfo, ElementGeometry, ElementInfo, ElementQuery, ElementSummary, ExtensionHost, ExtensionModule, ModelInfo, ModelSpaces, PanelSpec, Classification, IfcAttributes, MaterialAssignment, MaterialPart, ObjectInfo, ObjectQuery, PartOf, PropertyData, PropertyInfo, SelectionInfo, Vec3, ViewportApi } from './api';
 import { KUBIRO_EXTENSION_API_VERSION } from './api';
 import { kvStore } from '../utils/kvStore';
 import { deliverFile } from '../utils/exportFile';
 import { SUPPORTED_NAME_RE } from '../utils/cloudLink';
 import { ifcObjectOf } from '../engine/ifcObjects';
 import { unitTypeOf } from '../engine/ifcUnits';
-import type { ClashRecord, IfcClassificationInfo, IfcElementRecord, IfcObjectData, IfcPropertySetInfo, IfcValueData, LoadedIfcModel } from '../types/bim';
+import type { ClashRecord, IfcClassificationInfo, IfcElementRecord, IfcMaterialInfo, IfcMaterialPart, IfcObjectData, IfcPropertySetInfo, IfcValueData, LoadedIfcModel } from '../types/bim';
 
 /** What the viewport fills in: the public viewport API, with one shared list of pointer interceptors. */
 export type HostViewport = Omit<ViewportApi, 'setPointerInterceptor' | 'setClickInterceptor'> & {
@@ -104,8 +104,10 @@ const classificationOf = (c: IfcClassificationInfo): Classification => ({ ...c, 
 interface Copies {
   types: Map<IfcElementRecord['typeInfo'], TypeInfo>;
   sets: Map<IfcPropertySetInfo, PropertyInfo[]>;
+  materials: Map<IfcMaterialInfo, MaterialAssignment>;
+  materialParts: Map<IfcMaterialPart, MaterialPart>;
 }
-const newCopies = (): Copies => ({ types: new Map(), sets: new Map() });
+const newCopies = (): Copies => ({ types: new Map(), sets: new Map(), materials: new Map(), materialParts: new Map() });
 
 const copyOnce = <K, V>(known: Map<K, V>, key: K, make: () => V): V => {
   let copy = known.get(key);
@@ -118,6 +120,14 @@ const propertyInfos = (sets: IfcElementRecord['propertySets'], units: Units, cop
 
 const sharedTypeInfo = (type: NonNullable<IfcElementRecord['typeInfo']>, units: Units, copies: Copies): TypeInfo =>
   copyOnce(copies.types, type, () => typeInfoOf(type, units, copies));
+
+const materialDetailsOf = (list: readonly IfcMaterialInfo[], copies: Copies): MaterialAssignment[] =>
+  list.map((a) =>
+    copyOnce(copies.materials, a, () => ({
+      ...a,
+      parts: a.parts.map((p) => copyOnce(copies.materialParts, p, () => ({ ...p, ...(p.material ? { material: { ...p.material } } : {}) }))),
+    })),
+  );
 
 /** The type of an element as modules see it. */
 const typeInfoOf = (type: NonNullable<IfcElementRecord['typeInfo']>, units: Units, copies: Copies): TypeInfo => ({
@@ -163,6 +173,7 @@ function objectInfo(m: ObjectSource, id: number, want: { properties: boolean; ty
     ...(want.properties ? { properties: propertyInfos(more?.propertySets ?? [], m.units, copies) } : {}),
     ...(want.typeInfo && more?.typeInfo ? { typeInfo: sharedTypeInfo(more.typeInfo, m.units, copies) } : {}),
     ...(more?.materials ? { materials: [...more.materials] } : {}),
+    ...(more?.materialDetails ? { materialDetails: materialDetailsOf(more.materialDetails, copies) } : {}),
     ...(more?.predefinedType ? { predefinedType: more.predefinedType } : {}),
     ...(o.classifications ? { classifications: o.classifications.map(classificationOf) } : {}),
     ...(o.partOf ? { partOf: partOfOf(m, o.partOf) } : {}),
@@ -277,13 +288,14 @@ export function elementInfo(el: IfcElementRecord, m?: ObjectSource): ElementInfo
     properties: propertyInfos(el.propertySets, units, copies),
     ...(el.typeInfo ? { typeInfo: typeInfoOf(el.typeInfo, units, copies) } : {}),
     ...(el.materials ? { materials: [...el.materials] } : {}),
+    ...(el.materialDetails ? { materialDetails: materialDetailsOf(el.materialDetails, copies) } : {}),
     ...predefinedOf(el),
     ...describedInfo(el, m, { attributes: true, classifications: true, partOf: true }),
   };
 }
 
 /** A model as modules see it (the box is added by the host from the viewer). */
-export function modelInfo(m: Pick<LoadedIfcModel, 'id' | 'fileName' | 'visible' | 'elementCount' | 'storeys' | 'originOffset' | 'lengthUnit' | 'typeStatus' | 'materialStatus' | 'propertyDataStatus' | 'predefinedTypeStatus' | 'units' | 'ifcObjects'> & { schema?: string }): Omit<ModelInfo, 'box'> {
+export function modelInfo(m: Pick<LoadedIfcModel, 'id' | 'fileName' | 'visible' | 'elementCount' | 'storeys' | 'originOffset' | 'lengthUnit' | 'typeStatus' | 'materialStatus' | 'materialDetailStatus' | 'propertyDataStatus' | 'predefinedTypeStatus' | 'units' | 'ifcObjects'> & { schema?: string }): Omit<ModelInfo, 'box'> {
   return {
     id: m.id,
     fileName: m.fileName,
@@ -293,6 +305,7 @@ export function modelInfo(m: Pick<LoadedIfcModel, 'id' | 'fileName' | 'visible' 
     ...(m.lengthUnit ? { lengthUnit: m.lengthUnit } : {}),
     typeStatus: m.typeStatus ?? 'unsupported',
     materialStatus: m.materialStatus ?? 'unsupported',
+    materialDetailStatus: m.materialDetailStatus ?? 'unsupported',
     propertyDataStatus: m.propertyDataStatus ?? 'unsupported',
     predefinedTypeStatus: m.predefinedTypeStatus ?? 'unsupported',
     attributeStatus: m.ifcObjects ? 'read' : 'unsupported',
@@ -373,6 +386,7 @@ export function listElements(models: LoadedIfcModel[], q: ElementQuery = {}): El
   const out: ElementSummary[] = [];
   const withType = !!q.include?.includes('typeInfo');
   const withMaterials = !!q.include?.includes('materials');
+  const withMaterialDetails = !!q.include?.includes('materialDetails');
   const withProperties = !!q.include?.includes('properties');
   const want = { attributes: !!q.include?.includes('attributes'), classifications: !!q.include?.includes('classifications'), partOf: !!q.include?.includes('partOf') };
   const described = want.attributes || want.classifications || want.partOf;
@@ -393,6 +407,7 @@ export function listElements(models: LoadedIfcModel[], q: ElementQuery = {}): El
       const added = out[out.length - 1];
       if (withType && el.typeInfo) added.typeInfo = sharedTypeInfo(el.typeInfo, m.units, copies);
       if (withMaterials && el.materials) added.materials = [...el.materials];
+      if (withMaterialDetails && el.materialDetails) added.materialDetails = materialDetailsOf(el.materialDetails, copies);
       if (withPredefined) Object.assign(added, predefinedOf(el));
       if (described) Object.assign(added, describedInfo(el, m, want));
       if (withProperties) added.properties = propertyInfos(el.propertySets, m.units, copies);
@@ -465,7 +480,7 @@ export class ExtensionManager {
           visibleOnly: { type: 'boolean' },
           limit: { type: 'number' },
           offset: { type: 'number' },
-          include: { type: 'array', items: { type: 'string', enum: ['typeInfo', 'materials', 'properties', 'predefinedType', 'attributes', 'classifications', 'partOf'] } },
+          include: { type: 'array', items: { type: 'string', enum: ['typeInfo', 'materials', 'materialDetails', 'properties', 'predefinedType', 'attributes', 'classifications', 'partOf'] } },
         },
       },
       run: (a) => core.models.elements!(a as ElementQuery),

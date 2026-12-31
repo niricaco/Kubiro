@@ -52,6 +52,22 @@ export interface IfcClassificationInfo {
   parentCodes?: string[];
 }
 
+/** A layer, profile or constituent of a set, or just a material; a text is left out where the file leaves it empty. */
+export interface IfcMaterialPart {
+  name?: string;
+  category?: string;
+  material?: { name?: string; category?: string };
+}
+
+/** One material assignment of an object. */
+export interface IfcMaterialInfo {
+  /** 'material': one material by itself; 'list': materials without more; the others are sets with parts of that kind. */
+  kind: 'material' | 'list' | 'layers' | 'profiles' | 'constituents';
+  /** Name of the set. */
+  name?: string;
+  parts: readonly IfcMaterialPart[];
+}
+
 /** How an object is a part of another one: of an assembly, a group, a storey or space; an opening of its wall, a door of its opening. */
 export type IfcPartRelation = 'aggregates' | 'nests' | 'group' | 'container' | 'voids' | 'fills';
 
@@ -78,7 +94,7 @@ export interface IfcObjectData {
 /** Everything an IFC file says of its objects that the viewer itself does not need: for modules, see src/extensions. */
 export interface IfcFileObjects {
   /** Objects without a shape by express id. */
-  others: ReadonlyMap<number, IfcObjectData & { propertySets: IfcPropertySetInfo[]; typeInfo?: IfcTypeInfo; materials?: readonly string[]; predefinedType?: string }>;
+  others: ReadonlyMap<number, IfcObjectData & { propertySets: IfcPropertySetInfo[]; typeInfo?: IfcTypeInfo; materials?: readonly string[]; materialDetails?: readonly IfcMaterialInfo[]; predefinedType?: string }>;
   /**
    * Elements of the viewer: only what their record does not already hold, and only for those that have something more. A `type`,
    * `name` or `globalId` here is the one of the file where the record has another (an empty name, a class shown as another).
@@ -169,6 +185,8 @@ export interface IfcElementRecord {
   typeInfo?: IfcTypeInfo;
   /** Names of the materials assigned to the element or to its type, in the order of the file. */
   materials?: readonly string[];
+  /** IFC: the same assignments with their sets, layers, profiles and constituents. */
+  materialDetails?: readonly IfcMaterialInfo[];
   /**
    * Set when every solid of the element is a circle swept along a line (round column, pipe, tube, bar) that the
    * loader had to draw as a regular polygon of this many sides. The mesh is then smaller than the part by a known
@@ -303,6 +321,7 @@ export interface LoadedIfcModel {
   /** IFC files read from their text only. */
   ifcObjects?: IfcFileObjects;
   materialStatus?: LinkedDataStatus;
+  materialDetailStatus?: LinkedDataStatus;
   storageId?: string;
 }
 

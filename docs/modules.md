@@ -91,6 +91,14 @@ A missing field means the element has none, and the model tells why: `typeStatus
 `'read'` (the file has such data), `'none'` (searched, the file has none) or `'unsupported'` (not searched: another format, or a
 file that could not be read this way). Older versions have neither field.
 
+Material sets (1.113+): `materialDetails` has the same assignments with all their names and categories, for checks such as IDS. Each is
+`{ kind, name, parts }`: `kind` is `'material'` (one material by itself), `'list'`, `'layers'`, `'profiles'` or `'constituents'`, `name` that of
+the set. A part is `{ name, category, material: { name, category } }`: first those of the layer, profile or constituent itself, then those of
+its material. What the file leaves empty is left out; IFC2X3 knows only the names of materials and layer sets. At most 256 assignments per
+element and 256 parts each; an element without its own has those of its type. `element(id)` and `objects()` give them,
+`elements({ include: ['materialDetails'] })` adds them to the list. They are shared within one answer, so treat them as read-only.
+`materialDetailStatus` in `models.list()` works like `typeStatus`.
+
 Raw property values and predefined types of IFC files (1.110+), for checks such as IDS: `value` of a property is text for display,
 rounded and in the language of the user. Its `data` has what the file says: `{ kind, dataType, value, unit }`. `kind` is `'single'`,
 `'list'`, `'enumerated'`, `'bounded'` (then `value` is `{ lower, upper, setPoint }`) or `'quantity'`; `dataType` is the IFC type in
