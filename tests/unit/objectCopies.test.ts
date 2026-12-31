@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { findObject, listObjects } from '../../src/extensions/host';
 import type { IfcPropertySetInfo, LoadedIfcModel } from '../../src/types/bim';
+import { withoutHiddenInFile } from '../../src/utils/hiddenInFile';
 
 const COUNT = 30_000;
 type Source = Parameters<typeof listObjects>[0][number];
@@ -94,6 +95,30 @@ describe('models.objects shares the copies of types and property sets within one
     expect(listObjects([a])).toHaveLength(7);
     expect(listObjects([{ ...a, elements: new Map([...a.elements].slice(1)) }]).map((o) => o.id)).toEqual([2, 3, 10, 11, 12, 13].map((n) => `a:${n}`)); // one hidden
     expect(listObjects([a])).toHaveLength(7);
+  });
+
+  it('stays quick for a model with an element that its file hides, and follows it when it is switched on', () => {
+    const { model } = plant(0);
+    const COUNT_ALL = 100_000;
+    const elements = new Map(Array.from({ length: COUNT_ALL }, (_, i) => [i + 1, { id: `m:${i + 1}`, modelId: 'm', expressID: i + 1, ifcType: 'IfcPump', name: '', storeyName: '', propertySets: [], ...(i === 0 ? { hiddenInFile: true } : {}) }]));
+    const open = [{ ...model, elements, elementCount: COUNT_ALL, storeys: [] } as unknown as LoadedIfcModel];
+    const hidden = new Set(['m:1']);
+    const seen = withoutHiddenInFile(open, hidden)[0];
+    const keys = vi.spyOn(seen.elements, 'keys');
+    const t0 = performance.now();
+    let count = 0;
+    for (let offset = 0; offset < COUNT_ALL; offset += 25) count += listObjects(withoutHiddenInFile(open, hidden), { limit: 25, offset }).length; // as the app does for a module
+    expect(count).toBe(COUNT_ALL - 1);
+    expect(keys).toHaveBeenCalledTimes(1); // one list for all pages
+    expect(performance.now() - t0).toBeLessThan(5000); // 0.1 s here
+    // the same set with other content, and back
+    hidden.delete('m:1');
+    expect(listObjects(withoutHiddenInFile(open, hidden), { limit: 1 })[0].id).toBe('m:1');
+    hidden.add('m:1');
+    expect(listObjects(withoutHiddenInFile(open, hidden), { limit: 1 })[0].id).toBe('m:2');
+    // what else the model says is never kept
+    open[0].visible = false;
+    expect(listObjects(withoutHiddenInFile(open, hidden))).toEqual([]);
   });
 
   it('the type object is there unless it is left out', () => {

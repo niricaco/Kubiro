@@ -40,6 +40,20 @@ export function hiddenInViewpoint(models: LoadedIfcModel[], vp: Pick<BcfViewpoin
 }
 
 /**
+ * The elements that are left, by the elements of the model they come from: the same map as long as the same ones are left
+ * out. Modules ask for the models with every call, and what is kept per map (the lists of models.objects) lasts between them.
+ */
+const reduced = new WeakMap<Map<number, IfcElementRecord>, { left: readonly IfcElementRecord[]; size: number; elements: Map<number, IfcElementRecord> }>();
+function elementsWithout(all: Map<number, IfcElementRecord>, left: readonly IfcElementRecord[]): Map<number, IfcElementRecord> {
+  const known = reduced.get(all);
+  if (known && known.size === all.size && known.left.length === left.length && left.every((el, i) => el === known.left[i])) return known.elements;
+  const elements = new Map(all);
+  for (const el of left) elements.delete(el.expressID);
+  reduced.set(all, { left, size: all.size, elements });
+  return elements;
+}
+
+/**
  * The models as clash detection, quantities, search and modules see them: without the elements that their file keeps
  * hidden, unless the user has switched them on (`hiddenIds` no longer has them). Without `hiddenIds` (command line)
  * all of them are left out. A model with nothing to leave out is passed on as it is.
@@ -50,12 +64,9 @@ export function withoutHiddenInFile(models: LoadedIfcModel[], hiddenIds?: Readon
     const left = hiddenOnes(m).filter((el) => !hiddenIds || hiddenIds.has(el.id));
     if (left.length === 0) return m;
     changed = true;
-    const elements = new Map(m.elements);
+    const elements = elementsWithout(m.elements, left);
     const perStorey = new Map<string, number>();
-    for (const el of left) {
-      elements.delete(el.expressID);
-      perStorey.set(el.storeyName, (perStorey.get(el.storeyName) ?? 0) + 1);
-    }
+    for (const el of left) perStorey.set(el.storeyName, (perStorey.get(el.storeyName) ?? 0) + 1);
     const storeys = m.storeys.map((s) => (perStorey.has(s.name) ? { ...s, count: Math.max(0, s.count - perStorey.get(s.name)!) } : s));
     return { ...m, elements, elementCount: Math.max(0, m.elementCount - left.length), storeys };
   });
