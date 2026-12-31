@@ -259,7 +259,7 @@ export interface ModelInfo {
   materialStatus?: LinkedDataStatus;
   /** Do the properties come with `data`? Added in Kubiro 1.110: check that it is there. */
   propertyDataStatus?: LinkedDataStatus;
-  /** Do elements or their types have a predefined type? Added in Kubiro 1.110: check that it is there. */
+  /** Do elements, their types or other objects of the file have a predefined type? Added in Kubiro 1.110: check that it is there. */
   predefinedTypeStatus?: LinkedDataStatus;
   /** Were attributes, and objects without a shape, read? 'read' or 'unsupported'. Added in Kubiro 1.110: check that it is there. */
   attributeStatus?: LinkedDataStatus;
