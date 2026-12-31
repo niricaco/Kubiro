@@ -86,6 +86,34 @@ describe('names and categories of material sets and their parts', () => {
     ]);
   });
 
+  it('IFC4: a tapering profile has the set of its start and that of its end', async () => {
+    const m = await load(`#110=IFCMATERIAL('S355',$,'steel');
+#111=IFCMATERIAL('S460',$,'steel');
+#112=IFCMATERIALPROFILE('Start',$,#110,#19,$,$);
+#113=IFCMATERIALPROFILE('End',$,#111,#19,$,'Main');
+#114=IFCMATERIALPROFILESET('HEB 300',$,(#112),$);
+#115=IFCMATERIALPROFILESET('HEB 200',$,(#113),$);
+#116=IFCMATERIALPROFILESETUSAGETAPERING(#114,5,$,#115,5);
+#117=IFCRELASSOCIATESMATERIAL('r1',#5,$,$,(#35),#116);
+#118=IFCMATERIALPROFILESETUSAGETAPERING(#114,5,$,#114,5);
+#119=IFCRELASSOCIATESMATERIAL('r2',#5,$,$,(#36),#118);
+`);
+    const start = { kind: 'profiles', name: 'HEB 300', parts: [{ name: 'Start', material: { name: 'S355', category: 'steel' } }] };
+    expect(details(m, 'Wall A')).toEqual([start, { kind: 'profiles', name: 'HEB 200', parts: [{ name: 'End', category: 'Main', material: { name: 'S460', category: 'steel' } }] }]);
+    expect(elementInfo(wall(m, 'Wall A'), m).materials).toEqual(['S355', 'S460']);
+    expect(details(m, 'Wall B')).toEqual([start]);
+    expect(elementInfo(wall(m, 'Wall B'), m).materials).toEqual(['S355']);
+  });
+
+  it('tells an empty text from one that is not given', async () => {
+    const m = await load(`#110=IFCMATERIAL('',$,'');
+#111=IFCMATERIALLAYER(#110,0.2,$,'',$,$,$);
+#112=IFCMATERIALLAYERSET((#111),'',$);
+#113=IFCRELASSOCIATESMATERIAL('r1',#5,$,$,(#35),#112);
+`);
+    expect(details(m, 'Wall A')).toEqual([{ kind: 'layers', name: '', parts: [{ name: '', material: { name: '', category: '' } }] }]);
+  });
+
   it('come with a list of elements only when asked for, and with objects also without a shape', async () => {
     const m = await load(`${LAYERS}#120=IFCWALL('0000000000000000000120',#5,'No shape',$,$,$,$,$,$);
 #121=IFCRELASSOCIATESMATERIAL('r5',#5,$,$,(#120,#36),#115);
@@ -160,6 +188,22 @@ describe('names and categories of material sets and their parts', () => {
       expect(of.get(20)![0].parts).toHaveLength(256);
       expect(of.get(21)).toHaveLength(256);
       expect(best).toBeLessThan(400);
+    });
+
+    it('long names behind many sets are read once, not again for every set', async () => {
+      const refs = Array.from({ length: 256 }, (_, i) => `#${100 + i}`).join(',');
+      const lines = Array.from({ length: 256 }, (_, i) => `#${100 + i}=IFCMATERIAL('${String(i).padEnd(4000, 'x')}',$,$);`);
+      for (let i = 0; i < 1000; i++) lines.push(`#${100_000 + i}=IFCMATERIALLIST((${refs}));`, rel(200_000 + i, 300_000 + i, 100_000 + i));
+      const index = indexStepFile(new TextEncoder().encode(`DATA;\n${lines.join('\n')}\nENDSEC;\n`)); // 2.4 MB, 1 GB of names when copied per set
+      const before = process.memoryUsage().heapUsed;
+      const start = performance.now();
+      const { materialsOf, materialDetailsOf } = await readPropertySetsFromText(index, 'en');
+      const time = performance.now() - start;
+      const memory = process.memoryUsage().heapUsed - before;
+      expect(materialsOf.get(300_999)).toHaveLength(256);
+      expect(materialDetailsOf.get(300_999)![0].parts).toHaveLength(256);
+      expect(memory).toBeLessThan(150e6);
+      expect(time).toBeLessThan(1000);
     });
   });
 });

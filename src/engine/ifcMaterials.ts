@@ -6,7 +6,7 @@ import { argAt, refAt, refListAt, stringAt, typeAt, type StepIndex } from './ste
 /** An object has at most this many assignments and a set this many parts: no real one comes near, a file made to be slow would. */
 export const MAX_MATERIALS = 256;
 /** Longer than any real name. */
-const MAX_TEXT = 4000;
+export const MAX_MATERIAL_TEXT = 4000;
 
 type Kind = IfcMaterialInfo['kind'];
 /** Sets: the arguments with the parts and with the name of the set (-1: it has none). */
@@ -24,20 +24,24 @@ const PART: Record<string, [Kind, number, number, number]> = {
   IFCMATERIALPROFILEWITHOFFSETS: ['profiles', 2, 0, 5],
   IFCMATERIALCONSTITUENT: ['constituents', 2, 0, 4],
 };
-/** The use of a set by an element; the set is argument 0. */
+/** The use of a set by an element; the set is argument 0, a tapering profile has the set of its other end in argument 3. */
 const USAGE = /^IFCMATERIAL(LAYERSETUSAGE|PROFILESETUSAGE(TAPERING)?)$/;
 
-/** Reads what a material line stands for; null when it is missing or no material. Every line is read once and shared. */
-export function createMaterialDetailReader(index: StepIndex): (id: number) => IfcMaterialInfo | null {
+/**
+ * Reads what a material line stands for: nothing when it is missing or no material, two sets for a tapering profile, else one.
+ * Every line is read once and shared.
+ */
+export function createMaterialDetailReader(index: StepIndex): (id: number) => readonly IfcMaterialInfo[] {
   const b = index.buffer;
   const parts = new Map<number, { kind: Kind; part: IfcMaterialPart } | null>();
   const materials = new Map<number, IfcMaterialPart['material'] | null>();
-  const memo = new Map<number, IfcMaterialInfo | null>();
-  const text = (off: number, n: number) => (n < 0 ? undefined : stringAt(b, argAt(b, off, n))?.slice(0, MAX_TEXT) || undefined);
+  const memo = new Map<number, readonly IfcMaterialInfo[]>();
+  /** An empty text ('') is kept: checks tell it from one that is not given ($). */
+  const text = (off: number, n: number) => (n < 0 ? undefined : stringAt(b, argAt(b, off, n))?.slice(0, MAX_MATERIAL_TEXT));
   const named = (off: number, name: number, category: number) => {
     const n = text(off, name);
     const c = text(off, category);
-    return { ...(n ? { name: n } : {}), ...(c ? { category: c } : {}) };
+    return { ...(n !== undefined ? { name: n } : {}), ...(c !== undefined ? { category: c } : {}) };
   };
 
   const materialOf = (id: number) => {
@@ -85,14 +89,24 @@ export function createMaterialDetailReader(index: StepIndex): (id: number) => If
       if (entry?.kind === kind) list.push(entry.part);
     }
     const name = text(off, nameAt);
-    return { kind, ...(name ? { name } : {}), parts: list };
+    return { kind, ...(name !== undefined ? { name } : {}), parts: list };
+  };
+  const known = (id: number): readonly IfcMaterialInfo[] => {
+    let infos = memo.get(id);
+    if (!infos) {
+      const info = read(id);
+      memo.set(id, (infos = info ? [info] : []));
+    }
+    return infos;
   };
   return (id) => {
     // many files have a usage of its own for every element: what counts is the set behind it, read once
     const off = index.offsetOf(id);
-    if (off >= 0 && USAGE.test(typeAt(b, off))) id = refAt(b, argAt(b, off, 0));
-    let info = memo.get(id);
-    if (info === undefined) memo.set(id, (info = read(id)));
-    return info;
+    const usage = off < 0 ? '' : typeAt(b, off);
+    if (!USAGE.test(usage)) return known(id);
+    const start = known(refAt(b, argAt(b, off, 0)));
+    if (usage !== 'IFCMATERIALPROFILESETUSAGETAPERING') return start;
+    const end = known(refAt(b, argAt(b, off, 3)));
+    return end.length === 0 || end === start ? start : [...start, ...end];
   };
 }

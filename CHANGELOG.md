@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.113.1] - 2026-12-31
+
+### Fixed
+- An IFC file in which many material sets share materials with very long names no longer fills the memory when it is opened.
+- The materials at both ends of a tapering profile are read, not only those at its start.
+- For modules, an empty name or category in `materialDetails` can be told from a missing one.
+
 ## [1.113.0] - 2026-12-31
 
 ### Added

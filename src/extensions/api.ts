@@ -127,11 +127,11 @@ export interface Classification {
   parentCodes?: string[];
 }
 
-/** One material assignment (IfcRelAssociatesMaterial) of an object or of its type. */
+/** One material assignment (IfcRelAssociatesMaterial) of an object or of its type; a tapering profile gives two, one for each end. */
 export interface MaterialAssignment {
   /** 'material' = one material by itself, 'list' = materials without more, the others = a set with parts of that kind. */
   kind: 'material' | 'list' | 'layers' | 'profiles' | 'constituents';
-  /** Name of the set; left out when the file gives none. */
+  /** Name of the set. As for all these texts: left out when the file gives none, '' when it gives an empty one (since 1.113.1). */
   name?: string;
   /** In the order of the file, at most 256. */
   parts: MaterialPart[];

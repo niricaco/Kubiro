@@ -94,7 +94,8 @@ file that could not be read this way). Older versions have neither field.
 Material sets (1.113+): `materialDetails` has the same assignments with all their names and categories, for checks such as IDS. Each is
 `{ kind, name, parts }`: `kind` is `'material'` (one material by itself), `'list'`, `'layers'`, `'profiles'` or `'constituents'`, `name` that of
 the set. A part is `{ name, category, material: { name, category } }`: first those of the layer, profile or constituent itself, then those of
-its material. What the file leaves empty is left out; IFC2X3 knows only the names of materials and layer sets. At most 256 assignments per
+its material. A text the file does not give (`$`) is left out, an empty one is `''` (left out too in 1.113.0); IFC2X3 knows only the names of
+materials and layer sets. A tapering profile gives two assignments, the set of its start and that of its end (1.113.1+). At most 256 assignments per
 element and 256 parts each; an element without its own has those of its type. `element(id)` and `objects()` give them,
 `elements({ include: ['materialDetails'] })` adds them to the list. They are shared within one answer, so treat them as read-only.
 `materialDetailStatus` in `models.list()` works like `typeStatus`.

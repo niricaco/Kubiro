@@ -3,7 +3,7 @@
 // at a fraction of the time, and identical properties and property sets are stored once.
 import type { IfcMaterialInfo, IfcPropertyItem, IfcPropertySetInfo, IfcScalar, IfcTypeInfo, IfcUnitInfo, IfcValueData } from '../types/bim';
 import type { Language } from '../i18n/LanguageContext';
-import { createMaterialDetailReader, MAX_MATERIALS } from './ifcMaterials';
+import { createMaterialDetailReader, MAX_MATERIALS, MAX_MATERIAL_TEXT } from './ifcMaterials';
 import { readTypePredefined } from './ifcPredefined';
 import { createUnitReader, readProjectUnits } from './ifcUnits';
 import { argAt, rawLineAt, refAt, refListAt, stringAt, typeAt, valueAt, type StepIndex, type StepValue } from './stepText';
@@ -164,6 +164,8 @@ const MATERIAL_MANY: Record<string, number> = { IFCMATERIALLIST: 0, IFCMATERIALL
 function createMaterialReader(index: StepIndex): (id: number) => readonly string[] {
   const b = index.buffer;
   const memo = new Map<number, readonly string[]>();
+  /** The name of every material, read once: many sets share a material, and a copy of its name for each would fill the memory. */
+  const alone = new Map<number, readonly string[]>();
   // a list is followed once on the way down (a set of layers holds no other set), so the work stays in line with the file size
   const read = (id: number, inList: boolean): readonly string[] => {
     for (let step = 0; step < 5; step++) {
@@ -172,8 +174,12 @@ function createMaterialReader(index: StepIndex): (id: number) => readonly string
       const type = typeAt(b, off);
       const one = MATERIAL_ONE[type];
       if (one === -1) {
-        const name = stringAt(b, argAt(b, off, 0));
-        return name ? [name] : [];
+        let own = alone.get(id);
+        if (!own) {
+          const name = stringAt(b, argAt(b, off, 0))?.slice(0, MAX_MATERIAL_TEXT);
+          alone.set(id, (own = name ? [name] : []));
+        }
+        return own;
       }
       if (one !== undefined) {
         id = refAt(b, argAt(b, off, one));
@@ -197,7 +203,20 @@ function createMaterialReader(index: StepIndex): (id: number) => readonly string
     }
     return [];
   };
-  return (id) => read(id, false);
+  const pairs = new Map<string, readonly string[]>();
+  return (id) => {
+    const start = read(id, false);
+    const off = index.offsetOf(id);
+    if (off < 0 || typeAt(b, off) !== 'IFCMATERIALPROFILESETUSAGETAPERING') return start;
+    // a tapering profile has a set for each end; elements with the same two share the list
+    const endId = refAt(b, argAt(b, off, 3));
+    const end = read(endId, false);
+    if (end.length === 0 || end === start) return start;
+    const key = `${refAt(b, argAt(b, off, 0))} ${endId}`;
+    let both = pairs.get(key);
+    if (!both) pairs.set(key, (both = [...new Set([...start, ...end])].slice(0, MAX_MATERIALS)));
+    return both;
+  };
 }
 
 /**
@@ -343,15 +362,14 @@ export async function readPropertySetsFromText(
       const details = materialDetails(materialId);
       members.length = 0;
       if (!refListAt(b, argAt(b, off, 4), members)) continue;
-      if (details) {
-        const alone = [details];
+      if (details.length > 0) {
         for (const eid of members) {
           const before = materialDetailsOf.get(eid);
-          if (!before) materialDetailsOf.set(eid, alone);
-          else if (before[0] !== details) {
+          if (!before) materialDetailsOf.set(eid, details);
+          else if (before !== details) {
             let all = severalDetails.get(eid);
             if (!all) severalDetails.set(eid, (all = new Set(before)));
-            if (all.size < MAX_MATERIALS) all.add(details);
+            for (const info of details) if (all.size < MAX_MATERIALS) all.add(info);
           }
         }
       }

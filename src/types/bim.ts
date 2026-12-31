@@ -52,7 +52,7 @@ export interface IfcClassificationInfo {
   parentCodes?: string[];
 }
 
-/** A layer, profile or constituent of a set, or just a material; a text is left out where the file leaves it empty. */
+/** A layer, profile or constituent of a set, or just a material; a text is left out where the file gives none ($), and '' where it gives an empty one. */
 export interface IfcMaterialPart {
   name?: string;
   category?: string;
