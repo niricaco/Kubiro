@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { loadModels } from '../../src/cli/loadModel';
-import { parseIfcFile, readIfcShapes } from '../../src/engine/ifcParser';
+import { inlineIfcTransport, parseIfcFile, readIfcShapes } from '../../src/engine/ifcParser';
 import { findObject, listElements, listSpaces } from '../../src/extensions/host';
 import { signedVolume } from '../../src/utils/solidCheck';
 import type { LoadedIfcModel } from '../../src/types/bim';
@@ -55,6 +55,38 @@ describe('spaces of an IFC file', () => {
     expect(b).toMatchObject({ name: '102', number: '102', storey, geometry: null, closed: false, missing: 'none' }); // the storey of the room it is in
     expect(c).toMatchObject({ storey: '', closed: false });
     expect(c.geometry!.index).toHaveLength(30);
+  });
+
+  it('calls at the same time open the file once, and never two files at once; each caller has its own arrays', async () => {
+    const [m, other] = [await load(ROOMS), await load(ROOMS)];
+    let open = 0;
+    let most = 0;
+    const opened: unknown[] = [];
+    const start = inlineIfcTransport.start;
+    const spy = vi.spyOn(inlineIfcTransport, 'start').mockImplementation((request, onMessage) => {
+      opened.push(request.buffer);
+      most = Math.max(most, ++open);
+      return start(request, (message) => {
+        if (message.type === 'done' || message.type === 'error') open--;
+        onMessage(message);
+      });
+    });
+    const [[a], [b], [c]] = await Promise.all([listSpaces([m]), listSpaces([{ ...m }]), listSpaces([other]), listSpaces([m], { shapes: false })]);
+    expect(opened).toEqual([m.rawBuffer, other.rawBuffer]);
+    expect(most).toBe(1);
+    expect(b).toEqual(a);
+    expect(b.spaces[0].geometry!.positions.buffer).not.toBe(a.spaces[0].geometry!.positions.buffer);
+    expect(c.spaces).toHaveLength(3);
+    // a later call reads again; one that fails does not block the next
+    await listSpaces([m]);
+    expect(opened).toHaveLength(3);
+    spy.mockImplementationOnce((_request, onMessage) => {
+      onMessage({ type: 'error', reason: 'other', message: 'broken' });
+      return { answer() {}, stop() {} };
+    });
+    await expect(listSpaces([m])).rejects.toThrow('broken');
+    expect((await listSpaces([m]))[0].spaces).toHaveLength(3);
+    spy.mockRestore();
   });
 
   it('are no elements of the viewer, and models.object has the rest of them', async () => {

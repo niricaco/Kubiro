@@ -3,14 +3,15 @@
 import * as THREE from 'three';
 import type { IfcObjectData, LoadedIfcModel } from '../types/bim';
 import { checkSolid } from '../utils/solidCheck';
+import { yieldNow } from '../utils/yieldNow';
 import type { IfcGeometryChunk } from './ifcExtract';
 import { ifcObjectOf } from './ifcObjects';
 import { readIfcShapes } from './ifcParser';
 
 /** More spaces than any real building has; the rest is left out and the answer says so. */
 export const MAX_SPACES = 20_000;
-/** A room has some dozens of triangles, one with round walls some thousands. */
-export const MAX_SPACE_TRIANGLES = 100_000;
+/** A room has some dozens of triangles, one with round walls some thousands. Checking this many takes about 0.2 s. */
+export const MAX_SPACE_TRIANGLES = 50_000;
 /** Shapes of one answer together, about 150 MB. */
 const MAX_ALL_TRIANGLES = 3_000_000;
 const MAX_STEPS_UP = 32;
@@ -98,7 +99,29 @@ function join(list: THREE.BufferGeometry[]): SpaceShape {
   return { positions, index, closed: checkSolid(triangles).closed };
 }
 
-export async function readIfcSpaces(m: SpaceModel, options: { shapes?: boolean } = {}): Promise<ModelSpaces> {
+/** Reads under way, by the data of the file: a second caller gets the same one. */
+const running = new WeakMap<object, Promise<ModelSpaces>>();
+/** The end of the last read: an opened file can take hundreds of MB, so there is never more than one at a time. */
+let queue: Promise<unknown> = Promise.resolve();
+
+/** Shapes of its own for a caller that shares a read: one module may change its arrays or hand them to a worker. */
+const ownCopy = (r: ModelSpaces): ModelSpaces => ({
+  ...r,
+  spaces: r.spaces.map((s) => (s.shape ? { ...s, shape: { ...s.shape, positions: s.shape.positions.slice(), index: s.shape.index.slice() } } : { ...s })),
+});
+
+export function readIfcSpaces(m: SpaceModel, options: { shapes?: boolean } = {}): Promise<ModelSpaces> {
+  if (options.shapes === false || !m.ifcObjects) return read(m, false); // from what is in memory, no file is opened
+  const known = running.get(m.ifcObjects);
+  if (known) return known.then(ownCopy);
+  const key = m.ifcObjects;
+  const result = queue.then(() => read(m, true));
+  running.set(key, result);
+  queue = result.catch(() => undefined).then(() => void running.delete(key));
+  return result;
+}
+
+async function read(m: SpaceModel, shapes: boolean): Promise<ModelSpaces> {
   if (!m.ifcObjects) return { status: 'unsupported', spaces: [], truncated: false };
   const ids: number[] = [];
   let truncated = false;
@@ -114,14 +137,21 @@ export async function readIfcSpaces(m: SpaceModel, options: { shapes?: boolean }
 
   const pieces = new Map<number, THREE.BufferGeometry[]>();
   let tooBig = new Set<number>();
-  if (options.shapes !== false && m.rawBuffer) {
+  if (shapes && m.rawBuffer) {
     const offset = m.originOffset ?? [0, 0, 0];
     tooBig = await readIfcShapes(m.rawBuffer, { ids, perElement: MAX_SPACE_TRIANGLES, together: MAX_ALL_TRIANGLES }, (chunk) => place(chunk, pieces, offset));
   }
-  const spaces = ids.map((id): SpaceRecord => {
+  const spaces: SpaceRecord[] = [];
+  let last = performance.now();
+  for (const id of ids) {
     const list = tooBig.has(id) ? undefined : pieces.get(id);
+    pieces.delete(id);
     const missing = tooBig.has(id) ? 'tooBig' : m.rawBuffer ? 'none' : 'fileNotKept';
-    return { id, data: ifcObjectOf(m, id)!, storey: storeyOf(m, id), shape: list ? join(list) : null, ...(list || options.shapes === false ? {} : { missing }) };
-  });
+    spaces.push({ id, data: ifcObjectOf(m, id)!, storey: storeyOf(m, id), shape: list ? join(list) : null, ...(list || !shapes ? {} : { missing }) });
+    if (shapes && performance.now() - last > 16) {
+      await yieldNow(); // up to millions of triangles are checked here: the page must stay usable
+      last = performance.now();
+    }
+  }
   return { status: 'read', spaces, truncated };
 }

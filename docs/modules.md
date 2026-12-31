@@ -118,8 +118,9 @@ truncated }`. `status` is `'read'`, `'none'` (the file has no spaces) or `'unsup
 not be read this way); only IFC has them so far. A space is `{ id, name, number, storey, geometry, closed, missing }`: `name` is the IFC
 LongName or else Name, `number` the Name, `geometry` its boundary like `models.geometry(id)` (viewer metres, Y up, with an `index`), and
 `closed` tells whether that is a closed surface. Kubiro does not draw spaces and does not count them as elements. The boundaries
-are read from the file again for every call, in the background for files from 2 MB, and are not kept: ask once and keep the answer.
-`spaces({ shapes: false })` gives the list at once. Limits: 20 000 spaces per model (`truncated` is then true), 100 000 triangles per
+are read from the file again for every call, in the background for files from 2 MB, and are not kept: ask once and keep the answer. Files are
+read one after the other, and calls for the same model at the same time share one read.
+`spaces({ shapes: false })` gives the list at once. Limits: 20 000 spaces per model (`truncated` is then true), 50 000 triangles per
 space and 3 million per model; files over 64 MB are not kept by Kubiro, so their spaces come without a boundary. `missing` says why
 `geometry` is null: `'none'`, `'tooBig'` or `'fileNotKept'`. Properties and part relations: `host.models.object(space.id)`.
 

@@ -451,7 +451,7 @@ export interface SpaceInfo {
   /** Is the boundary a closed surface? Only then it has a volume. */
   closed: boolean;
   /**
-   * Why `geometry` is null: 'none' = the file gives no usable shape, 'tooBig' = more than 100 000 triangles, or its model would
+   * Why `geometry` is null: 'none' = the file gives no usable shape, 'tooBig' = more than 50 000 triangles, or its model would
    * have more than 3 million, 'fileNotKept' = Kubiro keeps files up to 64 MB only. Left out with `shapes: false`.
    */
   missing?: 'none' | 'tooBig' | 'fileNotKept';
