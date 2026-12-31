@@ -45,31 +45,49 @@ export interface IfcObjects {
 
 function createClassificationReader(index: StepIndex): (id: number) => IfcClassificationInfo | null {
   const b = index.buffer;
+  interface Line {
+    /** Name of the classification itself; a reference has none. */
+    system?: string;
+    code: string;
+    name: string;
+    /** The line above a reference; -1 = none. */
+    above: number;
+  }
+  const lines = new Map<number, Line | null>();
   const memo = new Map<number, IfcClassificationInfo | null>();
-  const text = (off: number, n: number) => (stringAt(b, argAt(b, off, n)) ?? '').slice(0, MAX_TEXT);
+  /** The text of a line is read once, however many references lead through it. */
+  const lineOf = (id: number): Line | null => {
+    let line = lines.get(id);
+    if (line !== undefined) return line;
+    const off = index.offsetOf(id);
+    const type = off < 0 ? '' : typeAt(b, off);
+    const text = (n: number) => (stringAt(b, argAt(b, off, n)) ?? '').slice(0, MAX_TEXT);
+    line =
+      type === 'IFCCLASSIFICATION'
+        ? { system: text(3), code: '', name: '', above: -1 }
+        : type === 'IFCCLASSIFICATIONREFERENCE'
+          ? { code: text(1), name: text(2), above: refAt(b, argAt(b, off, 3)) }
+          : null;
+    lines.set(id, line);
+    return line;
+  };
   const read = (id: number): IfcClassificationInfo | null => {
-    let off = index.offsetOf(id);
-    if (off < 0) return null;
-    let type = typeAt(b, off);
-    if (type === 'IFCCLASSIFICATION') return { system: text(off, 3) };
-    if (type !== 'IFCCLASSIFICATIONREFERENCE') return null;
-    const code = text(off, 1);
-    const name = text(off, 2);
+    const first = lineOf(id);
+    if (!first) return null;
+    if (first.system !== undefined) return { system: first.system };
     const above: string[] = [];
     let system = '';
+    let line: Line | null = first;
     for (let level = 0; level < MAX_LEVELS; level++) {
-      off = index.offsetOf(refAt(b, argAt(b, off, 3)));
-      if (off < 0) break;
-      type = typeAt(b, off);
-      if (type === 'IFCCLASSIFICATION') {
-        system = text(off, 3);
+      line = line.above < 0 ? null : lineOf(line.above);
+      if (!line) break;
+      if (line.system !== undefined) {
+        system = line.system;
         break;
       }
-      if (type !== 'IFCCLASSIFICATIONREFERENCE') break;
-      const parent = text(off, 1);
-      if (parent) above.push(parent);
+      if (line.code) above.push(line.code);
     }
-    return { system, ...(code ? { code } : {}), ...(name ? { name } : {}), ...(above.length > 0 ? { parentCodes: above } : {}) };
+    return { system, ...(first.code ? { code: first.code } : {}), ...(first.name ? { name: first.name } : {}), ...(above.length > 0 ? { parentCodes: above } : {}) };
   };
   return (id) => {
     let info = memo.get(id);
