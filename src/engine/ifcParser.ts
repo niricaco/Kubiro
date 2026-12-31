@@ -854,6 +854,7 @@ async function parseIfcThrough(
       const typeInfo = linked.typeOf.get(id);
       const materials = linked.materialsOf.get(id);
       const predefinedType = readPredefinedType(stepIndex, id, schema);
+      if (predefinedType) hasPredefinedType = true;
       others.set(id, {
         ...object,
         propertySets: linked.byElement.get(id) ?? [],

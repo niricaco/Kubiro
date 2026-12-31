@@ -5,6 +5,9 @@
 ### Added
 - Modules get more about the rooms and levels of an IFC file: the plan outline and height of rooms that have no body, and the height at which each level stands in the viewer. Rooms whose faces look partly in and partly out are now recognised as closed. See docs/modules.md.
 
+### Fixed
+- Modules get the predefined type of every class of IFC object, such as events, tasks, inventories, systems and orders. For some of these it was missing, or another value was given.
+
 ## [1.111.1] - 2026-12-31
 
 ### Fixed
