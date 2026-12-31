@@ -104,7 +104,7 @@ const running = new WeakMap<object, Promise<ModelSpaces>>();
 /** The end of the last read: an opened file can take hundreds of MB, so there is never more than one at a time. */
 let queue: Promise<unknown> = Promise.resolve();
 
-/** Shapes of its own for a caller that shares a read: one module may change its arrays or hand them to a worker. */
+/** Every caller gets shapes of its own: a module may change its arrays or hand them to a worker. */
 const ownCopy = (r: ModelSpaces): ModelSpaces => ({
   ...r,
   spaces: r.spaces.map((s) => (s.shape ? { ...s, shape: { ...s.shape, positions: s.shape.positions.slice(), index: s.shape.index.slice() } } : { ...s })),
@@ -118,7 +118,7 @@ export function readIfcSpaces(m: SpaceModel, options: { shapes?: boolean } = {})
   const result = queue.then(() => read(m, true));
   running.set(key, result);
   queue = result.catch(() => undefined).then(() => void running.delete(key));
-  return result;
+  return result.then(ownCopy);
 }
 
 async function read(m: SpaceModel, shapes: boolean): Promise<ModelSpaces> {

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { loadModels } from '../../src/cli/loadModel';
 import { inlineIfcTransport, parseIfcFile, readIfcShapes } from '../../src/engine/ifcParser';
+import { readIfcSpaces } from '../../src/engine/ifcSpaces';
 import { findObject, listElements, listSpaces } from '../../src/extensions/host';
 import { signedVolume } from '../../src/utils/solidCheck';
 import type { LoadedIfcModel } from '../../src/types/bim';
@@ -87,6 +88,21 @@ describe('spaces of an IFC file', () => {
     await expect(listSpaces([m])).rejects.toThrow('broken');
     expect((await listSpaces([m]))[0].spaces).toHaveLength(3);
     spy.mockRestore();
+  });
+
+  it('a caller that hands its arrays to a worker at once does not empty those of another', async () => {
+    const m = await load(ROOMS);
+    const { port1, port2 } = new MessageChannel();
+    const first = readIfcSpaces(m).then((r) => {
+      const buffer = r.spaces[0].shape!.positions.buffer as ArrayBuffer;
+      port1.postMessage(buffer, [buffer]);
+      return buffer.byteLength;
+    });
+    const second = readIfcSpaces(m).then((r) => r.spaces[0].shape!.positions.length);
+    expect(await first).toBe(0); // gone to the worker
+    expect(await second).toBeGreaterThanOrEqual(24);
+    port1.close();
+    port2.close();
   });
 
   it('are no elements of the viewer, and models.object has the rest of them', async () => {
