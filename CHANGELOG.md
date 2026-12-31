@@ -2,6 +2,8 @@
 
 ## [1.111.0] - 2026-12-31
 
+1.110.0 was not published; this version also brings what is listed there.
+
 ### Added
 - Modules can read the spaces (rooms) of an IFC file: name, number, storey and the boundary as triangles. They are read only when a module asks, are not drawn and do not count as elements. See docs/modules.md.
 
