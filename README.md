@@ -83,7 +83,7 @@ Everything is read **locally in your browser** (nothing is uploaded). Heavy pars
 | CAD drawings | `.dwg`, `.dxf` | Layers, text, dimensions, block attributes (LibreDWG, GPL-3.0-or-later). |
 | CAD solids | `.step`/`.stp`, `.iges`/`.igs`, `.brep`/`.brp`, `.FCStd` (FreeCAD) | Open CASCADE (occt-import-js). FreeCAD: the shown objects, named by label, in their own colours, one element each, with their properties, material and IFC type. Linked copies (App::Link, also rows of them) are drawn. Objects hidden in FreeCAD start hidden and can be switched on in the tree. Objects that cannot be drawn (copies of another file, shapes not stored in the file) are named in a message. |
 | Meshes | `.gltf`/`.glb`, `.obj`, `.stl`, `.fbx`, `.3mf`, `.dae`, `.ply`, `.3ds`, `.wrl`/`.vrml`, `.skp` | SketchUp via OpenSKP. |
-| 2D | `.pdf` (vector drawings, scans, text documents), `.svg` | PDF scale calibration; text PDFs open in a side document panel. |
+| 2D | `.pdf` (vector drawings, scans, text documents), `.svg` | PDF scale calibration; text PDFs open in a document viewer and can be edited and merged. |
 | Point clouds | `.las`, `.laz`, `.e57`, `.xyz`, `.pts`, `.pcd`, `.ply` (points only) | Point size, colour by RGB / intensity / elevation / classification; LAS classes become layers; long files are thinned out evenly (up to 6 million points); feet are converted to metres. |
 | Issues | `.bcfzip` (BCF 2.1 / 3.0) | Import and export for every format above. |
 
@@ -110,7 +110,7 @@ All viewer features (selection, properties, layers, measuring with snapping, sec
 - **Markup (free)**: pen, text notes, rectangles, revision clouds and arrows over any drawing or model, made for tablets (Apple Pencil draws, fingers move the view); saved per file on the device; export the view with markup as PNG, one-page PDF or BCF issue.
 - **BCF issues (free)**: create issues from the current view (camera, section planes, selected object, snapshot), comment, set status and priority, fly back to a view, export/import `.bcfzip` (BCF 2.1 / 3.0). The Clash tab exports every clash as its own BCF issue (a view on the clash, both elements selected).
 - **Point clouds**: LAS/LAZ/E57/XYZ/PTS/PCD with colour modes, point-size control and snapping to points.
-- **PDF & documents**: vector PDFs as measurable drawings (scale calibration), text PDFs in a side panel with search.
+- **PDF & documents**: vector PDFs as measurable drawings (scale calibration), text PDFs in a viewer with search. **Edit and merge PDFs (free)**: add text, highlights, drawings and pictures, fill in forms; merge files, reorder, turn, delete or take out pages; save as a new PDF. Files stay on your device.
 - **Compare two drawing versions (free)**: open an older and a newer drawing (any drawing format, PDF pages included) and see what was removed (red), what is new (blue) and what stayed (grey), with the changed texts listed. A shift between the two is corrected; a rotation or another scale is not, and then Kubiro says so instead of showing false changes. Nothing leaves the browser.
 - **View compass & view cube**, rotation lock, orthogonal "Top" alignment, saved views per browser tab.
 - **English and Hungarian interface**, installable as an offline PWA or desktop app.

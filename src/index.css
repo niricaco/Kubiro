@@ -46,3 +46,13 @@
 .kubiro-flash {
   animation: kubiro-flash 1.6s ease-in-out 1;
 }
+
+/* The PDF viewer offers a description for placed pictures, but its dialog is part of Firefox, not of PDF.js. */
+.pdfViewer .editToolbar .altText,
+.pdfViewer .editToolbar .altText + .divider {
+  display: none !important;
+}
+/* The app's line height would push the icons of these small buttons out of sight. */
+.pdfViewer .editToolbar button {
+  line-height: 0;
+}

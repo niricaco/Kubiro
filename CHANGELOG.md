@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.114.0] - 2026-12-31
+
+### Added
+- PDF documents can be edited, free of charge and without leaving the browser: type text, highlight, draw, place a picture (a signature, for example) and fill in form fields, then save it all as a new PDF. The original file is not changed. The text already printed on a page cannot be rewritten.
+- PDF pages: merge several PDFs, put pages in another order, turn or delete them, or take some out into a new document. A file that cannot be read is named; no page is left out silently.
+- A document opened on its own fills the window; next to a model it stays a side panel. A button switches between the two.
+
+### Changed
+- Short letters and scanned office papers (standing A4 or Letter) now open as documents, not as drawings. "Open as drawing" still changes that.
+- Kubiro starts with a smaller download: the document panel is loaded with the first document.
+- A dense PDF drawing is read once less while it opens.
+
 ## [1.113.1] - 2026-12-31
 
 ### Fixed

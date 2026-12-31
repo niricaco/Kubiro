@@ -51,7 +51,7 @@ import { formatAngle, formatArea } from './utils/measureMath';
 import { fromStoredMeasurement, loadStoredMeasurements, saveStoredMeasurements, toStoredMeasurement, type StoredMeasurement } from './utils/measurementStore';
 import { buildQuantityRowsAsync, CSV_FORMAT_EN, CSV_FORMAT_HU, quantityCsv } from './utils/quantityExport';
 import { clashCsvText } from './utils/csv';
-import { classifyPdf, pdfTitle, parsePdfFile } from './engine/pdfParser';
+import { openPdf, pdfTitle, parsePdfFile } from './engine/pdfParser';
 import { IssuesPanel, type IssueForm } from './components/IssuesPanel';
 import { deliverFile } from './utils/exportFile';
 import { fileAccept } from './utils/platform';
@@ -61,7 +61,7 @@ import { dialogOpen, isTextEntry } from './utils/keyTargets';
 import { clashTopics } from './cli/queries';
 import { buildBcfZip, newGuid, parseBcfZip, type BcfComponent, type BcfTopic, type BcfVersion, type BcfViewpointData, type V3 } from './engine/bcf';
 import { createIssueSync, ISSUES_KEY, loadAuthor, mergeIssues, saveAuthor } from './utils/issueStorage';
-import { DocPanel, DocItem, DOC_DEFAULT_WIDTH, clampDocWidth } from './components/DocPanel';
+import { DocItem, DocPatch, DOC_DEFAULT_WIDTH, clampDocWidth } from './utils/docItems';
 import { cadSolidsToObject } from './engine/occtConverter';
 import { fcstdToObject } from './engine/fcstdParser';
 import { skpToGlb } from './engine/skpConverter';
@@ -179,6 +179,9 @@ function describeLoadFailure(err: unknown, fileName: string, e: { unreadableFile
 const STORAGE_PATIENCE_MS = 12000;
 const withinPatience = <T,>(work: Promise<T>, fallback: T): Promise<T> =>
   Promise.race([work, new Promise<T>((resolve) => window.setTimeout(() => resolve(fallback), STORAGE_PATIENCE_MS))]);
+
+/** PDF reading and editing: loaded when the first document opens, so that it costs nothing at start. */
+const DocPanel = React.lazy(() => import('./components/DocPanel').then((m) => ({ default: m.DocPanel })));
 
 export default function App() {
   const { lang, toggleLang, t } = useTranslation();
@@ -333,9 +336,14 @@ export default function App() {
   useEffect(() => {
     if (docOpen && window.innerWidth < 1000) setInspectorOpen(false);
   }, [docOpen]);
-  const addDoc = (fileName: string, buffer: Uint8Array) => {
+  // null: by itself (the document fills the window while no model of the user is open), otherwise what the user chose
+  const [docWide, setDocWide] = useState<boolean | null>(null);
+  const patchDoc = useCallback((id: string, patch: DocPatch) => {
+    setDocs((prev) => prev.map((d) => (d.id === id ? { ...d, ...patch } : d)));
+  }, []);
+  const addDoc = (fileName: string, buffer: Uint8Array, unsaved = false) => {
     const id = `doc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    setDocs((prev) => [...prev, { id, fileName, buffer }]);
+    setDocs((prev) => [...prev, { id, fileName, buffer, unsaved }]);
     setActiveDocId(id);
     setDocOpen(true);
     return id;
@@ -729,18 +737,20 @@ export default function App() {
                 pdfName = nameFromTitle(titleText, entry.fileName);
               }
             }
-            if (!entry.asDrawing && (await classifyPdf(buf)) === 'document') {
-              // mostly text: it goes to the document panel, not into the 3D view
-              addDoc(pdfName, buf);
-              setDocNotice(true);
-              continue;
-            }
             setLoadingState({
               title,
               stage: t.loading.extractGeom,
               percent: 15,
             });
             await waitForPaint();
+            // (nothing may stand between reading the file and going on with it: a cancelled load would leave it open)
+            const opened = entry.asDrawing ? undefined : await openPdf(buf);
+            if (opened?.kind === 'document') {
+              // mostly text: it goes to the document panel, not into the 3D view
+              addDoc(pdfName, buf);
+              setDocNotice(true);
+              continue;
+            }
             const pages = await parsePdfFile(
               buf,
               pdfName,
@@ -754,6 +764,7 @@ export default function App() {
                   stage: t.loading.extractGeom,
                   percent,
                 }),
+              opened,
             );
             if (pages[0].notice) setInfoMsg(pages[0].notice);
             if (pdfShort) for (const pg of pages) pg.model.shortName = pdfShort;
@@ -1553,6 +1564,7 @@ export default function App() {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (isTextEntry(document.activeElement)) return;
       if (dialogOpen()) return; // the keys belong to the dialog in front
+      if (document.activeElement?.closest('[data-testid="doc-panel"]')) return; // and here to the document being read or edited
 
       if (e.code === 'KeyH') {
         setDockCollapsed((prev) => !prev);
@@ -2071,6 +2083,8 @@ export default function App() {
     if (models.length > 0 && !hadModelsRef.current && window.innerWidth < 640) setInspectorOpen(false);
     hadModelsRef.current = models.length > 0;
   }, [models.length]);
+  // the sample project does not count: someone who opens a document came to read it
+  const docIsWide = docWide ?? (docs.length > 0 && (models.length === 0 || workspaceModeRef.current === 'demo'));
   const effInspectorOpen = inspectorOpen && !wsHide.has('files') && !wsHide.has('tree') && !zen;
   const [displayMode, setDisplayMode] = useState<'shaded' | 'wireframe' | 'edges'>('shaded');
   const nextDisplayMode = () =>
@@ -2853,11 +2867,11 @@ export default function App() {
     );
   }, [docs]);
 
-  const openDocAsDrawing = async (id: string) => {
+  const openDocAsDrawing = async (id: string, edited?: Uint8Array) => {
     const d = docs.find((x) => x.id === id);
     if (!d) return;
     closeDoc(id);
-    await loadFilesBuffers([{ fileName: d.fileName, buffer: d.buffer, asDrawing: true }], false, 'append');
+    await loadFilesBuffers([{ fileName: d.fileName, buffer: edited ?? d.buffer, asDrawing: true }], false, 'append');
     setActiveTab('models');
     setInspectorOpen(true);
   };
@@ -3877,6 +3891,7 @@ export default function App() {
         </main>
 
         {docOpen && (
+          <React.Suspense fallback={null}>
           <DocPanel
             docs={docs}
             activeId={activeDocId}
@@ -3887,10 +3902,16 @@ export default function App() {
             onCloseDoc={closeDoc}
             onHide={() => setDocOpen(false)}
             onOpenFile={() => docInputRef.current?.click()}
-            onOpenAsDrawing={openDocAsDrawing}
+            onOpenAsDrawing={(id, data) => void openDocAsDrawing(id, data)}
+            onPatchDoc={patchDoc}
+            onNewDoc={(name, data) => addDoc(name, data, true)}
+            wide={docIsWide}
+            wideLeft={effInspectorOpen && window.innerWidth >= 1000 ? sidebarWidth : 0}
+            onToggleWide={() => setDocWide(!docIsWide)}
             notice={docNotice ? t.docs.detected : null}
             onDismissNotice={() => setDocNotice(false)}
           />
+          </React.Suspense>
         )}
       </div>
 

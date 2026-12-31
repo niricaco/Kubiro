@@ -1492,6 +1492,9 @@ test("a text PDF opens in the document panel; a plan opens as a drawing", async 
   page,
 }) => {
   await page.setViewportSize({ width: 1400, height: 800 });
+  // a model of the user is open: the document comes next to it (alone it fills the window, see pdfdoc.spec.ts)
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({ timeout: 30_000 });
   await page.setInputFiles("input[type=file]", "tests/fixtures/spec.pdf");
   await expect(page.getByTestId("doc-panel")).toBeVisible({ timeout: 30_000 });
   await expect(

@@ -30,11 +30,6 @@ export async function loadPdfjs() {
   return pdfjs;
 }
 
-/**
- * Decides whether a PDF is a text document (specification, report ...) or a drawing: a document has plenty of text
- * and few vector paths compared with it. Looks at the first two pages only. Drawings, scans and anything unclear
- * count as drawings (the old behaviour).
- */
 /** The document's Title metadata, or null when there is none. */
 export async function pdfTitle(buffer: Uint8Array): Promise<string | null> {
   const pdfjs = await loadPdfjs();
@@ -51,25 +46,69 @@ export async function pdfTitle(buffer: Uint8Array): Promise<string | null> {
   }
 }
 
-export async function classifyPdf(buffer: Uint8Array): Promise<"document" | "drawing"> {
+/** What the first pages of a PDF hold (the first two are enough to tell a document from a drawing). */
+export interface PdfPageStats {
+  paths: number;
+  texts: number;
+  images: number;
+  /** Size as shown, in points. */
+  width: number;
+  height: number;
+}
+
+/** A standing office sheet (A4, Letter or smaller): letters, reports and forms, hardly ever a plan. */
+const isOfficeSheet = (p: PdfPageStats) => p.height > p.width && p.width <= 630 && p.height <= 1010;
+
+/**
+ * Text document (specification, report, letter, scanned paper) or drawing? A document has plenty of text and few vector
+ * paths compared with it; on a standing office sheet a few lines of text, or a scan without any vectors, are enough.
+ * Anything unclear counts as a drawing; one click in the document panel or the Files tab changes the choice.
+ */
+export function kindOfPdf(pages: PdfPageStats[]): "document" | "drawing" {
+  const sum = (key: "paths" | "texts" | "images") => pages.reduce((n, p) => n + p[key], 0);
+  const paths = sum("paths");
+  const texts = sum("texts");
+  if (texts >= 30 && paths <= texts * 1.5) return "document";
+  if (pages.length === 0 || !pages.every(isOfficeSheet)) return "drawing";
+  if (texts >= 3 && paths <= texts) return "document";
+  return sum("images") > 0 && paths <= 5 ? "document" : "drawing";
+}
+
+/** A PDF that has been read to decide its kind; the drawing importer goes on with it instead of reading it again. */
+export interface OpenedPdf {
+  kind: "document" | "drawing";
+  task: PdfTask;
+}
+type PdfTask = ReturnType<Awaited<ReturnType<typeof loadPdfjs>>["getDocument"]>;
+
+/**
+ * Opens a PDF and decides its kind. For a drawing the open file is handed on (the caller passes it to parsePdfFile,
+ * which closes it): reading a dense page is most of the opening time, and PDF.js keeps what it has read.
+ */
+export async function openPdf(buffer: Uint8Array): Promise<OpenedPdf> {
   const pdfjs = await loadPdfjs();
   const task = pdfjs.getDocument({ data: buffer.slice(), verbosity: 0 });
   try {
     const doc = await task.promise;
-    let paths = 0;
-    let texts = 0;
+    const pages: PdfPageStats[] = [];
+    const images = new Set<number>([pdfjs.OPS.paintImageXObject, pdfjs.OPS.paintInlineImageXObject, pdfjs.OPS.paintImageMaskXObject]);
     for (let p = 1; p <= Math.min(2, doc.numPages); p++) {
       const page = await doc.getPage(p);
       const ops = await page.getOperatorList();
-      for (const fn of ops.fnArray) if (fn === pdfjs.OPS.constructPath) paths++;
-      const tc = await page.getTextContent();
-      texts += tc.items.length;
+      const view = page.getViewport({ scale: 1 });
+      const stats: PdfPageStats = { paths: 0, texts: 0, images: 0, width: view.width, height: view.height };
+      for (const fn of ops.fnArray) {
+        if (fn === pdfjs.OPS.constructPath) stats.paths++;
+        else if (images.has(fn)) stats.images++;
+      }
+      stats.texts = (await page.getTextContent()).items.length;
+      pages.push(stats);
     }
-    return texts >= 30 && paths <= texts * 1.5 ? "document" : "drawing";
+    const kind = kindOfPdf(pages);
+    if (kind === "document") await task.destroy();
+    return { kind, task };
   } catch {
-    return "drawing";
-  } finally {
-    await task.destroy();
+    return { kind: "drawing", task }; // the importer says what is wrong with the file
   }
 }
 
@@ -92,11 +131,10 @@ export async function parsePdfFile(
   alignToSharedOrigin: boolean,
   lang: Language = "en",
   onProgress?: (percent: number) => void,
+  opened?: OpenedPdf,
 ): Promise<PdfModelResult[]> {
-  const pdfjs = await import("pdfjs-dist");
-  pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
-  const data = buffer.slice();
-  const task = pdfjs.getDocument({ data, verbosity: 0 });
+  const pdfjs = await loadPdfjs();
+  const task = opened?.task ?? pdfjs.getDocument({ data: buffer.slice(), verbosity: 0 });
   try {
     const doc = await task.promise;
     const ocg = await doc.getOptionalContentConfig();
