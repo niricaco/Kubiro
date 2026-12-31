@@ -163,6 +163,8 @@ export interface ObjectQuery {
   offset?: number;
   /** Adds the properties with their raw values; the rest is always there. */
   include?: 'properties'[];
+  /** Leaves the type object out, for a module that does not need it. Added in 1.112.2; older versions ignore it. */
+  omit?: 'typeInfo'[];
 }
 
 /** The type an element is an occurrence of (IFC: IfcWallType, IfcDoorStyle ... through IfcRelDefinesByType). */

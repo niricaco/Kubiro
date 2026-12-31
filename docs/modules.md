@@ -111,7 +111,8 @@ a direct part of: `{ relation, id, type, name }`, `relation` being `'aggregates'
 the file, also one without a shape such as a storey, space, group or assembly: follow `partOf` with it to go further up, and stop at an
 id you have met before, a file may lead in a circle. `host.models.objects({ types: ['IFCSPACE'], hasShape: false })` lists them, with
 `include: ['properties']` also their properties. The objects of one answer share their types and properties (1.112.1+), so treat them as
-read-only; a second call gives new ones. `attributeStatus`, `classificationStatus` and `partOfStatus` in `models.list()` work like
+read-only; a second call gives new ones. Paging with `limit` and `offset` is quick at any offset since 1.112.2, and `omit: ['typeInfo']` leaves
+the type objects out. `attributeStatus`, `classificationStatus` and `partOfStatus` in `models.list()` work like
 `typeStatus`.
 
 The `elevation` of a storey is in metres since 1.111.1; before, it came in the IFC file's own length unit (3000 in a millimetre file), so

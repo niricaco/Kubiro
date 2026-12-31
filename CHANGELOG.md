@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.112.2] - 2026-12-31
+
+### Changed
+- Modules can go through the objects of a very big IFC file page by page without each page taking longer than the one before, and can leave the type objects out.
+
 ## [1.112.1] - 2026-12-31
 
 ### Changed

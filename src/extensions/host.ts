@@ -149,7 +149,7 @@ const partOfOf = (m: ObjectSource, list: NonNullable<IfcObjectData['partOf']>): 
   });
 
 /** An object of an IFC file as modules see it. */
-function objectInfo(m: ObjectSource, id: number, withProperties: boolean, copies: Copies): ObjectInfo | null {
+function objectInfo(m: ObjectSource, id: number, want: { properties: boolean; typeInfo: boolean }, copies: Copies): ObjectInfo | null {
   const o = ifcObjectOf(m, id);
   if (!o) return null;
   const el = m.elements.get(id);
@@ -160,8 +160,8 @@ function objectInfo(m: ObjectSource, id: number, withProperties: boolean, copies
     type: o.type,
     hasShape: !!el,
     attributes: attributesOf(o),
-    ...(withProperties ? { properties: propertyInfos(more?.propertySets ?? [], m.units, copies) } : {}),
-    ...(more?.typeInfo ? { typeInfo: sharedTypeInfo(more.typeInfo, m.units, copies) } : {}),
+    ...(want.properties ? { properties: propertyInfos(more?.propertySets ?? [], m.units, copies) } : {}),
+    ...(want.typeInfo && more?.typeInfo ? { typeInfo: sharedTypeInfo(more.typeInfo, m.units, copies) } : {}),
     ...(more?.materials ? { materials: [...more.materials] } : {}),
     ...(more?.predefinedType ? { predefinedType: more.predefinedType } : {}),
     ...(o.classifications ? { classifications: o.classifications.map(classificationOf) } : {}),
@@ -174,31 +174,50 @@ type ObjectSource = Pick<LoadedIfcModel, 'id' | 'visible' | 'elements' | 'units'
 export function findObject(models: readonly ObjectSource[], id: string): ObjectInfo | null {
   const at = id.lastIndexOf(':');
   const m = models.find((x) => x.id === id.slice(0, at));
-  return m ? objectInfo(m, Number(id.slice(at + 1)), true, newCopies()) : null;
+  return m ? objectInfo(m, Number(id.slice(at + 1)), { properties: true, typeInfo: true }, newCopies()) : null;
+}
+
+/** Ids in the order of the list, by the map they come from (it goes with its model) and the classes asked for. */
+const listed = new WeakMap<ReadonlyMap<number, unknown>, Map<string, { size: number; ids: number[] }>>();
+const MAX_LISTS = 16;
+
+/** The ids of one kind of object: worked out once, so that a module that asks page by page does not pass over all earlier ones. */
+function listedIds(m: ObjectSource, from: ReadonlyMap<number, unknown>, types: string[]): number[] {
+  let lists = listed.get(from);
+  if (!lists) listed.set(from, (lists = new Map()));
+  const key = types.join();
+  const known = lists.get(key);
+  if (known && known.size === from.size) return known.ids;
+  const wanted = types.length > 0 ? new Set(types) : null;
+  const ids: number[] = [];
+  for (const id of from.keys()) {
+    const o = ifcObjectOf(m, id);
+    if (o && (!wanted || wanted.has(o.type))) ids.push(id);
+  }
+  lists.delete(key);
+  if (lists.size >= MAX_LISTS) lists.delete(lists.keys().next().value!); // the oldest
+  lists.set(key, { size: from.size, ids });
+  return ids;
 }
 
 export function listObjects(models: readonly ObjectSource[], q: ObjectQuery = {}): ObjectInfo[] {
-  const types = q.types?.length ? new Set(q.types.map((t) => t.toUpperCase())) : null;
+  const types = [...new Set(q.types?.map((t) => t.toUpperCase()))].sort();
   const limit = q.limit ?? Infinity;
   let skip = q.offset && q.offset > 0 ? Math.floor(q.offset) : 0;
-  const withProperties = !!q.include?.includes('properties');
+  const want = { properties: !!q.include?.includes('properties'), typeInfo: !q.omit?.includes('typeInfo') };
   const copies = newCopies();
   const out: ObjectInfo[] = [];
   if (!(limit > 0)) return out;
   for (const m of models) {
     if (!m.ifcObjects || (q.modelId && m.id !== q.modelId) || (q.visibleOnly !== false && !m.visible)) continue;
-    for (const [hasShape, ids] of [[true, m.elements.keys()], [false, m.ifcObjects.others.keys()]] as const) {
+    for (const [hasShape, from] of [[true, m.elements], [false, m.ifcObjects.others]] as const) {
       if (q.hasShape !== undefined && q.hasShape !== hasShape) continue;
-      for (const id of ids) {
-        if (types && !types.has(ifcObjectOf(m, id)?.type ?? '')) continue;
-        if (skip > 0) {
-          skip--;
-          continue;
-        }
-        const info = objectInfo(m, id, withProperties, copies);
-        if (info) out.push(info);
+      const ids = listedIds(m, from, types);
+      for (let i = skip; i < ids.length; i++) {
+        out.push(objectInfo(m, ids[i], want, copies)!);
         if (out.length >= limit) return out;
       }
+      skip = Math.max(0, skip - ids.length);
     }
   }
   return out;
@@ -453,7 +472,7 @@ export class ExtensionManager {
     });
     add({
       name: 'kubiro.objects',
-      description: 'Objects of the open IFC files, also those without a shape (storeys, spaces, groups, assemblies): id, type (IFC class in capitals), hasShape, attributes, type object, materials, classifications, partOf. Filter by modelId, types, hasShape; limit and offset as in kubiro.elements; include: ["properties"] adds the properties.',
+      description: 'Objects of the open IFC files, also those without a shape (storeys, spaces, groups, assemblies): id, type (IFC class in capitals), hasShape, attributes, type object, materials, classifications, partOf. Filter by modelId, types, hasShape; limit and offset as in kubiro.elements; include: ["properties"] adds the properties, omit: ["typeInfo"] leaves the type object out.',
       params: {
         type: 'object',
         properties: {
@@ -464,6 +483,7 @@ export class ExtensionManager {
           limit: { type: 'number' },
           offset: { type: 'number' },
           include: { type: 'array', items: { type: 'string', enum: ['properties'] } },
+          omit: { type: 'array', items: { type: 'string', enum: ['typeInfo'] } },
         },
       },
       run: (a) => core.models.objects!(a as ObjectQuery),
