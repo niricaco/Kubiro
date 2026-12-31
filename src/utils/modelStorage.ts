@@ -374,7 +374,8 @@ export async function saveWorkspaceModels(
       for (const entry of entries) {
         // the mark is used once: a local file opened later under the same name stays local
         const origin = entry.cloudAt === undefined ? takeCloudOrigin(entry.fileName) : undefined;
-        const cloudAt = entry.cloudAt ?? origin?.at;
+        // changed bytes exist nowhere else: they neither expire nor point to the downloaded file
+        const cloudAt = entry.edited ? undefined : (entry.cloudAt ?? origin?.at);
         // a file held by the cloud cache is stored once: the tab keeps only a reference to it
         const cloudRef = entry.edited ? undefined : origin?.cacheKey;
         const isDoc = entry.fileName.startsWith(DOC_FILE_PREFIX);

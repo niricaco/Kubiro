@@ -72,7 +72,8 @@ interface Props {
   /** The document whose pages are arranged. */
   source: PdfSource;
   /** The other open documents: they can be added with one click. */
-  others: PdfSource[];
+  others: string[];
+  loadOthers: () => Promise<PdfSource[]>;
   onDone: (data: Uint8Array) => void;
   onExtract: (name: string, data: Uint8Array) => void;
   onCancel: () => void;
@@ -81,7 +82,7 @@ interface Props {
 }
 
 /** Pages of a PDF as pictures: add other files (merge), reorder, turn, delete, take some out into a new file. */
-export const PdfPages: React.FC<Props> = ({ source, others, onDone, onExtract, onCancel, onChanged }) => {
+export const PdfPages: React.FC<Props> = ({ source, others, loadOthers, onDone, onExtract, onCancel, onChanged }) => {
   const { t } = useTranslation();
   const [items, setItems] = useState<PageItem[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -89,7 +90,7 @@ export const PdfPages: React.FC<Props> = ({ source, others, onDone, onExtract, o
   const [error, setError] = useState<string | null>(null);
   const [othersAdded, setOthersAdded] = useState(false);
   const [dragKey, setDragKey] = useState<string | null>(null);
-  const sources = useRef<{ data: Uint8Array; doc: PdfDoc }[]>([]);
+  const sources = useRef<{ name: string; data: Uint8Array; doc: PdfDoc; layers: boolean; files: boolean }[]>([]);
   const closers = useRef<(() => void)[]>([]);
   const alive = useRef(true);
   const fileInput = useRef<HTMLInputElement | null>(null);
@@ -116,8 +117,15 @@ export const PdfPages: React.FC<Props> = ({ source, others, onDone, onExtract, o
             void task.destroy();
             return;
           }
+          // what a file put together from pages does not keep, or keeps without showing it
+          const [config, files] = await Promise.all([doc.getOptionalContentConfig(), doc.getAttachments()]);
+          if (!alive.current) {
+            void task.destroy();
+            return;
+          }
           closers.current.push(() => void task.destroy());
-          const n = sources.current.push({ data: f.data, doc }) - 1;
+          const attached = files instanceof Map ? files.size : Object.keys(files ?? {}).length;
+          const n = sources.current.push({ name: f.name, data: f.data, doc, layers: [...config].some(([, g]) => !(g as { visible: boolean }).visible), files: attached > 0 }) - 1;
           setItems((prev) => [
             ...prev,
             ...Array.from({ length: doc.numPages }, (_, i) => ({ key: `${n}-${i + 1}`, source: n, page: i + 1, turn: 0 })),
@@ -184,7 +192,18 @@ export const PdfPages: React.FC<Props> = ({ source, others, onDone, onExtract, o
     });
   };
 
+  // without the document itself there is nothing to arrange: another file must not take its place
+  const unreadable = !busy && sources.current.length === 0;
   const build = async (picks: PageItem[], use: (data: Uint8Array) => void) => {
+    const used = sources.current.filter((_, i) => picks.some((p) => p.source === i));
+    const names = (list: typeof used) => list.map((s) => s.name).join(', ');
+    const layers = used.filter((s) => s.layers);
+    const files = used.filter((s) => s.files);
+    const warnings = [
+      ...(layers.length ? [t.docs.layersLost.replace('{files}', names(layers))] : []),
+      ...(files.length ? [t.docs.filesInside.replace('{files}', names(files))] : []),
+    ];
+    if (warnings.length && !window.confirm([...warnings, t.docs.goOn].join('\n\n'))) return;
     setBusy(true);
     setError(null);
     try {
@@ -219,18 +238,18 @@ export const PdfPages: React.FC<Props> = ({ source, others, onDone, onExtract, o
         }}
       />
       <div className="flex items-center gap-1 px-2 py-1.5 border-b border-white/10 text-xs text-slate-300 flex-wrap">
-        <button className={textBtn} disabled={busy} onClick={() => fileInput.current?.click()} title={t.docs.addPdfHint} data-testid="pdf-pages-add">
+        <button className={textBtn} disabled={busy || unreadable} onClick={() => fileInput.current?.click()} title={t.docs.addPdfHint} data-testid="pdf-pages-add">
           <FilePlus2 className={icon} /> {t.docs.addPdf}
         </button>
         {others.length > 0 && (
           <button
             className={textBtn}
-            disabled={busy || othersAdded}
+            disabled={busy || unreadable || othersAdded}
             onClick={() => {
               setOthersAdded(true);
-              void add(others);
+              void loadOthers().then(add);
             }}
-            title={others.map((o) => o.name).join(', ')}
+            title={others.join(', ')}
             data-testid="pdf-pages-add-open"
           >
             <Files className={icon} /> {t.docs.addOpen.replace('{n}', String(others.length))}

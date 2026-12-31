@@ -312,6 +312,9 @@ export default function App() {
   const [axisAligned, setAxisAligned] = useState(false);
   // Document panel (text PDFs next to the 3D view)
   const [docs, setDocs] = useState<DocItem[]>([]);
+  const docsRef = useRef(docs);
+  docsRef.current = docs;
+  const [docsNotKept, setDocsNotKept] = useState(false);
   const [activeDocId, setActiveDocId] = useState<string | null>(null);
   const [docOpen, setDocOpen] = useState(false);
   const [docNotice, setDocNotice] = useState(false);
@@ -855,6 +858,7 @@ export default function App() {
               false,
             );
             if (ok) anyPersisted = true;
+            else if (entry.edited) loadNotes.push(t.docs.notKept);
           }
 
           if (!localShared) localShared = modelOffset.clone();
@@ -894,16 +898,16 @@ export default function App() {
         }
         setLoadingState(null);
         setLoadCancelling(false);
-        return;
+        return 0;
       }
       if (epoch !== undefined && epoch !== loadEpochRef.current) {
         // the user opened files while this start-up load was running: theirs wins
-        return;
+        return 0;
       }
       setLoadingState(null);
       setLoadCancelling(false);
       if (loadNotes.length > 0) setInfoMsg(loadNotes.join(' '));
-      if (newlyLoaded.length === 0) return;
+      if (newlyLoaded.length === 0) return 0;
 
       if (persistAction !== 'none') {
         if (anyPersisted) {
@@ -985,6 +989,7 @@ export default function App() {
           issueCameraCommand({ type: flatDrawingRef.current ? 'top' : 'iso', refit: true, autoSince: loadStartedAt });
         }, 60);
       }
+      return newlyLoaded.length;
     },
     [alignToSharedOrigin, issueCameraCommand, models.length, t],
   );
@@ -2863,7 +2868,10 @@ export default function App() {
   /** Rebuilds a PDF page at another real-world scale (1:N); measurements and selection are cleared. */
   // documents survive a reload like models do (the same per-tab store, marked by a file name prefix)
   useEffect(() => {
-    if (docs.length === 0) return;
+    if (docs.length === 0) return setDocsNotKept(false);
+    const changed = docs.some((d) => d.unsaved);
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    if (changed) window.addEventListener('beforeunload', ask); // until the changes are stored
     void saveWorkspaceModels(
       docs.map((d, i) => ({
         id: d.id,
@@ -2874,16 +2882,22 @@ export default function App() {
         edited: d.edited,
       })),
       false,
-    );
+    ).then((ok) => {
+      if (ok) window.removeEventListener('beforeunload', ask);
+      if (docsRef.current === docs) setDocsNotKept(!ok && changed);
+    });
+    return () => window.removeEventListener('beforeunload', ask);
   }, [docs]);
 
   const openDocAsDrawing = async (id: string, edited?: Uint8Array) => {
     const d = docs.find((x) => x.id === id);
     if (!d) return;
+    const data = edited ?? d.buffer;
+    // the document goes only when the drawing is there: it may be the only copy of the changes
+    const loaded = await loadFilesBuffers([{ fileName: d.fileName, buffer: data, asDrawing: true, edited: d.edited || data !== d.buffer }], false, 'append');
+    if (!loaded) return;
     closeDoc(id);
     setDocWide(null); // the drawing must not end up behind the panel
-    const data = edited ?? d.buffer;
-    await loadFilesBuffers([{ fileName: d.fileName, buffer: data, asDrawing: true, edited: d.edited || data !== d.buffer }], false, 'append');
     setActiveTab('models');
     setInspectorOpen(true);
   };
@@ -2928,6 +2942,7 @@ export default function App() {
       next.tintColor = m.tintColor;
       next.storageId = m.storageId;
       next.rawBuffer = m.rawBuffer;
+      next.pdfEdited = m.pdfEdited;
       setModels((prev) => prev.map((x) => (x.id === modelId ? next : x)));
       m.group.traverse((o) => {
         if (o.userData.cadLayer !== undefined) {
@@ -3921,6 +3936,7 @@ export default function App() {
             wide={docIsWide}
             wideLeft={effInspectorOpen && window.innerWidth >= 1000 ? sidebarWidth : 0}
             onToggleWide={() => setDocWide(!docIsWide)}
+            notKept={docsNotKept}
             notice={docNotice ? t.docs.detected : null}
             onDismissNotice={() => setDocNotice(false)}
           />

@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Download, FileText, Highlighter, ImagePlus, 
 import { useTranslation } from '../i18n/useTranslation';
 import { loadPdfjs } from '../engine/pdfParser';
 import { pdfNameWith } from '../engine/pdfEdit';
-import { editsHash, savePdfEdits, takeEdits } from '../engine/pdfSave';
+import { savePdfEdits, takeEdits } from '../engine/pdfSave';
 import { deliverFile } from '../utils/exportFile';
 import { clampDocWidth, DOC_DEFAULT_WIDTH, type DocItem, type DocPatch } from '../utils/docItems';
 import { PdfPages } from './PdfPages';
@@ -42,10 +42,12 @@ interface ViewerProps {
   onPatch: (id: string, patch: DocPatch) => void;
   /** Writes the edits made so far into the document and gives back the whole file. */
   flushRef: React.RefObject<(() => Promise<Uint8Array>) | null>;
+  /** The viewer goes away while its last edits are still being written: the document is not up to date until then. */
+  onLeaving: (doc: DocItem, written: Promise<Uint8Array>) => void;
 }
 
 /** One PDF in pdf.js' normal page view: paging, zoom, text search, selectable text; with `editing`, tools to add to it. */
-const DocViewer: React.FC<ViewerProps> = ({ doc, editing, onPatch, flushRef }) => {
+const DocViewer: React.FC<ViewerProps> = ({ doc, editing, onPatch, flushRef, onLeaving }) => {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const viewerRef = useRef<HTMLDivElement | null>(null);
@@ -60,6 +62,8 @@ const DocViewer: React.FC<ViewerProps> = ({ doc, editing, onPatch, flushRef }) =
   const [saveFailed, setSaveFailed] = useState(false);
   const onPatchRef = useRef(onPatch);
   onPatchRef.current = onPatch;
+  const onLeavingRef = useRef(onLeaving);
+  onLeavingRef.current = onLeaving;
   const drawing = useRef(false);
   drawing.current = tool === MODE.draw;
 
@@ -108,24 +112,28 @@ const DocViewer: React.FC<ViewerProps> = ({ doc, editing, onPatch, flushRef }) =
         // document itself, always starting from the file as it was opened here.
         const opened = doc.buffer;
         let latest = opened;
-        let keptHash = editsHash(pdf);
+        let keptHash = '';
+        let formTouched = false;
+        let writing = 0;
+        const edits = () => takeEdits(pdf, formTouched);
         let timer = 0;
         let queue: Promise<unknown> = Promise.resolve();
         const keep = (leaving = false): Promise<Uint8Array> => {
           window.clearTimeout(timer);
-          const edits = leaving ? takeEdits(pdf) : null;
+          const last = leaving ? edits() : null;
+          writing++;
           const run = queue.then(async () => {
-            const hash = edits ? edits.hash : editsHash(pdf);
-            if (hash !== keptHash) {
-              const bytes = hash === '' ? opened : await savePdfEdits(pdf, edits ?? undefined);
-              keptHash = hash;
+            const now = last ?? edits();
+            if (now.hash !== keptHash) {
+              const bytes = now.hash === '' ? opened : await savePdfEdits(pdf, now);
+              keptHash = now.hash;
               latest = bytes;
               onPatchRef.current(doc.id, { buffer: bytes, unsaved: true, edited: true, ...(leaving ? { rev: (doc.rev ?? 0) + 1 } : {}) });
               if (!disposed) setSaveFailed(false);
             }
             return latest;
           });
-          queue = run.catch(() => undefined);
+          queue = run.catch(() => undefined).finally(() => writing--);
           return run;
         };
         const area = containerRef.current;
@@ -157,6 +165,27 @@ const DocViewer: React.FC<ViewerProps> = ({ doc, editing, onPatch, flushRef }) =
           if (drawing.current) onPatchRef.current(doc.id, { unsaved: true }); // not in the document yet, but already worth asking about
           later();
         };
+        const touch = (e: Event) => {
+          const el = e.target as Element;
+          // a click counts on links only: a form can be reset with one
+          if (el.closest?.('.annotationLayer') && (e.type !== 'click' || el.closest('a'))) formTouched = true;
+        };
+        /** Work that a reload would lose. */
+        const pending = () => writing > 0 || edits().hash !== keptHash;
+        const unload = (e: BeforeUnloadEvent) => {
+          finish();
+          if (!pending()) return;
+          e.preventDefault();
+          void keep().catch(() => !disposed && setSaveFailed(true));
+        };
+        // While a tool is in the hand, PDF.js takes copy, paste and the delete keys of the whole page: the text fields
+        // elsewhere in the app keep theirs.
+        const elsewhere = (e: Event) => {
+          const el = e.target as HTMLElement;
+          if (area.contains(el) || !(el.isContentEditable || /^(INPUT|TEXTAREA)$/.test(el.tagName))) return;
+          if (e instanceof KeyboardEvent && !/^(Backspace|Delete)$/.test(e.key) && !((e.ctrlKey || e.metaKey) && /^[azy]$/i.test(e.key))) return;
+          e.stopPropagation();
+        };
         // the tab goes to the background, perhaps for good: nothing waits any longer
         const background = () => {
           if (document.visibilityState !== 'hidden') return;
@@ -170,6 +199,9 @@ const DocViewer: React.FC<ViewerProps> = ({ doc, editing, onPatch, flushRef }) =
         area.addEventListener('pointerdown', press, true);
         for (const type of ['pointerup', 'pointercancel'] as const) window.addEventListener(type, release);
         document.addEventListener('visibilitychange', background);
+        window.addEventListener('beforeunload', unload);
+        for (const type of ['input', 'change', 'click'] as const) area.addEventListener(type, touch, true);
+        for (const type of ['copy', 'cut', 'paste', 'keydown'] as const) document.body.addEventListener(type, elsewhere);
         const flush = async () => {
           finish();
           if ((viewer.annotationEditorMode as unknown as number) > MODE.none) viewer.annotationEditorMode = { mode: MODE.none };
@@ -189,11 +221,15 @@ const DocViewer: React.FC<ViewerProps> = ({ doc, editing, onPatch, flushRef }) =
           area.removeEventListener('pointerdown', press, true);
           for (const type of ['pointerup', 'pointercancel'] as const) window.removeEventListener(type, release);
           document.removeEventListener('visibilitychange', background);
+          window.removeEventListener('beforeunload', unload);
+          for (const type of ['input', 'change', 'click'] as const) area.removeEventListener(type, touch, true);
+          for (const type of ['copy', 'cut', 'paste', 'keydown'] as const) document.body.removeEventListener(type, elsewhere);
           finish();
           window.clearTimeout(timer);
-          void keep(true)
-            .catch(() => undefined)
-            .finally(() => void task.destroy());
+          if (!pending()) return void task.destroy();
+          const written = keep(true);
+          onLeavingRef.current(doc, written);
+          void written.catch(() => undefined).finally(() => void task.destroy());
         };
       } catch {
         if (!disposed) setFailed(true);
@@ -374,6 +410,8 @@ interface Props {
   /** Where the wide panel starts: the width of the open sidebar. */
   wideLeft: number;
   onToggleWide: () => void;
+  /** The browser could not store the changed documents: they would be gone after a reload. */
+  notKept: boolean;
   notice?: string | null;
   onDismissNotice?: () => void;
 }
@@ -395,6 +433,7 @@ export const DocPanel: React.FC<Props> = ({
   wide,
   wideLeft,
   onToggleWide,
+  notKept,
   notice,
   onDismissNotice,
 }) => {
@@ -405,6 +444,21 @@ export const DocPanel: React.FC<Props> = ({
   const [arranged, setArranged] = useState<Record<string, boolean>>({});
   const stopArranging = (id: string) => setArranged(({ [id]: _gone, ...rest }) => rest);
   const [error, setError] = useState<string | null>(null);
+  // documents left a moment ago whose last edits are still being written
+  const [saving, setSaving] = useState<Record<string, Promise<Uint8Array>>>({});
+  const leaving = (d: DocItem, written: Promise<Uint8Array>) => {
+    setSaving((prev) => ({ ...prev, [d.id]: written }));
+    written
+      .catch(() => setError(t.docs.leaveFailed.replace('{file}', d.fileName)))
+      .finally(() => setSaving((prev) => (prev[d.id] === written ? Object.fromEntries(Object.entries(prev).filter(([id]) => id !== d.id)) : prev)));
+  };
+  const unfinished = Object.keys(saving).length > 0 || Object.values(arranged).some(Boolean);
+  useEffect(() => {
+    if (!unfinished) return;
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, [unfinished]);
   const flushRef = useRef<(() => Promise<Uint8Array>) | null>(null);
   const arranging = !!active && active.id in arranged;
   /** The active document with everything edited so far; null when the edits cannot be written into it. */
@@ -426,7 +480,7 @@ export const DocPanel: React.FC<Props> = ({
     if (result !== 'cancelled') onPatchDoc(active.id, (d) => (d.buffer === data ? { unsaved: false } : {})); // changed again meanwhile: not saved
   };
   const close = async (d: DocItem) => {
-    let changed = !!d.unsaved || !!arranged[d.id];
+    let changed = !!d.unsaved || !!arranged[d.id] || d.id in saving;
     if (!changed && d.id === active?.id && !arranging) {
       // the last seconds of work may not be in the document yet
       const data = await current();
@@ -510,7 +564,7 @@ export const DocPanel: React.FC<Props> = ({
           <PanelRightClose className="w-3.5 h-3.5" />
         </button>
       </div>
-      {active && !arranging && (
+      {active && !arranging && !(active.id in saving) && (
         <div className="flex items-center gap-1 px-2 pt-1.5 text-slate-300 flex-wrap">
           <button
             className={`${headBtn} ${editing ? 'bg-sky-500/25 text-sky-200' : 'hover:bg-white/10'}`}
@@ -551,6 +605,11 @@ export const DocPanel: React.FC<Props> = ({
           {error}
         </div>
       )}
+      {notKept && (
+        <div role="alert" className="px-3 py-1.5 text-[11px] text-red-200 bg-red-500/15 border-b border-white/10">
+          {t.docs.notKept}
+        </div>
+      )}
       {notice && (
         <div className="flex items-start gap-2 px-3 py-1.5 text-[11px] bg-sky-500/10 text-sky-200 border-b border-white/10">
           <span className="flex-1">{notice}</span>
@@ -565,7 +624,12 @@ export const DocPanel: React.FC<Props> = ({
           <div key={`${d.id}:pages`} className={arranging && d.id === active?.id ? 'flex-1 min-h-0 flex flex-col' : 'hidden'}>
             <PdfPages
               source={{ name: d.fileName, data: d.buffer }}
-              others={docs.filter((o) => o.id !== d.id).map((o) => ({ name: o.fileName, data: o.buffer }))}
+              others={docs.filter((o) => o.id !== d.id).map((o) => o.fileName)}
+              loadOthers={() =>
+                Promise.all(
+                  docs.filter((o) => o.id !== d.id).map(async (o) => ({ name: o.fileName, data: (await saving[o.id]?.catch(() => null)) ?? o.buffer })),
+                )
+              }
               onChanged={(changed) => setArranged((prev) => (d.id in prev && prev[d.id] !== changed ? { ...prev, [d.id]: changed } : prev))}
               onCancel={() => stopArranging(d.id)}
               onDone={(buffer) => {
@@ -576,8 +640,10 @@ export const DocPanel: React.FC<Props> = ({
             />
           </div>
         ))}
-      {hidden || arranging ? null : active ? (
-        <DocViewer key={`${active.id}:${active.rev ?? 0}`} doc={active} editing={editing} onPatch={onPatchDoc} flushRef={flushRef} />
+      {hidden || arranging ? null : active && active.id in saving ? (
+        <div className="flex-1 flex items-center justify-center text-sm text-slate-400">{t.docs.working}</div>
+      ) : active ? (
+        <DocViewer key={`${active.id}:${active.rev ?? 0}`} doc={active} editing={editing} onPatch={onPatchDoc} flushRef={flushRef} onLeaving={leaving} />
       ) : (
         <div className="flex-1 flex flex-col items-center justify-center gap-3 text-sm text-slate-400 p-6 text-center">
           <span>{t.docs.empty}</span>
