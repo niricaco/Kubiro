@@ -2898,8 +2898,9 @@ export default function App() {
     // the document goes only when the drawing is there, and stored: it may be the only copy of the changes
     const { loaded, stored } = await loadFilesBuffers([{ fileName: d.fileName, buffer: data, asDrawing: true, edited: changed }], false, 'append');
     if (!loaded) return;
-    if (stored || !changed) closeDoc(id);
-    setDocWide(null); // the drawing must not end up behind the panel
+    const goes = stored || !changed;
+    if (goes) closeDoc(id);
+    setDocWide(goes ? null : false); // the drawing must not end up behind the panel
     setActiveTab('models');
     setInspectorOpen(true);
   };
