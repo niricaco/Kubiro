@@ -16,6 +16,9 @@ interface PageItem extends PagePick {
 
 type PdfDoc = Awaited<ReturnType<Awaited<ReturnType<typeof loadPdfjs>>['getDocument']>['promise']>;
 
+/** More pages than this are not taken in: every page gets its own tile. */
+const MAX_PAGES = 5000;
+
 const THUMB = 150; // CSS pixels of the longer side
 
 /** The picture of one page, drawn when it scrolls into view. The turn is shown by turning the picture. */
@@ -107,6 +110,7 @@ export const PdfPages: React.FC<Props> = ({ source, others, loadOthers, onDone, 
     setBusy(true);
     setError(null);
     const failed: string[] = [];
+    const tooLong: string[] = [];
     try {
       const pdfjs = await loadPdfjs();
       for (const f of files) {
@@ -116,6 +120,11 @@ export const PdfPages: React.FC<Props> = ({ source, others, loadOthers, onDone, 
           if (!alive.current) {
             void task.destroy();
             return;
+          }
+          if (sources.current.reduce((n, s) => n + s.doc.numPages, 0) + doc.numPages > MAX_PAGES) {
+            void task.destroy();
+            tooLong.push(f.name);
+            continue;
           }
           // what a file put together from pages does not keep, or keeps without showing it
           const [config, files] = await Promise.all([doc.getOptionalContentConfig(), doc.getAttachments()]);
@@ -139,7 +148,11 @@ export const PdfPages: React.FC<Props> = ({ source, others, loadOthers, onDone, 
       failed.push(...files.map((f) => f.name));
     }
     if (!alive.current) return;
-    if (failed.length) setError(t.docs.addFailed.replace('{files}', failed.join(', ')));
+    const problems = [
+      ...(failed.length ? [t.docs.addFailed.replace('{files}', failed.join(', '))] : []),
+      ...(tooLong.length ? [t.docs.tooManyPages.replace('{n}', String(MAX_PAGES)).replace('{files}', tooLong.join(', '))] : []),
+    ];
+    if (problems.length) setError(problems.join(' '));
     setBusy(false);
   };
   const started = useRef(false);
@@ -199,7 +212,12 @@ export const PdfPages: React.FC<Props> = ({ source, others, loadOthers, onDone, 
     const names = (list: typeof used) => list.map((s) => s.name).join(', ');
     const layers = used.filter((s) => s.layers);
     const files = used.filter((s) => s.files);
+    const partly = sources.current.filter((s, i) => {
+      const taken = new Set(picks.filter((p) => p.source === i).map((p) => p.page));
+      return taken.size > 0 && taken.size < s.doc.numPages;
+    });
     const warnings = [
+      ...(partly.length ? [t.docs.partsStay.replace('{files}', names(partly))] : []),
       ...(layers.length ? [t.docs.layersLost.replace('{files}', names(layers))] : []),
       ...(files.length ? [t.docs.filesInside.replace('{files}', names(files))] : []),
     ];

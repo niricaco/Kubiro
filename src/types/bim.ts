@@ -313,6 +313,8 @@ export interface LoadedIfcModel {
   rawBuffer?: Uint8Array;
   /** A PDF changed in the document panel before it was opened as a drawing: `rawBuffer` is the only copy of the changes. */
   pdfEdited?: boolean;
+  /** These changes are in no file yet. */
+  pdfUnsaved?: boolean;
   /** Were type objects / materials found? Left out by loaders that do not look for them (see LinkedDataStatus). */
   typeStatus?: LinkedDataStatus;
   /** Data types and raw values of the properties, and the predefined types of the elements or their types. */

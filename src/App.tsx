@@ -541,6 +541,10 @@ export default function App() {
         asDrawing?: boolean;
         /** PDF only: changed in the document panel, so the file on the disk is not the same. */
         edited?: boolean;
+        /** These changes are in no file yet. */
+        unsaved?: boolean;
+        /** The stored record it is made from (see SavedWorkspaceModel). */
+        madeFrom?: string;
       }[],
       resetExisting = false,
       persistAction: 'none' | 'replace' | 'append' = 'none',
@@ -774,7 +778,10 @@ export default function App() {
             );
             if (pages[0].notice) setInfoMsg(pages[0].notice);
             if (pdfShort) for (const pg of pages) pg.model.shortName = pdfShort;
-            for (const pg of pages) pg.model.pdfEdited = entry.edited;
+            for (const pg of pages) {
+              pg.model.pdfEdited = entry.edited;
+              pg.model.pdfUnsaved = entry.unsaved;
+            }
             model = pages[0].model;
             modelOffset = pages[0].modelOffset;
             model.rawBuffer = buf.byteLength <= 64 * 1024 * 1024 ? buf : undefined;
@@ -854,6 +861,8 @@ export default function App() {
                   buffer: buf,
                   addedAt: Date.now() + i,
                   edited: entry.edited,
+                  unsaved: entry.unsaved,
+                  madeFrom: entry.madeFrom,
                 },
               ],
               false,
@@ -1075,6 +1084,7 @@ export default function App() {
                 storageId: s.id,
                 asDrawing: true, // it stood in the 3D view: not to be judged again
                 edited: s.edited,
+                unsaved: s.unsaved,
               })),
               true,
               'none',
@@ -2896,7 +2906,7 @@ export default function App() {
     const data = edited ?? d.buffer;
     const changed = d.edited || data !== d.buffer;
     // the document goes only when the drawing is there, and stored: it may be the only copy of the changes
-    const { loaded, stored } = await loadFilesBuffers([{ fileName: d.fileName, buffer: data, asDrawing: true, edited: changed }], false, 'append');
+    const { loaded, stored } = await loadFilesBuffers([{ fileName: d.fileName, buffer: data, asDrawing: true, edited: changed, unsaved: d.unsaved || data !== d.buffer, madeFrom: id }], false, 'append');
     if (!loaded) return;
     const goes = stored || !changed;
     if (goes) closeDoc(id);
@@ -2910,7 +2920,7 @@ export default function App() {
     if (!m?.rawBuffer) return;
     const base = m.fileName.replace(/ · p\.\d+$/, '');
     const same = models.filter((x) => x.fileName.replace(/ · p\.\d+$/, '') === base).map((x) => x.id);
-    addDoc(base, m.rawBuffer, { unsaved: m.pdfEdited, edited: m.pdfEdited });
+    addDoc(base, m.rawBuffer, { unsaved: m.pdfUnsaved, edited: m.pdfEdited });
     removeModels(same, false); // it is still open, as a document
   };
 
@@ -2946,6 +2956,7 @@ export default function App() {
       next.storageId = m.storageId;
       next.rawBuffer = m.rawBuffer;
       next.pdfEdited = m.pdfEdited;
+      next.pdfUnsaved = m.pdfUnsaved;
       setModels((prev) => prev.map((x) => (x.id === modelId ? next : x)));
       m.group.traverse((o) => {
         if (o.userData.cadLayer !== undefined) {

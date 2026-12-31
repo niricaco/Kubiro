@@ -260,6 +260,8 @@ export const hu = {
     notKept: 'A böngésző nem tudja megőrizni a PDF módosításait. Mentsd fájlba, mielőtt bezárod vagy újratöltöd az oldalt.',
     layersLost: 'Az új fájlból kimaradnak a rétegbeállítások, a kikapcsolt rétegek is látszani fognak: {files}',
     filesInside: 'Az új fájlban benne maradnak a PDF-hez csatolt fájlok is, akkor is, ha csak néhány oldalt veszel ki: {files}',
+    partsStay: 'A kihagyott oldalak egyes részei (például űrlapadatok) rejtve benne maradhatnak az új fájlban. Bizalmas oldalt ne így távolíts el: {files}',
+    tooManyPages: 'Túl sok oldal, egyszerre legfeljebb {n} rendezhető: {files}',
     goOn: 'Folytatod?',
     addPdf: 'PDF hozzáadása…',
     addPdfHint: 'Más PDF-fájlok oldalainak hozzáfűzése',

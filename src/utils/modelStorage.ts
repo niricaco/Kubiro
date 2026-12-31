@@ -30,6 +30,8 @@ export interface SavedWorkspaceModel {
   edited?: boolean;
   /** Changes that are in no file yet (documents of the side panel). */
   unsaved?: boolean;
+  /** Id of the stored record this one is made from: a file from a cloud link keeps its download time. */
+  madeFrom?: string;
 }
 
 // The workspace mode is per tab (sessionStorage). Until the pre-session data is claimed, the old
@@ -359,6 +361,13 @@ function openWorkspaceDbRaw(): Promise<IDBDatabase> {
 
 const OPEN_TIMEOUT_MS = 8000;
 
+/** Where a stored file came from. `heldCloudAt`: the download time while unsaved changes keep the file from expiring. */
+interface StoredCloudInfo {
+  cloudAt?: number;
+  heldCloudAt?: number;
+  cloudRef?: string;
+}
+
 export async function saveWorkspaceModels(
   entries: SavedWorkspaceModel[],
   replaceExisting: boolean
@@ -369,15 +378,23 @@ export async function saveWorkspaceModels(
     const sid = await ensureSession();
     await withWorkspaceDb(async (db) => {
       const tx = db.transaction(MODEL_STORE, 'readwrite');
+      const finished = done(tx);
+      finished.catch(() => undefined); // awaited below, unless something fails before
       const store = tx.objectStore(MODEL_STORE);
       if (replaceExisting) store.delete(sessionRange(sid));
       for (const entry of entries) {
         // the mark is used once: a local file opened later under the same name stays local
         const origin = entry.cloudAt === undefined ? takeCloudOrigin(entry.fileName) : undefined;
         // changed bytes exist nowhere else: they neither expire nor point to the downloaded file
-        const cloudAt = entry.edited ? undefined : (entry.cloudAt ?? origin?.at);
+        // (until they are saved to a file: from then on the download time counts again)
+        const stored = reqResult(store.get([sid, entry.madeFrom ?? entry.id]));
+        // (a transaction that is given up may never answer the request)
+        const before = (await Promise.race([stored, finished.then(() => undefined)])) as StoredCloudInfo | undefined;
+        const downloadedAt = entry.cloudAt ?? origin?.at ?? before?.cloudAt ?? before?.heldCloudAt;
+        const hold = !!entry.edited && !!entry.unsaved;
+        const cloudAt = hold ? undefined : downloadedAt;
         // a file held by the cloud cache is stored once: the tab keeps only a reference to it
-        const cloudRef = entry.edited ? undefined : origin?.cacheKey;
+        const cloudRef = entry.edited ? undefined : (origin?.cacheKey ?? before?.cloudRef);
         const isDoc = entry.fileName.startsWith(DOC_FILE_PREFIX);
         // a local file is referenced by its disk handle (no bytes); without a handle it is not cached unless the user opted in
         const keep = keepModelsInBrowser() || !!entry.edited;
@@ -390,13 +407,14 @@ export async function saveWorkspaceModels(
           buffer: cloudRef || handle ? new Uint8Array(0) : entry.buffer,
           addedAt: entry.addedAt,
           ...(cloudAt ? { cloudAt } : {}),
+          ...(hold && downloadedAt ? { heldCloudAt: downloadedAt } : {}),
           ...(cloudRef ? { cloudRef } : {}),
           ...(handle ? { handle } : {}),
           ...(entry.edited ? { edited: true } : {}),
           ...(entry.unsaved ? { unsaved: true } : {}),
         });
       }
-      await done(tx);
+      await finished;
     });
     notifyStorageChanged();
     return true;

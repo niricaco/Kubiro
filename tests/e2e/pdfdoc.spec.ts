@@ -116,8 +116,15 @@ test("another PDF is merged in, and pages can be deleted or taken out", async ({
   await page.getByTestId("pdf-page").nth(1).click();
   await page.getByRole("button", { name: "Delete the selected pages" }).click();
   await expect(page.getByTestId("pdf-page")).toHaveCount(2);
+  const asked: string[] = [];
+  page.on("dialog", (d) => {
+    asked.push(d.message());
+    void d.accept();
+  });
   await page.getByTestId("pdf-pages-done").click();
   await expect(page.getByTestId("doc-panel").getByText("/ 2")).toBeVisible({ timeout: 20_000 });
+  expect(asked).toHaveLength(1);
+  expect(asked[0]).toContain("may stay hidden");
   const pages = await readPdf((await saved(page)).data);
   expect(pages[0].text).toContain("part one");
   expect(pages[1].text).toContain("ROOM 101");
@@ -229,6 +236,7 @@ test("the arrangement of the pages survives taking pages out and hiding the pane
   await page.getByTestId("doc-pages").click();
   await page.setInputFiles("[data-testid=pdf-pages-input]", "tests/fixtures/plan.pdf");
   await expect(page.getByTestId("pdf-page")).toHaveCount(3);
+  page.once("dialog", (d) => void d.accept()); // parts of the other pages may stay in the file
   await page.getByTestId("pdf-page").nth(0).click();
   await page.getByRole("button", { name: "Take out" }).click();
   await expect(page.getByTestId("doc-panel").getByText("/ 1")).toBeVisible({ timeout: 20_000 });
@@ -426,4 +434,50 @@ test("says so when the browser cannot keep the changes", async ({ page }) => {
   await expect(page.getByTestId("pdf-group")).toContainText("spec.pdf", { timeout: 30_000 });
   await expect(page.getByTestId("doc-panel")).toHaveAttribute("data-wide", "false");
   await expect(page.getByTestId("doc-panel").getByText("spec.pdf")).toBeVisible();
+});
+
+test("a file with a huge number of pages is refused at once", async ({ page }) => {
+  const ids = Array.from({ length: 6000 }, (_, i) => i + 3);
+  const many = Buffer.from(
+    `%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Count 6000 /Kids [${ids.map((n) => `${n} 0 R`).join(" ")}] >>\nendobj\n` +
+      ids.map((n) => `${n} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>\nendobj\n`).join("") +
+      "trailer\n<< /Root 1 0 R >>\n",
+  );
+  await openSpec(page);
+  await page.getByTestId("doc-pages").click();
+  await expect(page.getByTestId("pdf-page")).toHaveCount(2);
+  await page.setInputFiles("[data-testid=pdf-pages-input]", { name: "many.pdf", mimeType: "application/pdf", buffer: many });
+  await expect(page.getByRole("alert")).toContainText("Too many pages");
+  await expect(page.getByRole("alert")).toContainText("many.pdf");
+  await expect(page.getByTestId("pdf-page")).toHaveCount(2);
+});
+
+test("a document from a cloud link does not expire while it has unsaved changes, and does again once saved", async ({ page }) => {
+  await openSpec(page);
+  const record = (cloudAt?: number) =>
+    page.evaluate(
+      (at) =>
+        new Promise<{ cloudAt?: number; heldCloudAt?: number; edited?: boolean } | undefined>((resolve, reject) => {
+          const open = indexedDB.open("kubiro_workspace_db");
+          open.onerror = () => reject(open.error);
+          open.onsuccess = () => {
+            const store = open.result.transaction("models_s", "readwrite").objectStore("models_s");
+            const all = store.getAll();
+            all.onsuccess = () => {
+              const r = all.result[0];
+              if (r && at) store.put({ ...r, cloudAt: at }).onsuccess = () => resolve(r);
+              else resolve(r && { cloudAt: r.cloudAt, heldCloudAt: r.heldCloudAt, edited: r.edited });
+            };
+          };
+        }),
+      cloudAt,
+    );
+  await expect.poll(async () => !!(await record())).toBe(true);
+  const at = Date.now() - 86_400_000;
+  await record(at);
+  await typeText(page, "Note");
+  await page.keyboard.press("Escape");
+  await expect.poll(() => record()).toEqual({ heldCloudAt: at, edited: true });
+  await saved(page);
+  await expect.poll(() => record()).toEqual({ cloudAt: at, edited: true });
 });

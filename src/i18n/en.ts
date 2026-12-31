@@ -260,6 +260,8 @@ export const en = {
     notKept: 'The browser cannot keep the changes to this PDF. Save it to a file before you close or reload the page.',
     layersLost: 'The new file loses the layer settings, so layers that were switched off will show: {files}',
     filesInside: 'Files attached to the PDF stay in the new file, even if you take out only a few pages: {files}',
+    partsStay: 'Parts of the pages you leave out (form values, for example) may stay hidden in the new file. Do not remove confidential pages this way: {files}',
+    tooManyPages: 'Too many pages, at most {n} can be arranged at once: {files}',
     goOn: 'Continue?',
     addPdf: 'Add PDF…',
     addPdfHint: 'Add the pages of other PDF files (merge)',
