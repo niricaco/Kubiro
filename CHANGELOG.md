@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.114.1] - 2027-01-01
+
+### Changed
+- PDF drawings open faster: each page is read once, for both its lines and its picture. A test plan with 300,000 lines opened in about 2.7 s instead of 3.1 s on a PC with a graphics card.
+
 ## [1.114.0] - 2026-12-31
 
 ### Added

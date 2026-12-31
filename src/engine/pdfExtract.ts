@@ -15,7 +15,15 @@ interface PdfOps {
   setStrokeRGBColor: number; setFillRGBColor: number;
   beginMarkedContent: number; beginMarkedContentProps: number; endMarkedContent: number;
   paintFormXObjectBegin: number; paintFormXObjectEnd: number;
-  paintImageXObject: number; paintInlineImageXObject: number; paintImageMaskXObject: number;
+}
+
+/** The operators that paint an image, also in the merged forms PDF.js makes of many small ones. */
+export function imageOperators(ops: object): Set<number> {
+  const names = [
+    'paintImageXObject', 'paintInlineImageXObject', 'paintImageMaskXObject', 'paintImageXObjectRepeat',
+    'paintInlineImageXObjectGroup', 'paintImageMaskXObjectGroup', 'paintImageMaskXObjectRepeat', 'paintSolidColorImageMask',
+  ];
+  return new Set(names.map((n) => (ops as Record<string, number | undefined>)[n]).filter((n): n is number => n !== undefined));
 }
 
 type Mat = [number, number, number, number, number, number];
@@ -145,6 +153,7 @@ export async function extractPdfPage(
 
   const paint = new Set([OPS.stroke, OPS.closeStroke, OPS.fill, OPS.eoFill, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
   const fills = new Set([OPS.fill, OPS.eoFill]);
+  const images = imageOperators(OPS);
   const closeOps = new Set([OPS.closeStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
 
   for (let i = 0; i < ol.fnArray.length; i++) {
@@ -179,7 +188,7 @@ export async function extractPdfPage(
       } else mc.push(null);
     } else if (fn === OPS.beginMarkedContent) mc.push(null);
     else if (fn === OPS.endMarkedContent) mc.pop();
-    else if (fn === OPS.paintImageXObject || fn === OPS.paintInlineImageXObject || fn === OPS.paintImageMaskXObject) imageCount++;
+    else if (images.has(fn)) imageCount++;
     else if (fn === OPS.constructPath && args) {
       const paintOp = args[0] as number;
       const data = (args[1] as ArrayLike<number>[])[0];
