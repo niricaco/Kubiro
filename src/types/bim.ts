@@ -290,6 +290,7 @@ export interface LoadedIfcModel {
   /** PDF pages: the real-world scale (1:N, paper = 1) and a way to rebuild the model at another scale. */
   /** userSet: the user has typed or calibrated the scale (the default 1:50 is not user-set). */
   drawingScale?: { ratio: number; userSet?: boolean; /** The ratio was taken from the sheet (text or recognition) automatically, not set or calibrated by the user. */ autoApplied?: boolean; /** Scales read from the sheet's own text (PDF), best first: the first one is applied when the user has set nothing, the others are quick buttons. */ detected?: { ratio: number; labelled: boolean; count: number }[]; /** PDF without scale text: reads the bottom strip of the page picture (text recognition, loaded on first use). */ ocr?: (shouldStop: () => boolean) => Promise<{ ratio: number; labelled: boolean; count: number }[]>; rescale: (ratio: number, remember?: boolean) => Promise<{ model: LoadedIfcModel }> };
+  /** `elevation` is in metres: what the file states, from its own zero level, not moved by `originOffset`. 0 when the format has none. */
   storeys: { name: string; elevation: number; count: number }[];
   rawBuffer?: Uint8Array;
   /** Were type objects / materials found? Left out by loaders that do not look for them (see LinkedDataStatus). */

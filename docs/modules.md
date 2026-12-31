@@ -30,7 +30,7 @@ What the host offers (see `api.ts` for the exact types):
 | Area | Calls |
 |---|---|
 | `viewport` | `pick` (point, face normal, element, with snapping), `project`, `ray`, `addObject`, `requestRender`, `canvas`, `setPointerInterceptor` / `release`, `onFrame`, `camera`, `focus`, `setCamera` (camera at a position looking at a target) |
-| `models` | `list`, `element(id)` (type, name, level, box, properties, and `guid`: the element's own id in its file, stable for the same file; across edits only for IFC and drawings), `elements`, `geometry(id)` (the element's triangles in viewer space, a copy; `roundSides` for a round IFC part, 1.97+), `selection()` and `onSelect(cb)` (the selected element; null when cleared; 1.99+), `onChange`, `list` entries carry `lengthUnit` (metres per unit of the file) when the format states one |
+| `models` | `list`, `element(id)` (type, name, level, box, properties, and `guid`: the element's own id in its file, stable for the same file; across edits only for IFC and drawings), `elements`, `geometry(id)` (the element's triangles in viewer space, a copy; `roundSides` for a round IFC part, 1.97+), `selection()` and `onSelect(cb)` (the selected element; null when cleared; 1.99+), `onChange`, `list` entries carry `lengthUnit` (metres per unit of the file) when the format states one, and `storeys` (`name`, `elevation` in metres) |
 | `clash` | `results()` (the viewer's last clash run, elements as `modelId:id`), `truncated()`, `onChange`, `snapshot(id, { width?, height? })` (a PNG of one clash: both elements highlighted, camera on the overlap, walls in front cut away; optional, check it exists), `lastRun()` (when and with which files and tolerances the last run was started; null before the first run; optional, 1.97+), `tested(idA, idB)` (were these two elements checked against each other in that run, after its targets, groups, hidden types and storeys and visible-only; false for unknown elements and ones opened after the run; optional, 1.97+) |
 | `ui` | `addPanel`, `addKeyHandler` (runs before Kubiro's own shortcuts), `notify`, `saveFile` |
 | `storage` | `get` / `set` / `del`, private to the module, kept in the browser |
@@ -112,6 +112,11 @@ the file, also one without a shape such as a storey, space, group or assembly: f
 id you have met before, a file may lead in a circle. `host.models.objects({ types: ['IFCSPACE'], hasShape: false })` lists them, with
 `include: ['properties']` also their properties. `attributeStatus`, `classificationStatus` and `partOfStatus` in `models.list()` work like
 `typeStatus`.
+
+The `elevation` of a storey is in metres since 1.111.1; before, it came in the IFC file's own length unit (3000 in a millimetre file), so
+a module that also supports older versions multiplies it there by `lengthUnit ?? 1`. It is the height the file states
+(`IfcBuildingStorey.Elevation`), counted from the building's own zero level. It is not a viewer height: `originOffset` is not in it, and
+neither is the height at which the file places the building. It is 0 when the file states none.
 
 Spaces (1.111+): `await host.models.spaces()` gives the rooms of the visible models, one entry per model: `{ modelId, status, spaces,
 truncated }`. `status` is `'read'`, `'none'` (the file has no spaces) or `'unsupported'` (a format without spaces, or a file that could

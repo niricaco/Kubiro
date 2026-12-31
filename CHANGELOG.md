@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.111.1] - 2026-12-31
+
+### Fixed
+- Storey heights of IFC files are in metres everywhere: for modules, in the command line and for AI assistants. They came in the file's own unit, 3000 instead of 3 in a millimetre file, and levels of models in different units were sorted wrongly.
+
 ## [1.111.0] - 2026-12-31
 
 1.110.0 was not published; this version also brings what is listed there.

@@ -236,6 +236,7 @@ function buildSpatialStructure(api: WebIFC.IfcAPI, modelID: number): SpatialStru
 function buildStoreyLookup(
   api: WebIFC.IfcAPI,
   modelID: number,
+  metresPerUnit: number,
   lang: Language = 'en'
 ): {
   elementToStorey: Map<number, { id: number; name: string; elevation: number }>;
@@ -252,8 +253,9 @@ function buildStoreyLookup(
       const line = api.GetLine(modelID, sid, false);
       const name =
         line?.Name?.value || line?.LongName?.value || (lang === 'hu' ? `Szint #${sid}` : `Storey #${sid}`);
-      const elevation =
-        typeof line?.Elevation?.value === 'number' ? line.Elevation.value : 0;
+      // the file states it in its own length unit; the geometry is in metres. 12 digits: 3300 mm is 3.3, not 3.3000000000000003
+      const stated = typeof line?.Elevation?.value === 'number' ? line.Elevation.value : 0;
+      const elevation = metresPerUnit === 1 ? stated : Number((stated * metresPerUnit).toPrecision(12));
       const info = { id: sid, name: String(name), elevation };
       storeyMap.set(sid, info);
       storeys.push(info);
@@ -543,7 +545,8 @@ export async function extractIfc(api: WebIFC.IfcAPI, request: Pick<IfcExtractReq
     }
     const georef = readGeoreference(api, modelID);
     const north = readNorth(api, modelID, georef);
-    const { elementToStorey, storeys } = buildStoreyLookup(api, modelID, lang);
+    const lengthUnit = statedProjectLengthUnit(api, modelID);
+    const { elementToStorey, storeys } = buildStoreyLookup(api, modelID, lengthUnit ?? 1, lang);
     const storeyIndex = new Map<number, number>();
     storeys.forEach((s, i) => storeyIndex.set(s.id, i));
     const elementStorey = new Int32Array(elementToStorey.size * 2);
@@ -553,7 +556,6 @@ export async function extractIfc(api: WebIFC.IfcAPI, request: Pick<IfcExtractReq
       elementStorey[k++] = storeyIndex.get(info.id) ?? -1;
     }
     const spatial = buildSpatialStructure(api, modelID);
-    const lengthUnit = statedProjectLengthUnit(api, modelID);
     const allTypes = api.GetAllTypesOfModel(modelID);
     const typeNames: Record<string, string> = {};
     for (const ty of allTypes) {

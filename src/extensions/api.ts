@@ -226,6 +226,12 @@ export interface ModelInfo {
   visible: boolean;
   elementCount: number;
   box: { min: Vec3; max: Vec3 } | null;
+  /**
+   * The levels of the model. `elevation` is in metres (since 1.111.1; before that an IFC file's own length unit). It is the
+   * height the IFC file states for the storey (IfcBuildingStorey.Elevation), which IFC counts from the zero level of the
+   * building. It is not a viewer height: `originOffset` is not in it, nor the height at which the file places the building.
+   * 0 when the file states none, and for formats without storeys.
+   */
   storeys: { name: string; elevation: number }[];
   /**
    * Translation the viewer applied to the file's coordinates: viewer = file + originOffset (Y up). Lets a module place
