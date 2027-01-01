@@ -1,5 +1,5 @@
 /** Real pages nest a handful of levels; PDF readers were once only asked to manage 28 (PDF 1.7, annex C). */
-export const KEPT_LEVELS = 1000;
+export const KEPT_LEVELS = 5000;
 /** A page nested deeper than this is not read on: PDF.js needs longer for each further level. */
 export const MAX_LEVELS = 30_000;
 
@@ -16,12 +16,15 @@ interface OperatorNumbers {
 type Filter = (index: number, list: OperatorNumbers) => boolean;
 
 /**
- * Says for each step of a page whether to paint it. Steps that keep the drawing state beyond KEPT_LEVELS, and the steps
- * that bring those states back, are left out; everything else stays. The list may still be growing while it is painted.
+ * Says for each step of a page whether to paint it. Keeping the drawing state beyond KEPT_LEVELS is left out, which
+ * changes nothing as long as the page draws nothing after asking for that state back. If it does, that would come out in
+ * the wrong place and colour, so the page is refused instead. (PDF.js itself brings back every state still open at the
+ * end of a page, where nothing follows.) The list may still be growing while it is painted.
  */
 export function nestingFilter(ops: { save: number; restore: number }): Filter {
   let level = 0;
   let next = 0;
+  let lost = false; // a state left out was asked for, and no kept one has been brought back since
   const left = new Set<number>();
   return (index, list) => {
     for (; next <= index; next++) {
@@ -30,8 +33,9 @@ export function nestingFilter(ops: { save: number; restore: number }): Filter {
         if (++level > MAX_LEVELS) throw new PdfNestingError();
         if (level > KEPT_LEVELS) left.add(next);
       } else if (fn === ops.restore && level > 0) {
-        if (level-- > KEPT_LEVELS) left.add(next);
-      }
+        lost = level-- > KEPT_LEVELS;
+        if (lost) left.add(next);
+      } else if (lost) throw new PdfNestingError();
     }
     return !left.has(index);
   };

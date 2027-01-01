@@ -26,6 +26,6 @@ test("a deeply nested PDF sheet opens, and one without end is named instead of k
   await page.setInputFiles("input[type=file]", nested(100_000));
   await expect(page.getByText(/sheet-100000\.pdf: .*nested too deeply/)).toBeVisible({ timeout: 40_000 });
   // and Kubiro goes on working
-  await page.setInputFiles("input[type=file]", nested(5_000));
+  await page.setInputFiles("input[type=file]", nested(8_000));
   await expect(page.getByTestId("scale-control")).toBeVisible({ timeout: 30_000 });
 });
