@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.116.0] - 2027-01-01
+
+### Changed
+- Desktop app: a new version no longer opens a window over the work. A small button beside the version number shows it, and a click on it offers the same choices as before: restart now, later, remind me in a week, skip this version. In Hungarian too.
+
+### Fixed
+- Desktop app: "Restart now" waits while an edited PDF is not stored yet, and says so.
+
 ## [1.114.0] - 2026-12-31
 
 ### Added

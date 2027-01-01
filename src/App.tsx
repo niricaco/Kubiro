@@ -28,6 +28,7 @@ import { useBackdropDismiss } from './hooks/useBackdropDismiss';
 import { ModulesDialog } from './components/ModulesDialog';
 import { isShortDosName, nameFromTitle } from './utils/shortName';
 import { ReopenPrompt } from './components/ReopenPrompt';
+import { UpdateNotice } from './components/UpdateNotice';
 import { CloudLinkDialog } from './components/CloudLinkDialog';
 import { CompareDrawingsDialog } from './components/CompareDrawingsDialog';
 import { compareDrawings } from './utils/drawingCompareRun';
@@ -3093,6 +3094,8 @@ export default function App() {
             </span>
           </span>
         </a>
+
+        <UpdateNotice />
 
         {/* Zone 2: Clean Single-Line Nav Links */}
         {/* the side panel's own tabs, repeated here on wide screens only (below 1280 px they would push the buttons on the

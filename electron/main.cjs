@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, dialog, net, ipcMain, screen } = require('electron');
+const { app, BrowserWindow, shell, net, ipcMain, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { setupUpdates } = require('./updates.cjs');
@@ -160,7 +160,8 @@ app.whenReady().then(() => {
   if (!gotLock) return;
   pendingFiles.push(...filesFromArgv(process.argv.slice(1)));
   const win = createWindow();
-  if (app.isPackaged) setupUpdates({ app, dialog, shell, net, getWindow: () => BrowserWindow.getAllWindows()[0] || win });
+  if (!app.isPackaged) ipcMain.handle('update-state', () => null); // a development run has no updates
+  else setupUpdates({ app, ipcMain, shell, net, getWindow: () => BrowserWindow.getAllWindows()[0] || win });
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
