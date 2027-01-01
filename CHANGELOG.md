@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.117.1] - 2027-01-01
+
+### Fixed
+- A faulty PDF page can no longer keep Kubiro busy without end: it opens, or Kubiro names the file it cannot draw.
+
 ## [1.117.0] - 2027-01-01
 
 ### Added

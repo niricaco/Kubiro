@@ -9,6 +9,7 @@ import type { CadLayerResult } from "./cadWorker";
 import { readOperators, type PageOperators } from "./pdfOperators";
 import type { PDFPageProxy } from "pdfjs-dist";
 // pdf.js (Apache-2.0) is loaded on first use; its worker is a separate hashed file.
+import { withNestingGuard } from "./pdfDepth";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
 export const MAX_PDF_PAGES = 20;
@@ -29,7 +30,7 @@ const DEFAULT_SCALE = 50;
 export async function loadPdfjs() {
   const pdfjs = await import("pdfjs-dist");
   pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
-  return pdfjs;
+  return withNestingGuard(pdfjs);
 }
 
 /** The document's Title metadata, or null when there is none. */

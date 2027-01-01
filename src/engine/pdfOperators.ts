@@ -1,4 +1,5 @@
 import type { PDFPageProxy } from 'pdfjs-dist';
+import { PdfNestingError } from './pdfDepth';
 
 /** What a page draws, as PDF.js reads it: one function number and its arguments per step. */
 export type PageOperators = Awaited<ReturnType<PDFPageProxy['getOperatorList']>>;
@@ -31,7 +32,8 @@ export async function readOperators(page: PDFPageProxy): Promise<PageOperators> 
   });
   try {
     await Promise.race([task.promise.then(() => (whole = true)), hidden]);
-  } catch {
+  } catch (e) {
+    if (e instanceof PdfNestingError) throw e;
     return page.getOperatorList(); // says itself what is wrong with the page
   } finally {
     document.removeEventListener('visibilitychange', onHide);
