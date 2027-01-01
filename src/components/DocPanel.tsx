@@ -1,11 +1,12 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Download, FileText, Highlighter, ImagePlus, LayoutGrid, Maximize2, Minimize2, Minus, MousePointer2, PanelRightClose, Pencil, Plus, Search, Type, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Columns2, Download, FileText, Highlighter, ImagePlus, LayoutGrid, Maximize2, Minimize2, Minus, MousePointer2, PanelRightClose, Pencil, Plus, Search, Type, X } from 'lucide-react';
 import { useTranslation } from '../i18n/useTranslation';
 import { loadPdfjs } from '../engine/pdfParser';
 import { pdfNameWith } from '../engine/pdfEdit';
 import { savePdfEdits, takeEdits } from '../engine/pdfSave';
 import { deliverFile } from '../utils/exportFile';
 import { clampDocWidth, DOC_DEFAULT_WIDTH, type DocItem, type DocPatch } from '../utils/docItems';
+import { pageAfter, readDocView, startView, wheelTurner, writeDocView, type DocView } from '../utils/docView';
 import { PdfPages } from './PdfPages';
 import 'pdfjs-dist/web/pdf_viewer.css';
 
@@ -21,11 +22,21 @@ const KEEP_AFTER_MS = 1200;
  */
 const DRAWING_DONE_MS = 15000;
 
+// ScrollMode and SpreadMode of PDF.js
+const SCROLL = { on: 0, paged: 3 } as const;
+const SPREAD = { one: 0, two: 1 } as const;
+/** What the user has set for a document while it is open: editing builds its viewer anew. */
+const setViews = new Map<string, DocView>();
+/** An overflow this small is the page's own margin, not something to scroll to. */
+const MARGIN = 24;
+
 interface ViewerApi {
   currentPageNumber: number;
   pagesCount: number;
   currentScale: number;
   currentScaleValue: string;
+  scrollMode: number;
+  spreadMode: number;
   annotationEditorMode: { mode: number };
   eventBus: { dispatch(name: string, data: unknown): void; on(name: string, cb: (e: never) => void): void; off(name: string, cb: (e: never) => void): void };
 }
@@ -55,6 +66,12 @@ const DocViewer: React.FC<ViewerProps> = ({ doc, editing, onPatch, flushRef, onL
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(0);
   const [query, setQuery] = useState('');
+  const [view, setView] = useState<DocView>({ fit: 'width', two: false, paged: false });
+  const [viewBar, setViewBar] = useState(false);
+  const [always, setAlways] = useState(readDocView);
+  /** Works out how the document is shown and shows it so; the zoom the user has set by hand stays unless `refit`. */
+  const layout = useRef<(refit?: boolean) => void>(() => {});
+  const viewNow = useRef(view);
   const [failed, setFailed] = useState(false);
   const [tool, setTool] = useState<number>(MODE.none);
   const [color, setColor] = useState('#d92d20');
@@ -64,6 +81,7 @@ const DocViewer: React.FC<ViewerProps> = ({ doc, editing, onPatch, flushRef, onL
   onPatchRef.current = onPatch;
   const onLeavingRef = useRef(onLeaving);
   onLeavingRef.current = onLeaving;
+  const turn = useRef<(step: 1 | -1) => void>(() => {});
   const drawing = useRef(false);
   drawing.current = tool === MODE.draw;
 
@@ -99,10 +117,47 @@ const DocViewer: React.FC<ViewerProps> = ({ doc, editing, onPatch, flushRef, onL
           await task.destroy();
           return;
         }
+        const first = (await pdf.getPage(1)).getViewport({ scale: 4 / 3 });
+        if (disposed) {
+          await task.destroy();
+          return;
+        }
+        const pane = containerRef.current;
+        layout.current = (refit = false) => {
+          if (!pane.clientHeight || !viewer.pagesCount) return; // out of sight
+          const v = setViews.get(doc.id) ?? startView(first, { width: pane.offsetWidth, height: pane.offsetHeight }, pdf.numPages, readDocView());
+          const byHand = !refit && !Number.isNaN(Number(viewer.currentScaleValue || NaN));
+          viewer.spreadMode = v.two ? SPREAD.two : SPREAD.one;
+          viewer.scrollMode = v.paged ? SCROLL.paged : SCROLL.on;
+          if (!byHand) viewer.currentScaleValue = v.fit === 'width' ? 'page-width' : 'page-fit';
+          viewNow.current = v;
+          setView(v);
+        };
         eventBus.on('pagesinit', () => {
-          viewer.currentScaleValue = 'page-width';
+          layout.current(true);
           setPages(viewer.pagesCount);
         });
+        const resized = new ResizeObserver(() => layout.current());
+        resized.observe(pane);
+        const turner = wheelTurner();
+        let scrolled = -Infinity;
+        const wheel = (e: WheelEvent) => {
+          if (!viewNow.current.paged || e.ctrlKey || e.metaKey || e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+          // a page larger than the window is scrolled first; the next turn of the wheel at its edge leads on
+          const rest = pane.scrollHeight - pane.clientHeight;
+          if (rest > MARGIN && (e.deltaY > 0 ? pane.scrollTop < rest - 1 : pane.scrollTop > 1)) {
+            scrolled = e.timeStamp;
+            return;
+          }
+          e.preventDefault();
+          if (e.timeStamp - scrolled < 250) {
+            scrolled = e.timeStamp;
+            return;
+          }
+          const step = turner(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaMode === 2 ? e.deltaY * 800 : e.deltaY, e.timeStamp);
+          if (step) turn.current(step);
+        };
+        pane.addEventListener('wheel', wheel, { passive: false });
         eventBus.on('pagechanging', (e: { pageNumber: number }) => setPage(e.pageNumber));
         viewer.setDocument(pdf);
         linkService.setDocument(pdf);
@@ -216,6 +271,9 @@ const DocViewer: React.FC<ViewerProps> = ({ doc, editing, onPatch, flushRef, onL
         });
         cleanup = () => {
           api.current = null;
+          layout.current = () => {};
+          resized.disconnect();
+          pane.removeEventListener('wheel', wheel);
           if (flushRef.current === flush) flushRef.current = null;
           for (const type of ['keyup', 'change'] as const) area.removeEventListener(type, later);
           area.removeEventListener('pointerdown', press, true);
@@ -282,16 +340,40 @@ const DocViewer: React.FC<ViewerProps> = ({ doc, editing, onPatch, flushRef, onL
       matchDiacritics: false,
     });
   };
+  turn.current = (step) => {
+    const v = api.current;
+    const next = v && pageAfter(v.currentPageNumber, v.pagesCount, step, viewNow.current.two);
+    if (!v || !next) return;
+    v.currentPageNumber = next;
+    const pane = containerRef.current;
+    // going back in a page larger than the window goes on from its bottom
+    if (pane && viewNow.current.paged) pane.scrollTop = step < 0 && pane.scrollHeight - pane.clientHeight > MARGIN ? pane.scrollHeight : 0;
+  };
+  const show = (patch: Partial<DocView>) => {
+    setViews.set(doc.id, { ...viewNow.current, ...patch });
+    layout.current(true);
+  };
+  const openAlways = (v: DocView | null) => {
+    writeDocView(v);
+    setAlways(v);
+    if (!v) {
+      setViews.delete(doc.id);
+      layout.current(true);
+    }
+  };
+  const isAutomatic = !always && !setViews.has(doc.id);
+  const isAlways = !!always && always.fit === view.fit && always.two === view.two && always.paged === view.paged;
   const zoom = (f: number) => {
     const v = api.current;
     if (v) v.currentScale = Math.max(0.2, Math.min(5, v.currentScale * f));
   };
   const btn = 'p-1.5 rounded text-slate-300 hover:text-white hover:bg-white/[0.08] disabled:opacity-30';
+  const choice = (on: boolean) => `px-1.5 py-0.5 rounded text-[11px] ${on ? 'bg-sky-500/25 text-sky-200' : 'text-slate-300 hover:bg-white/[0.08]'}`;
 
   return (
     <div className="flex-1 min-h-0 flex flex-col">
       <div className="flex items-center gap-1 px-2 py-1.5 border-b border-white/10 text-xs text-slate-300 flex-wrap">
-        <button className={btn} aria-label={t.docs.prevPage} title={t.docs.prevPage} disabled={page <= 1} onClick={() => api.current && (api.current.currentPageNumber = page - 1)}>
+        <button className={btn} aria-label={t.docs.prevPage} title={t.docs.prevPage} disabled={!pageAfter(page, pages, -1, view.two)} onClick={() => turn.current(-1)}>
           <ChevronLeft className="w-3.5 h-3.5" />
         </button>
         <input
@@ -305,7 +387,7 @@ const DocViewer: React.FC<ViewerProps> = ({ doc, editing, onPatch, flushRef, onL
           }}
         />
         <span className="font-mono text-slate-400">/ {pages || '…'}</span>
-        <button className={btn} aria-label={t.docs.nextPage} title={t.docs.nextPage} disabled={pages > 0 && page >= pages} onClick={() => api.current && (api.current.currentPageNumber = page + 1)}>
+        <button className={btn} aria-label={t.docs.nextPage} title={t.docs.nextPage} disabled={pages > 0 && !pageAfter(page, pages, 1, view.two)} onClick={() => turn.current(1)}>
           <ChevronRight className="w-3.5 h-3.5" />
         </button>
         <span className="w-px h-4 bg-white/10 mx-1" />
@@ -315,8 +397,14 @@ const DocViewer: React.FC<ViewerProps> = ({ doc, editing, onPatch, flushRef, onL
         <button className={btn} aria-label={t.docs.zoomIn} title={t.docs.zoomIn} onClick={() => zoom(1.2)}>
           <Plus className="w-3.5 h-3.5" />
         </button>
-        <button className="px-1.5 py-0.5 rounded text-[11px] text-slate-300 hover:bg-white/[0.08]" onClick={() => api.current && (api.current.currentScaleValue = 'page-width')}>
+        <button className={choice(view.fit === 'width')} aria-pressed={view.fit === 'width'} onClick={() => show({ fit: 'width' })}>
           {t.docs.fitWidth}
+        </button>
+        <button className={choice(view.fit === 'page')} aria-pressed={view.fit === 'page'} title={t.docs.fitHeightHint} onClick={() => show({ fit: 'page' })}>
+          {t.docs.fitHeight}
+        </button>
+        <button className={`${choice(viewBar)} flex items-center gap-1`} aria-expanded={viewBar} title={t.docs.viewHint} onClick={() => setViewBar((x) => !x)} data-testid="doc-view">
+          <Columns2 className="w-3.5 h-3.5" /> {t.docs.view}
         </button>
         <span className="w-px h-4 bg-white/10 mx-1" />
         <div className="flex items-center gap-1 flex-1 min-w-[120px]">
@@ -337,6 +425,30 @@ const DocViewer: React.FC<ViewerProps> = ({ doc, editing, onPatch, flushRef, onL
           </button>
         </div>
       </div>
+      {viewBar && (
+        <div className="flex items-center gap-1 px-2 py-1.5 border-b border-white/10 text-xs text-slate-300 flex-wrap" data-testid="doc-view-bar">
+          <button className={choice(!view.two)} aria-pressed={!view.two} onClick={() => show({ two: false })}>
+            {t.docs.onePage}
+          </button>
+          <button className={choice(view.two)} aria-pressed={view.two} onClick={() => show({ two: true })}>
+            {t.docs.twoPages}
+          </button>
+          <span className="w-px h-4 bg-white/10 mx-1" />
+          <button className={choice(!view.paged)} aria-pressed={!view.paged} onClick={() => show({ paged: false })}>
+            {t.docs.scrolling}
+          </button>
+          <button className={choice(view.paged)} aria-pressed={view.paged} title={t.docs.pagedHint} onClick={() => show({ paged: true })}>
+            {t.docs.paged}
+          </button>
+          <span className="w-px h-4 bg-white/10 mx-1" />
+          <button className={choice(isAlways)} aria-pressed={isAlways} title={t.docs.alwaysHint} onClick={() => openAlways(view)}>
+            {t.docs.always}
+          </button>
+          <button className={choice(isAutomatic)} aria-pressed={isAutomatic} title={t.docs.automaticHint} onClick={() => openAlways(null)}>
+            {t.docs.automatic}
+          </button>
+        </div>
+      )}
       {editing && (
         <div className="flex items-center gap-1 px-2 py-1.5 border-b border-white/10 text-xs text-slate-300 flex-wrap" data-testid="doc-edit-bar">
           {(
@@ -380,7 +492,20 @@ const DocViewer: React.FC<ViewerProps> = ({ doc, editing, onPatch, flushRef, onL
         </div>
       )}
       <div className="relative flex-1 min-h-0 bg-[#1a1f29]">
-        <div ref={containerRef} className="absolute inset-0 overflow-auto" data-testid="doc-viewer-container">
+        <div
+          ref={containerRef}
+          tabIndex={0}
+          aria-label={doc.fileName}
+          className="absolute inset-0 overflow-auto outline-none"
+          data-testid="doc-viewer-container"
+          onKeyDown={(e) => {
+            const el = e.target as HTMLElement;
+            if (!view.paged || e.ctrlKey || e.metaKey || e.altKey || el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+            if (e.key !== 'PageDown' && e.key !== 'PageUp') return;
+            e.preventDefault();
+            turn.current(e.key === 'PageDown' ? 1 : -1);
+          }}
+        >
           <div ref={viewerRef} className="pdfViewer" />
         </div>
         {failed && <div className="absolute inset-0 flex items-center justify-center text-sm text-red-300 p-4">{t.docs.failed}</div>}

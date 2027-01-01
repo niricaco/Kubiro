@@ -498,3 +498,89 @@ test("a PDF drawing is read once for its lines and its picture", async ({ page }
   await expect(page.getByTestId("scale-control").first()).toBeAttached({ timeout: 30_000 });
   expect(await page.evaluate(() => (window as unknown as { pdfReads: number[] }).pdfReads)).toEqual([0]);
 });
+
+const pressed = (page: Page, name: string) => expect(page.getByTestId("doc-panel").getByRole("button", { name, exact: true })).toHaveAttribute("aria-pressed", "true");
+
+test("on a large screen a document opens as two whole pages, and the wheel turns them", async ({ page }) => {
+  await page.setViewportSize({ width: 3840, height: 2130 });
+  await openSpec(page);
+  await pressed(page, "Fit height");
+  const sheets = page.locator(".pdfViewer .spread .page");
+  await expect(sheets).toHaveCount(2);
+  const area = (await page.getByTestId("doc-viewer-container").boundingBox())!;
+  for (const box of [await sheets.nth(0).boundingBox(), await sheets.nth(1).boundingBox()]) {
+    expect(box!.y).toBeGreaterThanOrEqual(area.y - 1);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(area.y + area.height + 12);
+  }
+  await expect(page.getByRole("button", { name: "Next page" })).toBeDisabled(); // both pages are in sight
+  await page.getByTestId("doc-view").click();
+  await pressed(page, "Automatic");
+  await page.getByRole("button", { name: "One page", exact: true }).click();
+  await expect(page.locator(".pdfViewer .page")).toHaveCount(1);
+  await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2);
+  await page.mouse.wheel(0, 100);
+  await expect(page.locator(".pdfViewer .page")).toHaveAttribute("data-page-number", "2");
+  await page.mouse.wheel(0, -100);
+  await expect(page.locator(".pdfViewer .page")).toHaveAttribute("data-page-number", "1");
+  await page.getByTestId("doc-viewer-container").focus();
+  await page.keyboard.press("PageDown");
+  await expect(page.locator(".pdfViewer .page")).toHaveAttribute("data-page-number", "2");
+});
+
+test("a page larger than the window is scrolled before the wheel turns it", async ({ page }) => {
+  await openSpec(page);
+  await pressed(page, "Fit width"); // as before in a smaller window
+  await page.getByTestId("doc-view").click();
+  await page.getByRole("button", { name: "Page by page", exact: true }).click();
+  const sheet = page.locator(".pdfViewer .page");
+  await expect(sheet).toHaveCount(1);
+  const pane = page.getByTestId("doc-viewer-container");
+  const area = (await pane.boundingBox())!;
+  await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2);
+  await page.mouse.wheel(0, 100);
+  await expect.poll(() => pane.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+  await expect(sheet).toHaveAttribute("data-page-number", "1");
+  await page.mouse.wheel(0, 5000);
+  await page.waitForTimeout(400);
+  await expect(sheet).toHaveAttribute("data-page-number", "1");
+  await page.mouse.wheel(0, 100);
+  await expect(sheet).toHaveAttribute("data-page-number", "2");
+  expect(await pane.evaluate((e) => e.scrollTop)).toBeLessThan(30);
+  await page.waitForTimeout(400);
+  await page.mouse.wheel(0, -100);
+  await expect(sheet).toHaveAttribute("data-page-number", "1");
+  expect(await pane.evaluate((e) => e.scrollTop)).toBeGreaterThan(100); // goes on from the bottom
+});
+
+test("the chosen view stays for every document, until it is automatic again", async ({ page }) => {
+  await openSpec(page);
+  await page.getByTestId("doc-view").click();
+  await page.getByRole("button", { name: "Two pages", exact: true }).click();
+  await page.getByRole("button", { name: "Fit height", exact: true }).click();
+  await expect(page.locator(".pdfViewer .spread .page")).toHaveCount(2);
+  await page.getByRole("button", { name: "Open every PDF like this" }).click();
+  await page.reload();
+  await expect(page.locator(".pdfViewer .spread .page")).toHaveCount(2, { timeout: 30_000 });
+  await pressed(page, "Fit height");
+  await page.getByTestId("doc-view").click();
+  await pressed(page, "Open every PDF like this");
+  await page.getByRole("button", { name: "Automatic" }).click();
+  await pressed(page, "Fit width");
+  await expect(page.locator(".pdfViewer .spread")).toHaveCount(0);
+});
+
+test("a drawing in the document panel opens whole, and keeps fitting when the window changes", async ({ page }) => {
+  await page.setInputFiles("input[type=file]", "tests/fixtures/plan.pdf");
+  await expect(page.getByTestId("scale-control").first()).toBeAttached({ timeout: 30_000 });
+  await page.getByTestId("scale-control-toggle").click();
+  await page.getByTestId("open-as-document").click();
+  await pressed(page, "Fit height");
+  const inside = async () => {
+    const box = (await page.locator(".pdfViewer .page").first().boundingBox())!;
+    const area = (await page.getByTestId("doc-viewer-container").boundingBox())!;
+    return box.width <= area.width && box.height <= area.height + 12 && (box.width > area.width * 0.85 || box.height > area.height * 0.85);
+  };
+  await expect.poll(inside).toBe(true);
+  await page.setViewportSize({ width: 1000, height: 600 });
+  await expect.poll(inside).toBe(true);
+});
