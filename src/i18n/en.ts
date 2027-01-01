@@ -254,6 +254,7 @@ export const en = {
     toolImage: 'Picture',
     color: 'Colour',
     editHint: 'You can add text, highlights, drawings and pictures (a signature, for example), and fill in form fields. The text already printed on the page cannot be rewritten.',
+    undrawn: 'Pages that could not be drawn: {pages}',
     notEditable: 'This PDF does not allow changes.',
     saveFailed: 'The changes could not be written into the PDF.',
     leaveFailed: 'The last changes to "{file}" could not be written into the PDF.',

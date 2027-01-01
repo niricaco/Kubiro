@@ -73,6 +73,7 @@ const DocViewer: React.FC<ViewerProps> = ({ doc, editing, onPatch, flushRef, onL
   const layout = useRef<(refit?: boolean) => void>(() => {});
   const viewNow = useRef(view);
   const [failed, setFailed] = useState(false);
+  const [undrawn, setUndrawn] = useState<number[]>([]);
   const [tool, setTool] = useState<number>(MODE.none);
   const [color, setColor] = useState('#d92d20');
   const [editable, setEditable] = useState(false);
@@ -166,6 +167,12 @@ const DocViewer: React.FC<ViewerProps> = ({ doc, editing, onPatch, flushRef, onL
           if (step) turn.current(step);
         };
         pane.addEventListener('wheel', wheel, { passive: false });
+        eventBus.on('pagerendered', (e: { pageNumber: number; error?: unknown }) =>
+          setUndrawn((was) => {
+            if (was.includes(e.pageNumber) === !!e.error) return was;
+            return e.error ? [...was, e.pageNumber].sort((a, b) => a - b) : was.filter((n) => n !== e.pageNumber);
+          }),
+        );
         eventBus.on('pagechanging', (e: { pageNumber: number }) => setPage(e.pageNumber));
         viewer.setDocument(pdf);
         linkService.setDocument(pdf);
@@ -492,6 +499,11 @@ const DocViewer: React.FC<ViewerProps> = ({ doc, editing, onPatch, flushRef, onL
             />
           )}
           <span className="basis-full text-[10px] text-slate-400">{pages > 0 && !editable ? t.docs.notEditable : t.docs.editHint}</span>
+        </div>
+      )}
+      {undrawn.length > 0 && (
+        <div role="alert" className="px-3 py-1.5 text-[11px] text-red-200 bg-red-500/15 border-b border-white/10">
+          {t.docs.undrawn.replace('{pages}', undrawn.join(', '))}
         </div>
       )}
       {saveFailed && (

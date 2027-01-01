@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.117.2] - 2027-01-02
+
+### Fixed
+- A page of a PDF document that cannot be drawn is named above the document instead of only staying white.
+- A faulty PDF opened in a browser tab in the background no longer keeps loading after the tab is shown again.
+
 ## [1.117.1] - 2027-01-01
 
 ### Fixed

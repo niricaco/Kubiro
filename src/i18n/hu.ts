@@ -254,6 +254,7 @@ export const hu = {
     toolImage: 'Kép',
     color: 'Szín',
     editHint: 'Szöveget, kiemelést, rajzot és képet (például aláírást) tehetsz rá, és kitöltheted az űrlapmezőket. Az oldalra már rányomtatott szöveg nem írható át.',
+    undrawn: 'Nem kirajzolható oldalak: {pages}',
     notEditable: 'Ez a PDF nem engedi a módosítást.',
     saveFailed: 'A módosításokat nem sikerült a PDF-be írni.',
     leaveFailed: 'A(z) „{file}” utolsó módosításait nem sikerült a PDF-be írni.',
