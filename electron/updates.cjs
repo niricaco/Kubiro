@@ -69,17 +69,34 @@ function updatesDisabled(env) {
   return !!env && env.KUBIRO_NO_UPDATE === '1';
 }
 
-function setupUpdates({ app, dialog, shell, net, getWindow, updater = null, selfUpdate = canSelfUpdate(process.platform, process.env), env = process.env }) {
+/**
+ * Checks for updates and tells the window about one; the window shows a quiet notice (src/components/UpdateNotice.tsx)
+ * and sends the user's answer back. Nothing opens over the work by itself.
+ *
+ * To the window: 'update-state' { kind: 'install' | 'download', version, current } | null (also answers the window's
+ * question for the current state, asked when it starts). From the window: 'update-answer' 'now' | 'later' | 'week' | 'skip'.
+ */
+function setupUpdates({ app, ipcMain, shell, net, getWindow, updater = null, selfUpdate = canSelfUpdate(process.platform, process.env), env = process.env }) {
+  let state = null; // the update the window shows now
+  ipcMain.handle('update-state', () => state);
   if (updatesDisabled(env)) return;
   const current = app.getVersion();
-  let offered = null; // version already offered in this run, asked once only
+  let offered = null; // version already offered in this run, shown once only
   const choiceFile = path.join(app.getPath('userData'), 'update-choice.json');
-  // buttons after the main action and "Later": index 2 = remind in a week, 3 = skip this version
-  const answerOf = (response) => (response === 2 ? 'week' : response === 3 ? 'skip' : response === 0 ? 'now' : 'later');
 
-  const ask = async (opts) => {
+  const setState = (next) => {
+    state = next;
     const win = getWindow();
-    return win ? dialog.showMessageBox(win, opts) : dialog.showMessageBox(opts);
+    if (win && !win.isDestroyed()) win.webContents.send('update-state', state);
+  };
+  const onAnswer = (act) => {
+    ipcMain.on('update-answer', (_event, answer) => {
+      if (!state || !['now', 'later', 'week', 'skip'].includes(answer)) return;
+      const { version } = state;
+      writeChoice(choiceFile, choiceAfter(answer, version, Date.now()));
+      setState(null);
+      act(answer);
+    });
   };
 
   if (selfUpdate) {
@@ -93,24 +110,17 @@ function setupUpdates({ app, dialog, shell, net, getWindow, updater = null, self
     autoUpdater.autoDownload = true;
     autoUpdater.autoInstallOnAppQuit = true;
     autoUpdater.on('error', (err) => console.warn('[updates]', err && err.message));
-    autoUpdater.on('update-downloaded', async (info) => {
+    autoUpdater.on('update-downloaded', (info) => {
       if (offered === info.version) return;
       offered = info.version;
       if (!shouldOffer(info.version, readChoice(choiceFile), Date.now())) {
         autoUpdater.autoInstallOnAppQuit = false; // the user put this update off: closing the app must not install it
         return;
       }
-      const { response } = await ask({
-        type: 'info',
-        buttons: ['Restart now', 'Later', 'Remind me in a week', 'Skip this version'],
-        defaultId: 0,
-        cancelId: 1,
-        title: 'Kubiro update',
-        message: `Kubiro ${info.version} is ready to install.`,
-        detail: 'Restart now to update (Kubiro opens again by itself), or it will be installed the next time you close Kubiro.',
-      });
-      const answer = answerOf(response);
-      writeChoice(choiceFile, choiceAfter(answer, info.version, Date.now()));
+      autoUpdater.autoInstallOnAppQuit = true; // an unanswered notice counts as "Later"
+      setState({ kind: 'install', version: info.version, current });
+    });
+    onAnswer((answer) => {
       if (answer === 'week' || answer === 'skip') autoUpdater.autoInstallOnAppQuit = false;
       // silent: the installer asks nothing again (same install mode and folder as before); then Kubiro starts again
       if (answer === 'now') autoUpdater.quitAndInstall(true, true);
@@ -121,6 +131,10 @@ function setupUpdates({ app, dialog, shell, net, getWindow, updater = null, self
     return;
   }
 
+  let page = RELEASES_PAGE;
+  onAnswer((answer) => {
+    if (answer === 'now') shell.openExternal(page);
+  });
   const check = async () => {
     try {
       const res = await net.fetch(RELEASES_API, { headers: { Accept: 'application/vnd.github+json' } });
@@ -130,17 +144,8 @@ function setupUpdates({ app, dialog, shell, net, getWindow, updater = null, self
       if (!latest || !newerThan(latest, current) || offered === latest) return;
       offered = latest;
       if (!shouldOffer(latest, readChoice(choiceFile), Date.now())) return;
-      const { response } = await ask({
-        type: 'info',
-        buttons: ['Download', 'Later', 'Remind me in a week', 'Skip this version'],
-        defaultId: 0,
-        cancelId: 1,
-        title: 'Kubiro update',
-        message: `Kubiro ${latest} is available (you have ${current}).`,
-        detail: 'Open the download page to get the new version.',
-      });
-      writeChoice(choiceFile, choiceAfter(answerOf(response), latest, Date.now()));
-      if (response === 0) shell.openExternal(rel.html_url || RELEASES_PAGE);
+      page = rel.html_url || RELEASES_PAGE;
+      setState({ kind: 'download', version: latest, current });
     } catch (err) {
       console.warn('[updates]', err && err.message);
     }

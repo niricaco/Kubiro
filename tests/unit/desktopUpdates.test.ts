@@ -29,51 +29,110 @@ describe('desktop update offer: skip this version / remind me in a week', () => 
   });
 });
 
+/** The window and the channel to it, as Electron gives them to the main process. */
+const fakeWindow = () => {
+  const ipc = Object.assign(new EventEmitter(), { handle: vi.fn() });
+  const send = vi.fn();
+  const win = { isDestroyed: () => false, webContents: { send } };
+  return {
+    ipcMain: ipc,
+    getWindow: () => win,
+    send,
+    answer: (a: unknown) => ipc.emit('update-answer', {}, a),
+    /** what the window gets when it asks (it may start after the update was found) */
+    asked: () => ipc.handle.mock.calls.find(([c]) => c === 'update-state')![1](),
+  };
+};
+
 describe('desktop update flow (electron-updater faked)', () => {
   let dir: string;
   let updater: EventEmitter & { autoDownload?: boolean; autoInstallOnAppQuit?: boolean; checkForUpdates: () => Promise<void>; quitAndInstall: ReturnType<typeof vi.fn> };
-  const start = (response: number) => {
-    const dialog = { showMessageBox: vi.fn(async (_opts: { buttons: string[] }) => ({ response })) };
-    setupUpdates({ app: { getVersion: () => '1.83.0', getPath: () => dir }, dialog, shell: {}, net: {}, getWindow: () => null, updater, selfUpdate: true });
-    return dialog;
+  const newUpdater = () => Object.assign(new EventEmitter(), { checkForUpdates: async () => undefined, quitAndInstall: vi.fn() });
+  const start = () => {
+    const w = fakeWindow();
+    setupUpdates({ app: { getVersion: () => '1.83.0', getPath: () => dir }, shell: {}, net: {}, ipcMain: w.ipcMain, getWindow: w.getWindow, updater, selfUpdate: true });
+    return w;
   };
-  const downloaded = async () => {
-    updater.emit('update-downloaded', { version: '1.84.0' });
-    await new Promise((r) => setTimeout(r, 0));
-  };
+  const downloaded = (version = '1.84.0') => updater.emit('update-downloaded', { version });
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['setInterval'] });
+    vi.useFakeTimers();
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kubiro-upd-'));
-    updater = Object.assign(new EventEmitter(), { checkForUpdates: async () => undefined, quitAndInstall: vi.fn() });
+    updater = newUpdater();
   });
   afterEach(() => {
     vi.useRealTimers();
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  it('"Restart now" installs silently and starts Kubiro again (no installer questions)', async () => {
-    const dialog = start(0);
-    await downloaded();
-    expect(dialog.showMessageBox.mock.calls[0][0].buttons).toEqual(['Restart now', 'Later', 'Remind me in a week', 'Skip this version']);
+  it('a downloaded update is only told to the window; unanswered, it is installed on close', () => {
+    const w = start();
+    expect(w.asked()).toBeNull();
+    downloaded();
+    const state = { kind: 'install', version: '1.84.0', current: '1.83.0' };
+    expect(w.send.mock.calls).toEqual([['update-state', state]]);
+    expect(w.asked()).toEqual(state);
+    expect(updater.quitAndInstall).not.toHaveBeenCalled();
+    expect(updater.autoInstallOnAppQuit).toBe(true);
+    downloaded(); // the next check finds the same version
+    expect(w.send).toHaveBeenCalledTimes(1);
+  });
+  it('"Restart now" installs silently and starts Kubiro again (no installer questions)', () => {
+    const w = start();
+    downloaded();
+    w.answer('now');
     expect(updater.quitAndInstall).toHaveBeenCalledWith(true, true);
   });
-  it('"Skip this version" is remembered: the next start neither asks nor installs it on close', async () => {
-    start(3);
-    await downloaded();
+  it('"Skip this version" is remembered: the next start neither tells nor installs it on close', () => {
+    const w = start();
+    downloaded();
+    w.answer('skip');
+    expect(w.asked()).toBeNull();
     expect(updater.autoInstallOnAppQuit).toBe(false);
     expect(updater.quitAndInstall).not.toHaveBeenCalled();
+    // a newer one in the same run is told, and installed on close again
+    downloaded('1.85.0');
+    expect(w.asked()).toMatchObject({ version: '1.85.0' });
+    expect(updater.autoInstallOnAppQuit).toBe(true);
     // next run of the app
-    updater = Object.assign(new EventEmitter(), { checkForUpdates: async () => undefined, quitAndInstall: vi.fn() });
-    const again = start(0);
-    await downloaded();
-    expect(again.showMessageBox).not.toHaveBeenCalled();
+    updater = newUpdater();
+    const again = start();
+    downloaded();
+    expect(again.send).not.toHaveBeenCalled();
     expect(updater.autoInstallOnAppQuit).toBe(false);
   });
-  it('"Later" keeps installing on close', async () => {
-    start(1);
-    await downloaded();
+  it('"Remind me in a week" does not install on close', () => {
+    const w = start();
+    downloaded();
+    w.answer('week');
+    expect(updater.autoInstallOnAppQuit).toBe(false);
+  });
+  it('"Later" takes the notice away and keeps installing on close', () => {
+    const w = start();
+    downloaded();
+    w.answer('later');
+    expect(w.asked()).toBeNull();
     expect(updater.autoInstallOnAppQuit).toBe(true);
     expect(updater.quitAndInstall).not.toHaveBeenCalled();
+  });
+  it('an answer without an update, or an unknown one, does nothing', () => {
+    const w = start();
+    w.answer('now');
+    downloaded();
+    w.answer('something');
+    expect(updater.quitAndInstall).not.toHaveBeenCalled();
+    expect(w.asked()).not.toBeNull();
+  });
+  it('a build that cannot update itself tells the new version and opens its page only when asked', async () => {
+    const w = fakeWindow();
+    const shell = { openExternal: vi.fn() };
+    const url = 'https://github.com/niricaco/Kubiro/releases/tag/v1.84.0';
+    const net = { fetch: async () => ({ ok: true, json: async () => ({ tag_name: 'v1.84.0', html_url: url }) }) };
+    setupUpdates({ app: { getVersion: () => '1.83.0', getPath: () => dir }, shell, net, ipcMain: w.ipcMain, getWindow: w.getWindow, selfUpdate: false });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(w.asked()).toEqual({ kind: 'download', version: '1.84.0', current: '1.83.0' });
+    expect(shell.openExternal).not.toHaveBeenCalled();
+    w.answer('now');
+    expect(shell.openExternal).toHaveBeenCalledWith(url);
   });
 });
 
@@ -85,19 +144,19 @@ describe('KUBIRO_NO_UPDATE=1 (used by test runs that start the installed app)', 
     vi.useFakeTimers();
     const updater: EventEmitter & { autoInstallOnAppQuit?: boolean; checkForUpdates: ReturnType<typeof vi.fn>; quitAndInstall: ReturnType<typeof vi.fn> } = Object.assign(new EventEmitter(), { checkForUpdates: vi.fn(async () => undefined), quitAndInstall: vi.fn() });
     const net = { fetch: vi.fn(async () => ({ ok: false })) };
-    const dialog = { showMessageBox: vi.fn(async () => ({ response: 0 })) };
-    setupUpdates({ app, dialog, shell: {}, net, getWindow: () => null, updater, selfUpdate, env });
+    const w = fakeWindow();
+    setupUpdates({ app, shell: {}, net, ipcMain: w.ipcMain, getWindow: w.getWindow, updater, selfUpdate, env });
     vi.advanceTimersByTime(7 * 60 * 60 * 1000);
     updater.emit('update-downloaded', { version: '9.9.9' });
-    return { updater, net, dialog };
+    return { updater, net, send: w.send };
   };
-  it('neither checks, downloads, asks nor installs', async () => {
+  it('neither checks, downloads, tells nor installs', async () => {
     for (const selfUpdate of [true, false]) {
-      const { updater, net, dialog } = run({ KUBIRO_NO_UPDATE: '1' }, selfUpdate);
+      const { updater, net, send } = run({ KUBIRO_NO_UPDATE: '1' }, selfUpdate);
       await Promise.resolve();
       expect(updater.checkForUpdates).not.toHaveBeenCalled();
       expect(net.fetch).not.toHaveBeenCalled();
-      expect(dialog.showMessageBox).not.toHaveBeenCalled();
+      expect(send).not.toHaveBeenCalled();
       expect(updater.quitAndInstall).not.toHaveBeenCalled();
       expect(updater.autoInstallOnAppQuit).toBeUndefined();
     }

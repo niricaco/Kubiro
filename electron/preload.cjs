@@ -1,4 +1,4 @@
-// The only bridge between the app window and the operating system: files the OS asks Kubiro to open.
+// The only bridge between the app window and the operating system: files the OS asks Kubiro to open, and updates.
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('kubiroDesktop', {
@@ -21,5 +21,16 @@ contextBridge.exposeInMainWorld('kubiroDesktop', {
   /** Opens what the Windows shortcuts in the dropped folders / shortcut files (paths) point to. Resolves { files: [{ name, data }], unresolved: [{ shortcut, target, reason }] }. */
   resolveShortcuts(paths) {
     return ipcRenderer.invoke('resolve-shortcuts', paths);
+  },
+  /** cb gets the update to tell the user about ({ kind: 'install' | 'download', version, current }) or null, now and on every change. */
+  onUpdate(cb) {
+    const handler = (_event, state) => cb(state);
+    ipcRenderer.on('update-state', handler);
+    void ipcRenderer.invoke('update-state').then(cb);
+    return () => ipcRenderer.removeListener('update-state', handler);
+  },
+  /** The user's answer to that update: 'now' | 'later' | 'week' | 'skip'. */
+  answerUpdate(answer) {
+    ipcRenderer.send('update-answer', answer);
   },
 });

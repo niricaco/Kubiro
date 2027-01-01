@@ -2,6 +2,8 @@
 // sample model and shows it. Run after `npm run build:desktop` with Electron installed (see
 // .github/workflows/desktop-smoke.yml). On Linux run it under xvfb: `xvfb-run -a node tests/desktop/smoke.mjs`.
 import { _electron as electron } from 'playwright';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -14,9 +16,12 @@ const fail = (m) => {
 // Everything the window says is kept and printed when the test fails: a slow machine and a blank app look the same otherwise.
 const log = [];
 const note = (kind, text) => log.push(`${new Date().toISOString().slice(11, 23)} ${kind} ${text}`);
+// A profile of its own: on a developer's machine the run must neither see nor change the installed Kubiro's data
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'kubiro-smoke-'));
 const app = await electron.launch({
   args: [
     root,
+    `--user-data-dir=${profile}`,
     ...(process.platform === 'linux' ? ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader'] : []),
     // The macOS runner has no GPU (Metal/Vulkan fail to start): draw in software, as the Linux run does
     ...(process.platform === 'darwin' ? ['--use-gl=angle', '--use-angle=swiftshader-webgl', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : []),
@@ -79,6 +84,21 @@ try {
     await win.getByTestId('file-name').filter({ hasText: file }).first().waitFor({ timeout: 90_000 });
     console.log(`ok   ${label} file opened`);
   }
+  // A new version is told inside the window, through the real bridge: a button, and choices only after a click on it
+  await app.evaluate(({ BrowserWindow, ipcMain }) => {
+    ipcMain.on('update-answer', (_e, a) => (globalThis.updateAnswer = a));
+    BrowserWindow.getAllWindows()[0].webContents.send('update-state', { kind: 'install', version: '99.0.0', current: '1.0.0' });
+  });
+  await win.getByTestId('update-chip').waitFor({ timeout: 30_000 });
+  if (await win.getByTestId('update-panel').count()) fail('the update choices opened by themselves');
+  await win.getByTestId('update-chip').click();
+  await win.getByTestId('update-later').click();
+  const answer = await app.evaluate(async () => {
+    for (let i = 0; i < 50 && !globalThis.updateAnswer; i++) await new Promise((r) => setTimeout(r, 100));
+    return globalThis.updateAnswer;
+  });
+  if (answer !== 'later') fail(`update answer did not arrive (${answer})`);
+  else console.log('ok   update notice and its answer');
   const version = await app.evaluate(({ app: a }) => a.getVersion());
   console.log('ok   app version', version);
   if (errors.length) fail(`page errors: ${errors.join(' | ')}`);
@@ -109,5 +129,10 @@ try {
   console.error(`--- window log (${log.length} lines) ---\n${log.slice(-80).join('\n')}`);
 } finally {
   await app.close().catch(() => undefined);
+}
+try {
+  fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+} catch {
+  // a leftover temporary folder is no failure
 }
 process.exit(process.exitCode ?? 0);
