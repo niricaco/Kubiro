@@ -137,7 +137,15 @@ const DocViewer: React.FC<ViewerProps> = ({ doc, editing, onPatch, flushRef, onL
           layout.current(true);
           setPages(viewer.pagesCount);
         });
-        const resized = new ResizeObserver(() => layout.current());
+        // Only the pane itself counts: its inside also changes when a scroll bar comes or goes, and a page that fits only
+        // without the bar would be fitted back and forth for ever.
+        let paneSize = '';
+        const resized = new ResizeObserver(() => {
+          const now = `${pane.offsetWidth}x${pane.offsetHeight}`;
+          if (now === paneSize) return;
+          paneSize = now;
+          layout.current();
+        });
         resized.observe(pane);
         const turner = wheelTurner();
         let scrolled = -Infinity;
