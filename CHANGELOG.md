@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.117.0] - 2027-01-01
+
+### Added
+- PDF documents: fit to width or to height, one or two pages side by side, and scrolling or turning page by page (mouse wheel, Page Up, Page Down).
+- "Open every PDF like this" keeps the chosen view for all documents.
+
+### Changed
+- Without a choice, the view follows the page and the window: on a large screen an A4 document opens whole, two pages side by side, and the wheel turns the pages; in a smaller window it fits the width as before. A large sheet in the document panel opens whole, one at a time.
+- The fitted size follows the window when it is resized.
+- PDF drawings open faster: each page is read once, for both its lines and its picture. A test plan with 300,000 lines opened in about 2.7 s instead of 3.1 s on a PC with a graphics card.
+
 ## [1.116.0] - 2027-01-01
 
 ### Changed
